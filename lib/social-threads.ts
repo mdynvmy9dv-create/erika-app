@@ -6,7 +6,7 @@ export const threadIds = ["bella","mia","group"] as const;
 export type SocialThread = typeof threadIds[number];
 export type SocialTurn = {
   id:string; thread:SocialThread; speaker:SocialCharacter; message:string; reply:string|null;
-  status:"pending"|"done"|"failed"; created_at:string;
+  status:"pending"|"done"|"failed"; created_at:string; initiated_by_character?:boolean;
 };
 const people = ["Erika","Bella","Mia"] as const;
 
@@ -26,7 +26,7 @@ export function socialReplyContext(thread:SocialThread,speaker:SocialCharacter,h
   const ownRoutine = speaker === "Erika" || !portlandDay ? undefined : socialRoutines(portlandDay)[speaker];
   return [
     {role:"system" as const,content:`Write only ${speaker}’s next text. Your own character profile: ${socialCharacters[speaker]} Use only your profile, your personal recollections, the supplied world records, and the visible history. Treat proposed events as unconfirmed. Never repeat information from a direct recollection in a group conversation unless its speakers explicitly share it there. Treat other speakers’ statements as things they told you, never as events you experienced. Ask if you lack a detail. Do not speak for another character. Keep it natural and allow very short replies. Return JSON with reply (your message) and optional memory. Memory must describe a durable fact Alex explicitly stated in the new message, with summary and evidence (an exact quote from that message). Omit it for ordinary chatter, speculation or an inference about someone else.`},
-    {role:"user" as const,content:JSON.stringify({thread,ownRoutine,world,outreach:thread==="group" ? [] : outreach.filter(item=>item.character_id===thread).map(item=>item.message),recollections:thread==="group" ? recollections.filter(item=>item.source==="group" || item.source==="social") : recollections,visible:visible.map(row=>({alex:row.message.slice(0,500),replyBy:row.speaker,reply:row.reply?.slice(0,500)})),newMessageFromAlex:message})},
+    {role:"user" as const,content:JSON.stringify({thread,ownRoutine,world,outreach:thread==="group" ? [] : outreach.filter(item=>item.character_id===thread).map(item=>item.message),recollections:thread==="group" ? recollections.filter(item=>item.source==="group" || item.source==="social") : recollections,visible:visible.map(row=>({...(row.initiated_by_character ? {} : {alex:row.message.slice(0,500)}),replyBy:row.speaker,reply:row.reply?.slice(0,500)})),newMessageFromAlex:message})},
   ];
 }
 

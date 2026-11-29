@@ -69,7 +69,7 @@ export default function Threads() {
           <p className="px-2 text-xs capitalize text-neutral-500">{note.character_id}</p>
           <p className="w-fit rounded-2xl bg-neutral-200 px-4 py-2 text-black dark:bg-neutral-800 dark:text-white">{note.message}</p>
         </article> : row && <article key={row.id} className="flex flex-col gap-1">
-          <p className="self-end whitespace-pre-wrap break-words rounded-2xl bg-blue-600 px-4 py-2 text-white [max-width:85%]">{row.message}</p>
+          {!row.initiated_by_character && <p className="self-end whitespace-pre-wrap break-words rounded-2xl bg-blue-600 px-4 py-2 text-white [max-width:85%]">{row.message}</p>}
           {row.reply && <>
             <p className="px-2 text-xs text-neutral-500">{row.speaker}</p>
             <p className="self-start whitespace-pre-wrap break-words rounded-2xl bg-neutral-200 px-4 py-2 text-black dark:bg-neutral-800 dark:text-white [max-width:85%]">{row.reply}</p>

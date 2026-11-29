@@ -1,3 +1,4 @@
+import {advanceWorldCalendar} from "../../../lib/world-calendar-worker.ts";
 import {deliverCharacterOutreach} from "../../../lib/social-outreach.ts";
 import {listVisualCandidates} from "../../../lib/visual-environments.ts";
 import {advanceWardrobe} from "../../../lib/wardrobe-store.ts";
@@ -72,6 +73,7 @@ Deno.serve(async request => {
       });
     }
     await advanceWardrobe().catch(() => console.warn("Wardrobe update unavailable"));
+    if (!command?.check) await advanceWorldCalendar().catch(()=>console.warn("World calendar update unavailable"));
     if (command?.check === "wardrobe") return Response.json({status:"wardrobe_checked"});
     const routes = await selections();
     const supported = [routes.background, routes.social, routes.memory].every(

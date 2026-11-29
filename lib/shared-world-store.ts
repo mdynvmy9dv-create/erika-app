@@ -24,11 +24,15 @@ export async function worldContext(audience:WorldPerson[]) {
 }
 
 export async function recordScheduledActivity(person:Exclude<WorldPerson,"alex">,day:string,title:string,location?:string) {
-  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode("routine:"+person+":"+day)));
-  const key=Array.from(digest.slice(0,16),byte=>byte.toString(16).padStart(2,"0")).join("");
-  const id=[key.slice(0,8),key.slice(8,12),key.slice(12,16),key.slice(16,20),key.slice(20)].join("-");
+  const id=await worldId("routine:"+person+":"+day);
   await appendWorld({id,revision:0,kind:"activity",title:title.slice(0,140),
     detail:location ? "Scheduled location: "+location : "Scheduled activity; completion has not been reported.",
     state:"proposed",audience:[person],participants:[person],starts_at:null,ends_at:null,
     source:"Fictional routine for "+day});
+}
+
+export async function worldId(key:string) {
+  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(key)));
+  const encoded=Array.from(digest.slice(0,16),byte=>byte.toString(16).padStart(2,"0")).join("");
+  return [encoded.slice(0,8),encoded.slice(8,12),encoded.slice(12,16),encoded.slice(16,20),encoded.slice(20)].join("-");
 }

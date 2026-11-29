@@ -35,7 +35,7 @@ export default function WorldCalendar() {
     if(!draft || busy) return;
     setBusy(true);
     try {
-      const res=await fetch("/api/admin/world",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(draft)});
+      const res=await fetch("/api/admin/world",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({...draft,photo_paths:draft.photo_paths?.map(path=>path.trim()).filter(Boolean)})});
       const data=await res.json();
       if(!res.ok) throw Error(data.error);
       await refresh();
@@ -58,9 +58,18 @@ export default function WorldCalendar() {
     {status && <p role="status">{status}</p>}
     {draft && <form className="grid gap-2 rounded-xl border border-neutral-700 p-3" onSubmit={event=>{event.preventDefault();void save();}}>
       <div className="grid grid-cols-2 gap-2">
-        <label>Kind<select className={field} value={draft.kind} onChange={e=>setDraft({...draft,kind:e.target.value as WorldEntry["kind"]})}>{worldKinds.map(kind=><option key={kind}>{kind}</option>)}</select></label>
+        <label>Kind<select className={field} value={draft.kind} onChange={e=>setDraft({...draft,kind:e.target.value as WorldEntry["kind"],repeat_interval:null,action:null})}>{worldKinds.map(kind=><option key={kind}>{kind}</option>)}</select></label>
         <label>Status<select className={field} value={draft.state} onChange={e=>setDraft({...draft,state:e.target.value as WorldEntry["state"]})}>{worldStates.map(state=><option key={state}>{state}</option>)}</select></label>
       </div>
+      <label>Organizer<select className={field} value={draft.organizer??""} onChange={e=>setDraft({...draft,organizer:(e.target.value as WorldPerson)||null})}>
+        <option value="">None</option>{draft.audience.map(value=><option key={value}>{value}</option>)}
+      </select></label>
+      {draft.kind==="event" && <label>Repeat<select className={field} value={draft.repeat_interval??""}
+        onChange={e=>setDraft({...draft,repeat_interval:(e.target.value as WorldEntry["repeat_interval"])||null})}>
+        <option value="">Once</option><option value="daily">Daily</option><option value="weekly">Weekly</option>
+      </select></label>}
+      {draft.kind==="commitment" && <label><input type="checkbox" checked={draft.action==="send_follow_up"}
+        onChange={e=>setDraft({...draft,action:e.target.checked ? "send_follow_up":null})}/> Send an in-app follow-up when due</label>}
       <label>Title<input className={field} required maxLength={140} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
       <label>Details<textarea className={field} maxLength={1200} value={draft.detail} onChange={e=>setDraft({...draft,detail:e.target.value})}/></label>
       <div className="grid gap-2 sm:grid-cols-2">{(["starts_at","ends_at"] as const).map(key=><label key={key}>{key==="starts_at" ? "Starts (device time)" : "Ends (device time)"}
@@ -71,6 +80,17 @@ export default function WorldCalendar() {
         {worldPeople.map(value=><label className="mr-3 capitalize" key={value}><input type="checkbox" checked={draft[key].includes(value)}
           onChange={e=>setDraft({...draft,[key]:e.target.checked ? [...draft[key],value] : draft[key].filter(old=>old!==value)})}/> {value}</label>)}
       </fieldset>)}
+      {draft.participants.includes("alex") && draft.audience.includes("alex") && <label>Alex’s RSVP
+        <select className={field} value={draft.rsvps?.alex??""} onChange={e=>{
+          const {alex: _previous,...others}=draft.rsvps??{};
+          const response=e.target.value;
+          setDraft({...draft,rsvps:response==="accepted" || response==="declined" ? {...others,alex:response}:others});
+        }}><option value="">Awaiting response</option><option value="accepted">Accepted</option><option value="declined">Declined</option></select>
+      </label>}
+      {draft.kind==="event" && <label>Private album photos (one app photo path per line)
+        <textarea className={field} value={draft.photo_paths?.join("\n")??""} onChange={e=>setDraft({...draft,photo_paths:e.target.value.split("\n")})}
+          placeholder="/api/photos/example.webp"/>
+      </label>}
       <div><button className={button} disabled={busy}>Save revision</button>{" "}<button type="button" className={button} onClick={()=>setDraft(undefined)}>Cancel</button></div>
     </form>}
     {ordered.length===0 && <p>No records in this view.</p>}
@@ -79,6 +99,13 @@ export default function WorldCalendar() {
       <h3 className="font-semibold">{entry.title}</h3>
       {entry.detail && <p className="whitespace-pre-wrap">{entry.detail}</p>}
       <p className="text-xs text-neutral-400">Known by {entry.audience.join(", ")} · Revision {entry.revision}</p>
+      {!!entry.photo_paths?.length && <details><summary className="cursor-pointer text-blue-400">Event album · {entry.photo_paths.length}</summary>
+        <div className="grid grid-cols-2 gap-2 py-2">{entry.photo_paths.map((path,index)=><a key={path+index} href={path} className="block">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={path} alt={entry.title+" photo "+(index+1)} className="aspect-square w-full rounded-lg object-cover" loading="lazy"/>
+        </a>)}</div>
+      </details>}
+      {entry.participants.length>0 && <p className="text-sm">{entry.participants.map(person=>person+" · "+(entry.rsvps?.[person]??(entry.audience.includes(person) ? "awaiting response":"not informed"))).join(" / ")}</p>}
       <button type="button" className="mr-3 underline" onClick={()=>{setDraft(entry);setHistory([]);}}>Edit</button>
       <button type="button" className="underline" onClick={()=>void refresh(entry.id).catch(()=>setStatus("History unavailable."))}>History</button>
       {history[0]?.id===entry.id && <ul className="space-y-1 py-2">{history.map(old=><li key={old.revision}>

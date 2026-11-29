@@ -6,6 +6,9 @@ export type WorldPerson = typeof worldPeople[number];
 export type WorldEntry = {
   id:string; revision:number; kind:typeof worldKinds[number]; title:string; detail:string;
   state:typeof worldStates[number]; audience:WorldPerson[]; participants:WorldPerson[];
+  organizer?:WorldPerson|null; rsvps?:Partial<Record<WorldPerson,"accepted"|"declined">>;
+  repeat_interval?:"daily"|"weekly"|null; occurrence_of?:string|null; action?:"send_follow_up"|null;
+  photo_paths?:string[];
   starts_at:string|null; ends_at:string|null; source:string; recorded_at?:string;
 };
 
@@ -23,6 +26,13 @@ export function validWorldEntry(input:unknown):input is WorldEntry {
     Number.isSafeInteger(entry.revision) && entry.revision>=0 && worldKinds.includes(entry.kind) &&
     worldStates.includes(entry.state) && typeof entry.title==="string" && entry.title.trim().length>0 && entry.title.length<=140 &&
     typeof entry.detail==="string" && entry.detail.length<=1200 && people(entry.audience) && entry.audience.length>0 &&
+    (entry.organizer==null || entry.audience.includes(entry.organizer)) &&
+    (entry.repeat_interval==null || (["daily","weekly"].includes(entry.repeat_interval) && !!entry.starts_at && !!entry.ends_at && entry.kind==="event")) &&
+    (entry.photo_paths===undefined || (Array.isArray(entry.photo_paths) && entry.photo_paths.length<=20 &&
+      entry.photo_paths.every(path=>typeof path==="string" && /^\/api\/photos\/[a-z0-9_-][a-z0-9_.-]*\.(jpg|jpeg|png|webp)$/i.test(path)))) &&
+    (entry.action==null || (entry.action==="send_follow_up" && entry.kind==="commitment" && !!entry.starts_at && entry.audience.includes("alex") && !!entry.organizer)) &&
+    (entry.rsvps===undefined || (!!entry.rsvps && !Array.isArray(entry.rsvps) && typeof entry.rsvps==="object" &&
+      Object.entries(entry.rsvps).every(([person,response])=>entry.participants?.includes(person as WorldPerson) && entry.audience.includes(person as WorldPerson) && (response==="accepted" || response==="declined")))) &&
     people(entry.participants) && timestamp(entry.starts_at) && timestamp(entry.ends_at) &&
     (!entry.ends_at || (!!entry.starts_at && Date.parse(entry.ends_at)>=Date.parse(entry.starts_at)));
 }

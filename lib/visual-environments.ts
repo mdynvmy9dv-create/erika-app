@@ -53,3 +53,10 @@ export async function establishRoutinePlaces(locations:string[]) {
     method:"POST",headers:{Prefer:"resolution=ignore-duplicates"},body:JSON.stringify(entries),
   });
 }
+
+export async function getRoutinePlace(location:string) {
+  const template=recurringPlaces[location];
+  if (!template) return null;
+  const [row]=await companionDb<VisualEnvironment[]>(environments+"?id=eq."+template.id+"&select=id,name,description,revision");
+  return row ?? null;
+}

@@ -57,6 +57,17 @@ export default function AppearanceStudio() {
     } catch(error) {setResult(error instanceof Error ? error.message : "Could not save reference.");}
     finally {setBusy(false);}
   }
+  async function previewBellaOutreach() {
+    setBusy(true);
+    setResult("");
+    try {
+      const response=await fetch("/api/admin/appearance",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({mode:"bella-spontaneous-preview"})});
+      const data=await response.json();
+      setResult(response.ok ? JSON.stringify(data,null,2) : data.error);
+    } catch {setResult("Bella’s preview is unavailable.");}
+    finally {setBusy(false);}
+  }
   async function previewGroup() {
     setBusy(true);
     setResult("");
@@ -96,6 +107,7 @@ export default function AppearanceStudio() {
         <button type="button" className="rounded border px-3 py-2" disabled={busy || !prompt.trim()} onClick={()=>void previewGroup()}>Plan group photo</button>
       </div>
     </form>
+    <button type="button" className="rounded border px-3 py-2" disabled={busy} onClick={()=>void previewBellaOutreach()}>Preview Bella’s daily photo request</button>
     <label className="block">Reference image preview
       <input type="file" accept="image/jpeg,image/png,image/webp" className="mt-1 block max-w-full" onChange={event=>{
         const image=event.target.files?.[0];
