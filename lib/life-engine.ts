@@ -4,7 +4,7 @@ import { generateText } from "./model-router";
 type Phase = "background" | "social" | "memory";
 type Scene = { activity:string; mood:string; energy:string; nextPlan:string };
 type Exchange = { topic:string; turns:{speaker:string; text:string}[]; outcome:string };
-type Memory = { fact:string; participants:string[] };
+type Memory = { fact:string|null; participants:string[] };
 type EventData = Scene | Exchange | Memory;
 type Event = {day:string; task:Phase; content:EventData};
 const phases:Phase[] = ["background","social","memory"];
@@ -12,7 +12,7 @@ const canon = "Erika lives in Portland. Mia is her adult stepsister. Bella is he
 const instructions:Record<Phase,string> = {
   background:'Continue a plan from the prior days when appropriate. Choose a plausible activity for today. Return JSON with string fields activity, mood, energy, nextPlan.',
   social:'Write a short fictional conversation among Erika, Bella or Mia about the current plan. Alex does not participate. Each person has independent interests and may agree or disagree. Return JSON with topic, turns (2 to 8 objects, each with speaker and text), and outcome. Carry open plans forward.',
-  memory:'Using only the supplied events and chat excerpts, record one concrete new fact worth recalling. Treat plans as tentative. Return JSON with fact and participants (an array of names).',
+  memory:'Using only the supplied events and chat excerpts, record one concrete new fact worth recalling. Treat plans as tentative. Do not repeat a fact already present in memory. If nothing new is worth recording, return JSON with fact set to null and participants set to an empty array. Otherwise return JSON with fact and participants (an array of names).',
 };
 function database(){
   const url=process.env.SUPABASE_URL, key=supabaseServerKey();
@@ -26,7 +26,12 @@ async function rows<T>(path:string):Promise<T[]>{
   return response.json();
 }
 export async function recentLife():Promise<Event[]> {
-  return (await rows<Event>("/erika_life_events?select=day,task,content&status=eq.done&order=day.desc,created_at.desc&limit=21")).reverse();
+  const completed = "/erika_life_events?select=day,task,content&status=eq.done&order=day.desc,created_at.desc";
+  const [activity, memories] = await Promise.all([
+    rows<Event>(completed + "&task=neq.memory&limit=14"),
+    rows<Event>(completed + "&task=eq.memory&limit=30"),
+  ]);
+  return [...activity.reverse(), ...memories.reverse().filter(event => "fact" in event.content && event.content.fact !== null)];
 }
 function short(value:unknown):value is string {return typeof value==="string" && !!value.trim() && value.length<=1600;}
 function parseEvent(phase:Phase,reply:string):EventData{
@@ -35,7 +40,7 @@ function parseEvent(phase:Phase,reply:string):EventData{
   if(phase==="social" && short(v.topic) && short(v.outcome) && Array.isArray(v.turns) && v.turns.length>=2 && v.turns.length<=8 &&
     v.turns.every((t:{speaker:string;text:string})=>["Erika","Bella","Mia"].includes(t?.speaker)&&short(t?.text)) &&
     new Set(v.turns.map((t:{speaker:string})=>t.speaker)).size>=2) return {topic:v.topic,turns:v.turns.map((t:{speaker:string;text:string})=>({speaker:t.speaker,text:t.text})),outcome:v.outcome};
-  if(phase==="memory" && short(v.fact) && Array.isArray(v.participants) && v.participants.length<=10 && v.participants.every(short)) return {fact:v.fact,participants:v.participants};
+  if(phase==="memory" && (short(v.fact) || (v.fact === null && v.participants?.length === 0)) && Array.isArray(v.participants) && v.participants.length<=10 && v.participants.every(short)) return {fact:v.fact,participants:v.participants};
   throw Error("Model returned invalid event");
 }
 export async function advanceLife(now=new Date()){
