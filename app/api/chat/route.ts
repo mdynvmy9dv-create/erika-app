@@ -1,4 +1,4 @@
-import { resolveOutfit } from "@/lib/wardrobe-store";
+import { advanceWardrobe, learnOutfitPreference } from "@/lib/wardrobe-store";
 import { queueReply } from "@/lib/deferred-reply";
 import { lifeWindow } from "@/lib/life-schedule";
 import { companionDb } from "@/lib/companion-storage";
@@ -124,7 +124,7 @@ export async function POST(req: Request) {
       console.log("STATE PATCHED:", codePatch);
     }
 
-    const wear = await resolveOutfit(lifeWindow(new Date()).day).catch(() => null);
+    const wear = await advanceWardrobe().catch(() => null);
     const outfit = wear?.description ?? clothingLine(state);
     const wantPhoto = looksLikePhotoRequest(userText);
 
@@ -195,6 +195,7 @@ or
         ? "Here you go 😉"
         : "Hey.";
 
+    if (wear) await learnOutfitPreference(wear, reply).catch(() => undefined);
     await addDiary(`She said: "${reply}"`, outfit);
 
     const isPhoto = parsed?.type === "photo" || wantPhoto;

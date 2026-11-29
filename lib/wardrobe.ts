@@ -1,10 +1,10 @@
 export const slots = ["top", "bottom", "dress", "shoes", "layer", "accessory"] as const;
 export const occasions = ["casual", "work", "gym", "swim", "lounge", "evening"] as const;
 type Occasion = typeof occasions[number];
-export type Item = { id: string; slot: typeof slots[number]; name: string; color: string; material: string; style: string; occasions: Occasion[]; weather: string[]; approved: boolean };
+export type Item = { id: string; slot: typeof slots[number]; name: string; color: string; material: string; style: string; occasions: Occasion[]; weather: string[]; favorite?: boolean; approved: boolean };
 export type Outfit = { id: string; name: string; items: string[]; favorite: boolean; approved: boolean };
 export type Closet = { items: Item[]; outfits: Outfit[]; preferences: string[] };
-export type Wear = { day: string; occasion: Occasion; items: string[]; description: string; outfit?: string };
+export type Wear = { day: string; occasion: Occasion; items: string[]; description: string; outfit?: string; reason?: string; changedAt?: string; changes?: number };
 
 const clean = (value: unknown, limit = 120): value is string =>
   typeof value === "string" && value === value.trim() && value.length > 0 && value.length <= limit && !/[\x00-\x1f<>]/.test(value);
@@ -22,6 +22,7 @@ export function parseCloset(value: unknown): Closet {
         ![entry.name, entry.color, entry.material, entry.style].every(field => clean(field)) ||
         !list(entry.occasions, 6) || !entry.occasions.length || !entry.occasions.every(tag => occasions.includes(tag)) ||
         !list(entry.weather, 3) || !entry.weather.every(tag => ["warm", "cool", "wet"].includes(tag)) ||
+        (entry.favorite !== undefined && typeof entry.favorite !== "boolean") ||
         typeof entry.approved !== "boolean") throw Error("Invalid clothing item.");
   }
   const byId = new Map(items.map(item => [item.id, item]));
@@ -35,7 +36,7 @@ export function parseCloset(value: unknown): Closet {
   }
   if (!unique(outfits.map(outfit => outfit.id))) throw Error("Outfit IDs must be unique.");
   return {
-    items: items.map(({id,slot,name,color,material,style,occasions,weather,approved}) => ({id,slot,name,color,material,style,occasions,weather,approved})),
+    items: items.map(({id,slot,name,color,material,style,occasions,weather,favorite,approved}) => ({id,slot,name,color,material,style,occasions,weather,favorite,approved})),
     outfits: outfits.map(({id,name,items,favorite,approved}) => ({id,name,items,favorite,approved})),
     preferences,
   };
@@ -54,7 +55,7 @@ export function chooseOutfit(closet: Closet, day: string, occasion: Occasion, we
   const options = new Map(possible.map(item => [item.id, item]));
   const pick = (slot: Item["slot"], salt: number) => {
     const available = possible.filter(item => item.slot === slot);
-    const preferred = available.filter(item => closet.preferences.some(pref =>
+    const preferred = available.filter(item => item.favorite || closet.preferences.some(pref =>
       [item.color, item.style].some(field => field.toLowerCase().includes(pref.toLowerCase()))));
     const pool = preferred.length && salt % 3 !== 1 ? preferred : available;
     return pool[Math.floor(salt / 3) % pool.length];

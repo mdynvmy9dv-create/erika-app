@@ -1,6 +1,5 @@
-import { resolveOutfit } from "@/lib/wardrobe-store";
+import { advanceWardrobe } from "@/lib/wardrobe-store";
 import { wardrobePhotoPrompt } from "@/lib/wardrobe";
-import { lifeWindow } from "@/lib/life-schedule";
 import { activePhotoConfig } from "@/lib/photo-model-config";
 import { downloadPhoto } from "@/lib/photo-download";
 import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
@@ -159,7 +158,7 @@ export async function POST(request: Request) {
       "";
 
     const state = await loadOrResetState();
-    const outfit = await resolveOutfit(lifeWindow(new Date()).day).catch(() => null);
+    const outfit = await advanceWardrobe().catch(() => null);
     const prompt =
       typeof rawPrompt === "string" && rawPrompt.trim()
         ? wardrobePhotoPrompt(rawPrompt.trim(), outfit)

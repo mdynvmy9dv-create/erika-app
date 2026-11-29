@@ -1,5 +1,5 @@
 import {requireOwner} from "@/lib/owner-auth";
-import {readCloset, resolveOutfit, reviseCloset} from "@/lib/wardrobe-store";
+import {readCloset, recentOutfits, resolveOutfit, reviseCloset} from "@/lib/wardrobe-store";
 import {lifeWindow} from "@/lib/life-schedule";
 import {occasions, parseCloset} from "@/lib/wardrobe";
 
@@ -7,7 +7,8 @@ export async function GET(req: Request) {
   const denied = requireOwner(req);
   if (denied) return denied;
   try {
-    return Response.json(await readCloset(), {headers:{"Cache-Control":"private, no-store"}});
+    const [row, history] = await Promise.all([readCloset(), recentOutfits()]);
+    return Response.json(row ? {...row,history} : null, {headers:{"Cache-Control":"private, no-store"}});
   } catch {
     return Response.json({error:"Wardrobe unavailable."}, {status:503});
   }

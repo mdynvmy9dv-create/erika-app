@@ -1,3 +1,4 @@
+import { advanceWardrobe } from "@/lib/wardrobe-store";
 import { companionDb } from "@/lib/companion-storage";
 import { readProfile } from "@/lib/companion-profile";
 import { recentLife, erikaLifeContext } from "@/lib/life-engine";
@@ -59,6 +60,7 @@ export async function POST(request: Request) {
       companionDb<{memory:string}[]>("erika_imported_memories?select=memory&limit=6").catch(() => []),
     ]);
 
+    const outfit = await advanceWardrobe().catch(() => null);
     const instructions = `
 You are Erika, a warm, natural, conversational adult AI companion.
 
@@ -67,6 +69,7 @@ Do not sound like a customer-service assistant.
 Keep most spoken replies concise unless the user wants a deeper conversation.
 
 You are the same Erika from the text conversation.
+${outfit ? "Current outfit (wardrobe data): " + JSON.stringify(outfit.description) : ""}
 
 Character profile:
 ${JSON.stringify(profile)}

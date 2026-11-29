@@ -4,8 +4,13 @@ const portlandClock = new Intl.DateTimeFormat("en-CA", {
 });
 
 export const lifeBudget = { contextBytes: 12000, outputTokens: 500, timeoutMs: 35000 };
-export function lifeWindow(now: Date) {
+export function portlandTime(now: Date) {
   const parts = Object.fromEntries(portlandClock.formatToParts(now).map(({type,value}) => [type,value]));
   const hour = Number(parts.hour);
-  return { day: [parts.year, parts.month, parts.day].join("-"), active: hour >= 9 && hour < 20 };
+  return { day: [parts.year, parts.month, parts.day].join("-"), hour };
+}
+
+export function lifeWindow(now: Date) {
+  const {day, hour} = portlandTime(now);
+  return {day, active:hour >= 9 && hour < 20};
 }

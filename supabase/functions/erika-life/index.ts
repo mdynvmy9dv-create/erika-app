@@ -1,3 +1,4 @@
+import {advanceWardrobe} from "../../../lib/wardrobe-store.ts";
 import { resolveDeferredReply } from "../../../lib/deferred-reply.ts";
 import { activePhotoConfig } from "../../../lib/photo-model-config.ts";
 import {deliverLife,setupPushKeys} from "./delivery.ts";
@@ -65,6 +66,8 @@ Deno.serve(async request => {
         status: provider.ok ? 200 : 503,
       });
     }
+    await advanceWardrobe().catch(() => console.warn("Wardrobe update unavailable"));
+    if (command?.check === "wardrobe") return Response.json({status:"wardrobe_checked"});
     const routes = await selections();
     const supported = [routes.background, routes.social, routes.memory].every(
       ({ provider, model }) => provider === "openai" && model === "gpt-4o-mini"

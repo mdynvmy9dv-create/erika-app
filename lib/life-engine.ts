@@ -1,4 +1,4 @@
-import { resolveOutfit } from "./wardrobe-store.ts";
+import {readCloset,recentOutfits} from "./wardrobe-store.ts";
 import { occasions, type Wear } from "./wardrobe.ts";
 import { readProfile } from "./companion-profile.ts";
 import { sharedSocialHistory, socialAudience, socialCharacters } from "./social-context.ts";
@@ -126,6 +126,14 @@ export async function advanceLife(now=new Date(), allowed?: Selection, reserve?:
         }
         return result;
       };
+      const wardrobe = phase === "social" ? undefined : await Promise.all([
+        readCloset(), recentOutfits(),
+      ]).then(([closet, outfits]) => ({
+        current:closet?.current_outfit?.description.slice(0,280),
+        changes:bounded(outfits.slice(0,4).reverse().map(({changed_at,outfit})=>({
+          at:changed_at,reason:outfit.reason,clothing:outfit.description.slice(0,180),
+        })),650),
+      })).catch(() => undefined);
       const context = phase === "social" ? {
         day,
         characters: socialCharacters,
@@ -133,9 +141,10 @@ export async function advanceLife(now=new Date(), allowed?: Selection, reserve?:
       } : {
         day,
         profile,
-        activities: bounded(erikaLifeContext(history).filter(event => event.task === "background"), 1800),
+        wardrobe,
+        activities: bounded(erikaLifeContext(history).filter(event => event.task === "background"), 1500),
         social: bounded(history.filter(event => event.task === "social"), 2700),
-        memories: bounded(history.filter(event => event.task === "memory"), 1700),
+        memories: bounded(history.filter(event => event.task === "memory"), 1400),
         imported: bounded(imported, 1000),
         chat: bounded(chat, 1000),
       };
@@ -148,7 +157,6 @@ export async function advanceLife(now=new Date(), allowed?: Selection, reserve?:
       content=parseEvent(phase,reply);
       if (phase === "background" && "activity" in content) {
         content.routines = socialRoutines(day);
-        if (content.occasion) await resolveOutfit(day, content.occasion, content.weather).catch(() => null);
       }
     } catch(error) {
       const failed=await fetch(claimedPath,{method:"PATCH",headers:db.headers,body:JSON.stringify({status:"failed"})});
