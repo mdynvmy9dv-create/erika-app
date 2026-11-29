@@ -38,3 +38,21 @@ test("ERIKAV2 prioritizes mirror and phone direction while using the selected sc
   assert.match(result.input.prompt,/Approved gray T-shirt/);
   assert.equal(Object.hasOwn(result.input,"seed"),false);
 });
+
+test("daily activity selects stable visual environments without overriding work and gym", async () => {
+  const {environmentId} = await import("../lib/visual-environments.ts");
+  const {currentPhotoScene} = await import("../lib/photo-scene.ts");
+  assert.equal(environmentId("work", "Coffee-shop shift","bedroom"),"workplace");
+  assert.equal(environmentId("gym","Training"),"gym");
+  assert.equal(environmentId("lounge","Bedtime"),"bedroom");
+  assert.equal(environmentId("lounge","Relaxing","kitchen"),"kitchen");
+  assert.equal(environmentId("evening","Outing"),null);
+  const environment = {id:"workplace",name:"Coffee shop",description:"Green tile, espresso machine and oak counter.",revision:1};
+  const outfit = {day:"2026-11-29",occasion:"work",items:["shirt"],description:"Gray shirt",reason:"Coffee-shop shift"};
+  for (const opening of ["Natural photo of Erika","Spontaneous selfie"]) {
+    const prompt = currentPhotoScene(opening,outfit,environment);
+    assert.match(prompt,/Green tile, espresso machine and oak counter/);
+    assert.match(prompt,/Coffee-shop shift/);
+    assert.match(prompt,/Gray shirt/);
+  }
+});

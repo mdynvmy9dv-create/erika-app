@@ -1,3 +1,4 @@
+import type { VisualEnvironment } from "./visual-environments.ts";
 import type { Wear } from "./wardrobe.ts";
 
 const locations:Record<Wear["occasion"],string> = {
@@ -9,13 +10,13 @@ const locations:Record<Wear["occasion"],string> = {
   swim:"At the swimming venue specified in the scene.",
 };
 
-export function currentPhotoScene(prompt:string, outfit:Wear | null) {
-  if (!outfit) return prompt;
+export function currentPhotoScene(prompt:string, outfit:Wear | null, environment?:VisualEnvironment | null) {
+  if (!outfit && !environment) return prompt;
   return [
     prompt,
-    "Current setting: " + locations[outfit.occasion],
-    outfit.reason ? "Current activity: " + outfit.reason + "." : "",
-    "Current outfit: " + outfit.description + ".",
+    environment ? "Current setting: " + environment.name + ". " + environment.description : outfit ? "Current setting: " + locations[outfit.occasion] : "",
+    outfit?.reason ? "Current activity: " + outfit.reason + "." : "",
+    outfit ? "Current outfit: " + outfit.description + "." : "",
   ].filter(Boolean).join("\n");
 }
 

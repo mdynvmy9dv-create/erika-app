@@ -1,3 +1,4 @@
+import {listVisualCandidates} from "../../../lib/visual-environments.ts";
 import {advanceWardrobe} from "../../../lib/wardrobe-store.ts";
 import { resolveDeferredReply } from "../../../lib/deferred-reply.ts";
 import { activePhotoConfig } from "../../../lib/photo-model-config.ts";
@@ -31,13 +32,16 @@ Deno.serve(async request => {
       const ready = await setupPushKeys();
       return Response.json({status:ready ? "push_ready" : "push_setup_failed"},{status:ready ? 200 : 503});
     }
-    if (command?.check === "photo_provider") {
+    if (command?.check === "photo_provider" || command?.check === "bella_candidate") {
       const token = Deno.env.get("REPLICATE_API_TOKEN")?.trim();
       if (!token) return Response.json({status:"photo_credentials_required"},{status:503});
       if (!/^r8_[A-Za-z0-9]+$/.test(token)) return Response.json({status:"photo_token_format"},{status:503});
       const headers = { Authorization: "Bearer " + token };
       const base = "https://api.replicate.com/v1";
-      const config = await activePhotoConfig();
+      const config = command.check === "bella_candidate"
+        ? (await listVisualCandidates()).find(candidate => candidate.character_id === "bella")
+        : await activePhotoConfig();
+      if (!config?.model || !config.version) return Response.json({status:"missing_candidate"},{status:404});
       const modelPath = "/models/" + config.model;
       const probe = (path: string) => fetch(base + path, {
         headers, redirect:"error", signal:AbortSignal.timeout(10000),

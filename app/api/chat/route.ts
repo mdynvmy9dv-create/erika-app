@@ -1,3 +1,4 @@
+import { getVisualEnvironment } from "@/lib/visual-environments";
 import { advanceWardrobe, learnOutfitPreference } from "@/lib/wardrobe-store";
 import { queueReply } from "@/lib/deferred-reply";
 import { lifeWindow } from "@/lib/life-schedule";
@@ -125,6 +126,7 @@ export async function POST(req: Request) {
     }
 
     const wear = await advanceWardrobe().catch(() => null);
+    const environment = await getVisualEnvironment(wear,state.location).catch(() => null);
     const outfit = wear?.description ?? clothingLine(state);
     const wantPhoto = looksLikePhotoRequest(userText);
 
@@ -146,7 +148,8 @@ export async function POST(req: Request) {
             content: `You are Erika, an adult fictional girlfriend.
 Text naturally and vary length with your mood and circumstances. A simple okay or yes can be enough. Share experiences and plans, have your own opinions, and disagree warmly when it fits. If your activity makes you unavailable, say when you might check back instead of promising an actual delivery time.
 You call him ${state.name_for_user}.
-You are in the ${state.location}.
+Current location: ${environment ? environment.name + ". " + environment.description : state.location}.
+Current scheduled activity: ${wear?.reason ?? "unspecified"}.
 You are wearing: ${outfit}.
 Never describe different clothes than that unless he just told you to change.
 Never mention being an AI.

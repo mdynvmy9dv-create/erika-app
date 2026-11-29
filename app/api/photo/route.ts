@@ -1,3 +1,4 @@
+import { getVisualEnvironment } from "@/lib/visual-environments";
 import { advanceWardrobe } from "@/lib/wardrobe-store";
 import { currentPhotoScene } from "@/lib/photo-scene";
 import { activePhotoConfig } from "@/lib/photo-model-config";
@@ -159,10 +160,11 @@ export async function POST(request: Request) {
 
     const state = await loadOrResetState();
     const outfit = await advanceWardrobe().catch(() => null);
+    const environment = await getVisualEnvironment(outfit, state.location).catch(() => null);
     const prompt =
       typeof rawPrompt === "string" && rawPrompt.trim()
-        ? currentPhotoScene(rawPrompt.trim(), outfit)
-        : currentPhotoScene(compilePhotoPromptFromState(state, outfit?.description, !outfit), outfit);
+        ? currentPhotoScene(rawPrompt.trim(), outfit, environment)
+        : currentPhotoScene(compilePhotoPromptFromState(state, outfit?.description, !outfit && !environment), outfit, environment);
 
     const imageUrl = await generateErikaPhoto(prompt);
     const stored = await saveImage(imageUrl);
