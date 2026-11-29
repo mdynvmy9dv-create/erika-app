@@ -50,6 +50,10 @@ export default function LifeActivity() {
       {"fact" in content && <>
         <h3 className="font-semibold">Saved memory</h3>
         <p>{content.fact}</p>
+        {content.preference && <div className="mt-2 text-sm text-neutral-300">
+          <p>Emerging preference · {content.preference.subject} ({content.preference.tendency})</p>
+          <p>{content.preference.evidence}</p>
+        </div>}
       </>}
     </article>)}
   </section>;

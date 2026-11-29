@@ -1,3 +1,5 @@
+import { readProfile } from "@/lib/companion-profile";
+import { recentLife } from "@/lib/life-engine";
 import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
 import { requireOwner } from "../../../lib/owner-auth";
 
@@ -20,10 +22,7 @@ async function loadRecentConversation() {
   );
 
   if (!response.ok) {
-    console.error(
-      "Voice history load error:",
-      await response.text()
-    );
+    console.error("Voice history load error", response.status);
 
     return "";
   }
@@ -50,8 +49,13 @@ export async function POST(request: Request) {
   if (denied) return denied;
 
   try {
-    const recentConversation =
-      await loadRecentConversation();
+    const key = process.env.OPENAI_API_KEY;
+    if (!key) return Response.json({ error: "Voice provider is not configured." }, { status: 503 });
+
+    const [recentConversation, profile, life] = await Promise.all([
+      loadRecentConversation(), readProfile(),
+      process.env.ERIKA_LIFE_ENABLED === "true" ? recentLife() : [],
+    ]);
 
     const instructions = `
 You are Erika, a warm, natural, conversational adult AI companion.
@@ -61,6 +65,12 @@ Do not sound like a customer-service assistant.
 Keep most spoken replies concise unless the user wants a deeper conversation.
 
 You are the same Erika from the text conversation.
+
+Character profile:
+${JSON.stringify(profile)}
+
+Recent life events and memories:
+${JSON.stringify(life.slice(-10))}
 
 Recent conversation history:
 ${recentConversation || "No saved conversation history yet."}
@@ -74,10 +84,13 @@ Do not announce that you were given a transcript or memory.
       {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+          Authorization: `Bearer ${key}`,
           "Content-Type": "application/json",
         },
+        redirect: "error",
+        signal: AbortSignal.timeout(15000),
         body: JSON.stringify({
+          expires_after: { anchor: "created_at", seconds: 60 },
           session: {
             type: "realtime",
             model: "gpt-realtime-2.1",
@@ -100,7 +113,7 @@ Do not announce that you were given a transcript or memory.
     const data = await response.json();
 
     if (!response.ok) {
-      console.error("Realtime token error:", data);
+      console.error("Realtime token provider returned HTTP", response.status);
 
       return Response.json(
         { error: "Could not start voice session" },
@@ -108,7 +121,8 @@ Do not announce that you were given a transcript or memory.
       );
     }
 
-    return Response.json(data);
+    if (typeof data.value !== "string") return Response.json({ error: "Voice provider returned an invalid session." }, { status: 502 });
+    return Response.json(data, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("Realtime server error:", error);
 

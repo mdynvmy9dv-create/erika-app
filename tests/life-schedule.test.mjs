@@ -35,7 +35,7 @@ test("three simulated days carry context forward and replays spend no calls", as
       const event = [
         {activity:"Yoga",mood:"calm",energy:"high",nextPlan:"Invite Bella"},
         {topic:"Yoga",turns:[{speaker:"Erika",text:"Want to join?"},{speaker:"Bella",text:"Yes."}],outcome:"Yoga with Bella"},
-        {fact:"Bella enjoys yoga with Erika",participants:["Bella"]},
+        {fact:"Bella enjoys yoga with Erika",participants:["Bella"],preference:{subject:"partner yoga",tendency:"curious",evidence:"Erika invited Bella to try yoga together."}},
       ][(inputs.length-1)%3];
       return Response.json({choices:[{message:{content:JSON.stringify(event)}}]});
     }
@@ -71,6 +71,7 @@ test("three simulated days carry context forward and replays spend no calls", as
     assert.equal(context.activities.at(-1).content.nextPlan,"Invite Bella");
     assert.equal(context.social.at(-1).content.outcome,"Yoga with Bella");
     assert.equal(context.memories.at(-1).content.fact,"Bella enjoys yoga with Erika");
+    assert.equal(context.memories.at(-1).content.preference.subject,"partner yoga");
   }
   assert.equal((await advanceLife(new Date("2026-11-30T06:00:00Z"))).status,"quiet_hours");
   assert.equal(inputs.length,9);

@@ -1,3 +1,4 @@
+import { downloadPhoto } from "@/lib/photo-download";
 import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
 import { photoBucket, photoPath } from "../../../lib/photo-access";
 import { erikaPhotoPrediction } from "../../../lib/erika-photo";
@@ -96,15 +97,7 @@ async function saveImage(sourceUrl: string) {
     throw new Error("Missing Supabase environment variables");
   }
 
-  const imageResponse = await fetch(sourceUrl);
-  if (!imageResponse.ok) throw new Error("Could not download generated image");
-
-  const imageBytes = await imageResponse.arrayBuffer();
-  const contentType = imageResponse.headers.get("content-type") || "image/jpeg";
-
-  let extension = "jpg";
-  if (contentType.includes("png")) extension = "png";
-  if (contentType.includes("webp")) extension = "webp";
+  const { bytes, contentType, extension } = await downloadPhoto(sourceUrl);
 
   const fileName = `erika-${Date.now()}-${crypto.randomUUID()}.${extension}`;
 
@@ -117,7 +110,7 @@ async function saveImage(sourceUrl: string) {
         "Content-Type": contentType,
         "x-upsert": "false",
       },
-      body: imageBytes,
+      body: new Uint8Array(bytes),
     }
   );
 
@@ -138,8 +131,8 @@ export async function POST(request: Request) {
   try {
     if (!REPLICATE_API_TOKEN) {
       return Response.json(
-        { error: "Missing REPLICATE_API_TOKEN" },
-        { status: 500 }
+        { error: "Photo generation provider is not configured." },
+        { status: 503 }
       );
     }
 
