@@ -44,11 +44,26 @@ export async function advanceLife(now=new Date()){
     const claim=await fetch(db.url+"/erika_life_events?on_conflict=day,task",{method:"POST",headers:{...db.headers,Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify({day,task:phase})});
     if(!claim.ok) throw Error("Could not claim life event");
     const path=db.url+"/erika_life_events?day=eq."+day+"&task=eq."+phase;
-    if(!(await claim.json()).length){
-      const [existing]=await rows<{status:string}>("/erika_life_events?day=eq."+day+"&task=eq."+phase+"&select=status");
-      if(existing?.status==="done") continue;
-      return {day,status:existing?.status??"unavailable",phase};
+    let [lease] = await claim.json() as {created_at:string}[];
+    if (!lease) {
+      const [existing] = await rows<{status:string;created_at:string;attempts:number}>(
+        "/erika_life_events?day=eq."+day+"&task=eq."+phase+"&select=status,created_at,attempts"
+      );
+      if (existing?.status === "done") continue;
+      const expired = existing?.status === "running" &&
+        Date.now() - Date.parse(existing.created_at) >= 5 * 60_000;
+      if (!existing || existing.attempts >= 2 || (existing.status !== "failed" && !expired)) {
+        return {day,status:existing?.status??"unavailable",phase};
+      }
+      const retry = await fetch(path+"&status=eq."+existing.status+"&created_at=eq."+encodeURIComponent(existing.created_at), {
+        method:"PATCH", headers:{...db.headers,Prefer:"return=representation"},
+        body:JSON.stringify({status:"running",created_at:new Date().toISOString(),attempts:existing.attempts+1})
+      });
+      if (!retry.ok) throw Error("Could not reclaim life event");
+      [lease] = await retry.json();
+      if (!lease) return {day,status:"running",phase};
     }
+    const claimedPath = path+"&status=eq.running&created_at=eq."+encodeURIComponent(lease.created_at);
     let content:EventData;
     try {
       const history=await recentLife();
@@ -56,12 +71,12 @@ export async function advanceLife(now=new Date()){
       const reply=await generateText(phase,[{role:"system",content:canon+" "+instructions[phase]},{role:"user",content:JSON.stringify({day,history,chat})}],700);
       content=parseEvent(phase,reply);
     } catch(error) {
-      const failed=await fetch(path+"&status=eq.running",{method:"PATCH",headers:db.headers,body:JSON.stringify({status:"failed"})});
+      const failed=await fetch(claimedPath,{method:"PATCH",headers:db.headers,body:JSON.stringify({status:"failed"})});
       if(!failed.ok) throw Error("Could not record worker failure");
       throw error;
     }
-    const saved=await fetch(path+"&status=eq.running",{method:"PATCH",headers:db.headers,body:JSON.stringify({status:"done",content})});
-    if(!saved.ok) throw Error("Could not save life event");
+    const saved=await fetch(claimedPath,{method:"PATCH",headers:{...db.headers,Prefer:"return=representation"},body:JSON.stringify({status:"done",content})});
+    if(!saved.ok || !(await saved.json()).length) throw Error("Could not save life event");
   }
   return {day,status:"done"};
 }
