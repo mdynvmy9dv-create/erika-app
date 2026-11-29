@@ -1,3 +1,4 @@
+import { companionDb } from "@/lib/companion-storage";
 import { readProfile } from "@/lib/companion-profile";
 import { recentLife } from "@/lib/life-engine";
 import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
@@ -52,9 +53,10 @@ export async function POST(request: Request) {
     const key = process.env.OPENAI_API_KEY;
     if (!key) return Response.json({ error: "Voice provider is not configured." }, { status: 503 });
 
-    const [recentConversation, profile, life] = await Promise.all([
+    const [recentConversation, profile, life, imported] = await Promise.all([
       loadRecentConversation(), readProfile(),
       process.env.ERIKA_LIFE_ENABLED === "true" ? recentLife() : [],
+      companionDb<{memory:string}[]>("erika_imported_memories?select=memory&limit=6").catch(() => []),
     ]);
 
     const instructions = `
@@ -71,6 +73,9 @@ ${JSON.stringify(profile)}
 
 Recent life events and memories:
 ${JSON.stringify(life.slice(-10))}
+
+Imported memories:
+${JSON.stringify(imported).slice(0, 3500)}
 
 Recent conversation history:
 ${recentConversation || "No saved conversation history yet."}

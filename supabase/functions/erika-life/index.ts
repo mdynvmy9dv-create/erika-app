@@ -1,3 +1,4 @@
+import { resolveDeferredReply } from "../../../lib/deferred-reply.ts";
 import { ERIKA_PHOTO_VERSION } from "../../../lib/erika-photo.ts";
 import {deliverLife,setupPushKeys} from "./delivery.ts";
 import {companionRpc} from "../../../lib/companion-storage.ts";
@@ -57,9 +58,13 @@ Deno.serve(async request => {
       console.error("Erika scheduled worker has an unbudgeted model selection.");
       return Response.json({ status: "model_budget_required" }, { status: 409 });
     }
-    const result = await advanceLife(new Date(), { provider: "openai", model: "gpt-4o-mini" },
+    const allowed = { provider: "openai", model: "gpt-4o-mini" };
+    const deferred = resolveDeferredReply(new Date(), allowed).catch(() => "unavailable");
+    const result = await advanceLife(new Date(), allowed,
       (day,task,lease) => companionRpc<boolean>("erika_reserve_budget", {event_id:day+":"+task+":"+lease,amount:1}));
     if (result.status === "done") await deliverLife(result.day);
+    const followUp = await deferred;
+    console.log(JSON.stringify({worker:"erika-deferred",status:followUp}));
     console.log(JSON.stringify({ worker: "erika-life", ...result }));
     return Response.json(result);
   } catch {

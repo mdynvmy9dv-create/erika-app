@@ -1,3 +1,5 @@
+import { queueReply } from "@/lib/deferred-reply";
+import { lifeWindow } from "@/lib/life-schedule";
 import { companionDb } from "@/lib/companion-storage";
 import { readProfile } from "@/lib/companion-profile";
 import { requireOwner } from "../../../lib/owner-auth";
@@ -128,6 +130,13 @@ export async function POST(req: Request) {
 
     const conversationContext = getConversationContext(body);
     const [profile, life] = await Promise.all([readProfile(), process.env.ERIKA_LIFE_ENABLED === "true" ? recentLife() : []]);
+    const now = new Date();
+    const { day, active } = lifeWindow(now);
+    const scene = life.find(event => event.day === day && event.task === "background");
+    if (active && !wantPhoto && scene && "busy" in scene.content && scene.content.busy &&
+        await queueReply(day, userText, now).catch(() => false)) {
+      return Response.json({type:"deferred",message:"Erika is tied up at the moment. She’ll reply when she’s free."},{status:202});
+    }
     const imported = await companionDb<{memory:string}[]>("erika_imported_memories?select=memory&order=created_at.desc&limit=8").catch(() => []);
     const raw = await generateText("direct", [
           {

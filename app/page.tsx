@@ -25,6 +25,7 @@ export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
 
+  const [availabilityNote, setAvailabilityNote] = useState("");
   const [input, setInput] = useState("");
   const [activity, setActivity] = useState<Activity>("idle");
 
@@ -140,6 +141,7 @@ export default function Home() {
         if (!response.ok) return;
         const { messages: incoming } = await response.json();
         if (!Array.isArray(incoming) || controller.signal.aborted) return;
+        if (incoming.some(row => typeof row.metadata?.erika_source_id === "string" && row.metadata.erika_source_id.startsWith("deferred:") && Date.now() - Date.parse(row.created_at) < 60 * 60 * 1000)) setAvailabilityNote("");
         setMessages(current => {
           const known = new Set(current.map(message => message.deliveryId));
           const updated = [...current];
@@ -238,7 +240,11 @@ export default function Home() {
 
       const chatData = await chatResponse.json();
 
-      console.log("CHAT RESPONSE:", chatData);
+      if (chatData.type === "deferred" && chatResponse.ok) {
+        setAvailabilityNote(chatData.message);
+        return;
+      }
+      setAvailabilityNote("");
 
       if (!chatResponse.ok) {
         throw new Error(chatData.error || "Chat request failed");
@@ -718,6 +724,7 @@ export default function Home() {
         <div ref={messagesEndRef} />
       </section>
 
+      {availabilityNote && <p role="status" className="px-4 py-2 text-sm text-neutral-400">{availabilityNote}</p>}
       {/* MESSAGE BOX */}
       <footer
         className="sticky bottom-0 bg-black/90 backdrop-blur-xl border-t border-white/10 px-3 pt-3"

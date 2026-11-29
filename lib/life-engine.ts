@@ -5,7 +5,7 @@ import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server.ts";
 import { generateText, type Selection } from "./model-router.ts";
 
 type Phase = "background" | "social" | "memory";
-type Scene = { activity:string; mood:string; energy:string; nextPlan:string; outreach?:string; photoMoment?:string };
+type Scene = { activity:string; mood:string; energy:string; nextPlan:string; outreach?:string; photoMoment?:string; busy?:boolean };
 type Exchange = { topic:string; turns:{speaker:string; text:string}[]; outcome:string };
 type Memory = {
   fact: string | null;
@@ -17,7 +17,7 @@ export type LifeEvent = {day:string; task:Phase; content:EventData};
 const phases:Phase[] = ["background","social","memory"];
 const canon = "Preserve established events and the supplied character profile. Keep ordinary days ordinary.";
 const instructions:Record<Phase,string> = {
-  background:'Continue a plan from the prior days when appropriate. Choose a plausible activity for today. Use past preferences as tentative context. Revisit an interest when it fits and occasionally try something new. Return JSON with string fields activity, mood, energy, nextPlan. Add outreach when there is a natural reason for Erika to initiate a short text to Alex, such as sharing an experience, affection, or proposing a plan. Add photoMoment only for an occasional non-explicit, everyday moment that would be worth sharing.',
+  background:'Continue a plan from the prior days when appropriate. Choose a plausible activity for today. Use past preferences as tentative context. Revisit an interest when it fits and occasionally try something new. Return JSON with string fields activity, mood, energy, nextPlan. Set busy to true only for a genuinely occupied activity such as being in a meeting, yoga class, or on a hike. Add outreach when there is a natural reason for Erika to initiate a short text to Alex, such as sharing an experience, affection, or proposing a plan. Add photoMoment only for an occasional non-explicit, everyday moment that would be worth sharing.',
   social:'Write a short fictional conversation among Erika, Bella or Mia about the current plan. Alex does not participate. Each person has independent interests and may agree or disagree. Return JSON with topic, turns (2 to 8 objects, each with speaker and text), and outcome. Carry open plans forward.',
   memory:'Using only the supplied events and chat excerpts, record one concrete new fact worth recalling. Treat plans as tentative. Do not repeat a fact already present in memory. If nothing new is worth recording, return JSON with fact set to null and participants set to an empty array. Otherwise return JSON with fact and participants (an array of names). If Erika’s own choice or reaction supports a new preference, include preference with subject, tendency (likes, dislikes, or curious), and evidence from the events. Leave it out when evidence is weak. A preference is provisional and does not supersede the character profile.',
 };
@@ -49,7 +49,7 @@ export async function recentLifeAttempts() {
 function short(value:unknown):value is string {return typeof value==="string" && !!value.trim() && value.length<=1600;}
 function parseEvent(phase:Phase,reply:string):EventData{
   const v=JSON.parse(reply.replace(/^\s*```(?:json)?\s*|\s*```\s*$/gi,""));
-  if(phase==="background" && [v.activity,v.mood,v.energy,v.nextPlan].every(short)) return {activity:v.activity,mood:v.mood,energy:v.energy,nextPlan:v.nextPlan, ...(short(v.outreach) ? {outreach:v.outreach.slice(0,350)} : {}), ...(short(v.photoMoment) ? {photoMoment:v.photoMoment.slice(0,240)} : {})};
+  if(phase==="background" && [v.activity,v.mood,v.energy,v.nextPlan].every(short)) return {activity:v.activity,mood:v.mood,energy:v.energy,nextPlan:v.nextPlan,busy:v.busy===true, ...(short(v.outreach) ? {outreach:v.outreach.slice(0,350)} : {}), ...(short(v.photoMoment) ? {photoMoment:v.photoMoment.slice(0,240)} : {})};
   if(phase==="social" && short(v.topic) && short(v.outcome) && Array.isArray(v.turns) && v.turns.length>=2 && v.turns.length<=8 &&
     v.turns.every((t:{speaker:string;text:string})=>["Erika","Bella","Mia"].includes(t?.speaker)&&short(t?.text)) &&
     new Set(v.turns.map((t:{speaker:string})=>t.speaker)).size>=2) return {topic:v.topic,turns:v.turns.map((t:{speaker:string;text:string})=>({speaker:t.speaker,text:t.text})),outcome:v.outcome};
