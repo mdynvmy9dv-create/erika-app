@@ -1,6 +1,6 @@
 export const maxPhotoBytes = 8 * 1024 * 1024;
 
-function imageFormat(bytes: Uint8Array) {
+export function imageFormat(bytes: Uint8Array) {
   if (bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((byte,i) => bytes[i] === byte)) {
     return { contentType:"image/png",extension:"png" };
   }

@@ -1,3 +1,4 @@
+import {appearanceGalleryPath} from "./lib/appearance-gallery";
 import { NextResponse } from "next/server";
 import { requireOwner } from "./lib/owner-auth";
 
@@ -7,7 +8,9 @@ export function proxy(request: Request) {
   if (denied) {
     const path = new URL(request.url).pathname;
     if (process.env.VERCEL_ENV === "preview" && denied.status === 401 && !path.startsWith("/api/") && !path.startsWith("/app/api/")) {
-      const redirect = NextResponse.redirect(new URL("/sign-in", request.url), 303);
+      const signIn = new URL("/sign-in", request.url);
+      if (path === appearanceGalleryPath) signIn.searchParams.set("next",appearanceGalleryPath);
+      const redirect = NextResponse.redirect(signIn, 303);
       redirect.headers.set("Cache-Control", "no-store");
       return redirect;
     }

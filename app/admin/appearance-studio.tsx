@@ -34,6 +34,7 @@ export default function AppearanceStudio() {
   }
   return <section className="mt-10 space-y-3">
     <h2 className="text-2xl font-semibold">Appearance studio</h2>
+    <a className="block text-blue-400 underline" href="/admin/appearance-gallery">Open private review gallery</a>
     <form className="grid gap-2" onSubmit={event=>{event.preventDefault();void preview();}}>
       <label>Character <select className="bg-neutral-800 p-2" value={character} onChange={event=>setCharacter(event.target.value)}>
         <option value="erika">Erika V2</option><option value="bella">Bella candidate</option>
