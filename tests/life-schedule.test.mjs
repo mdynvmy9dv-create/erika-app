@@ -41,6 +41,7 @@ test("three simulated days carry context forward and replays spend no calls", as
     }
     if (url.pathname.endsWith("/erika_model_routes")) return Response.json(tasks.map(task=>({task,provider:"openai",model:"gpt-4o-mini"})));
     if (url.pathname.endsWith("/erika_profile")) return Response.json([]);
+    if (url.pathname.endsWith("/erika_imported_memories")) return Response.json([{memory:"Erika and Alex enjoy low-key weekends."}]);
     if (url.pathname.endsWith("/messages")) return Response.json([]);
     const day = url.searchParams.get("day")?.slice(3);
     const task = url.searchParams.get("task");
@@ -66,6 +67,7 @@ test("three simulated days carry context forward and replays spend no calls", as
     assert.equal((await advanceLife(clock)).status,"done");
   }
   assert.equal(inputs.length,9);
+  assert.ok(inputs.every(input=>input.imported[0].memory.includes("low-key weekends")));
   for (const i of [3,6]) {
     const context=inputs[i];
     assert.equal(context.activities.at(-1).content.nextPlan,"Invite Bella");

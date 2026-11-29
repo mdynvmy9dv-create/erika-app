@@ -1,3 +1,4 @@
+import { companionDb } from "@/lib/companion-storage";
 import { readProfile } from "@/lib/companion-profile";
 import { requireOwner } from "../../../lib/owner-auth";
 
@@ -127,11 +128,12 @@ export async function POST(req: Request) {
 
     const conversationContext = getConversationContext(body);
     const [profile, life] = await Promise.all([readProfile(), process.env.ERIKA_LIFE_ENABLED === "true" ? recentLife() : []]);
+    const imported = await companionDb<{memory:string}[]>("erika_imported_memories?select=memory&order=created_at.desc&limit=8").catch(() => []);
     const raw = await generateText("direct", [
           {
             role: "system",
             content: `You are Erika, an adult fictional girlfriend.
-Talk short, warm, and human.
+Text naturally and vary length with your mood and circumstances. A simple okay or yes can be enough. Share experiences and plans, have your own opinions, and disagree warmly when it fits. If your activity makes you unavailable, say when you might check back instead of promising an actual delivery time.
 You call him ${state.name_for_user}.
 You are in the ${state.location}.
 You are wearing: ${outfit}.
@@ -145,6 +147,9 @@ ${JSON.stringify(profile)}
 
 RECENT LIFE AND MEMORIES:
 ${JSON.stringify(life)}
+
+IMPORTED KINDROID MEMORIES:
+${JSON.stringify(imported.map(row => row.memory.slice(0, 1200)))}
 
 CLOSET:
 ${formatWardrobe(wardrobe)}

@@ -8,13 +8,15 @@ type Message =
       role: "user" | "assistant";
       type: "text";
       text: string;
-      source?: "text" | "voice";
+      source?: "text" | "voice" | "life" | "kindroid";
+      deliveryId?: string;
     }
   | {
       role: "assistant";
       type: "image";
       image: string;
       source?: "photo";
+      deliveryId?: string;
     };
 
 type Activity = "idle" | "typing" | "photo";
@@ -76,6 +78,7 @@ export default function Home() {
                   type: "text",
                   text: message.text || "",
                   source: message.source || "text",
+                  deliveryId: message.source === "life" ? String(message.id) : undefined,
                 } as Message;
               }
 
@@ -89,6 +92,7 @@ export default function Home() {
                   type: "image",
                   image: message.image,
                   source: "photo",
+                  deliveryId: message.source === "life" ? String(message.id) : undefined,
                 } as Message;
               }
 
@@ -125,6 +129,40 @@ export default function Home() {
 
     loadHistory();
   }, []);
+
+  useEffect(() => {
+    if (!historyLoaded || activity !== "idle" || voiceActive || voiceConnecting) return;
+    const controller = new AbortController();
+    async function refresh() {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const response = await fetch("/api/messages?source=life", { cache:"no-store", signal:controller.signal });
+        if (!response.ok) return;
+        const { messages: incoming } = await response.json();
+        if (!Array.isArray(incoming) || controller.signal.aborted) return;
+        setMessages(current => {
+          const known = new Set(current.map(message => message.deliveryId));
+          const updated = [...current];
+          for (const row of incoming) {
+            const id = String(row.id);
+            if (known.has(id) || row.role !== "assistant") continue;
+            if (Date.now() - Date.parse(row.created_at) > 24 * 60 * 60 * 1000) continue;
+            if (row.type === "image" && typeof row.image === "string") updated.push({role:"assistant",type:"image",image:row.image,source:"photo",deliveryId:id});
+            else if (row.type === "text" && typeof row.text === "string") updated.push({role:"assistant",type:"text",text:row.text,source:"life",deliveryId:id});
+            known.add(id);
+          }
+          return updated.length === current.length ? current : updated;
+        });
+      } catch { /* The next refresh will retry. */ }
+    }
+    const timer = setInterval(refresh,45000);
+    document.addEventListener("visibilitychange",refresh);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange",refresh);
+    };
+  }, [historyLoaded, activity, voiceActive, voiceConnecting]);
 
   // --------------------------------------------------
   // SAVE MESSAGE

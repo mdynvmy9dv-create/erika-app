@@ -1,3 +1,5 @@
+import {deliverLife,setupPushKeys} from "./delivery.ts";
+import {companionRpc} from "../../../lib/companion-storage.ts";
 import { selections } from "../../../lib/model-router.ts";
 import { advanceLife } from "../../../lib/life-engine.ts";
 
@@ -22,6 +24,10 @@ Deno.serve(async request => {
       return Response.json({ status: "credentials_required" }, { status: 503 });
     }
     const command = await request.json().catch(() => null);
+    if (command?.check === "setup_push") {
+      const ready = await setupPushKeys();
+      return Response.json({status:ready ? "push_ready" : "push_setup_failed"},{status:ready ? 200 : 503});
+    }
     if (command?.check === "provider") {
       const provider = await fetch("https://api.openai.com/v1/models/gpt-4o-mini", {
         headers: { Authorization: "Bearer " + Deno.env.get("OPENAI_API_KEY") },
@@ -39,7 +45,9 @@ Deno.serve(async request => {
       console.error("Erika scheduled worker has an unbudgeted model selection.");
       return Response.json({ status: "model_budget_required" }, { status: 409 });
     }
-    const result = await advanceLife(new Date(), { provider: "openai", model: "gpt-4o-mini" });
+    const result = await advanceLife(new Date(), { provider: "openai", model: "gpt-4o-mini" },
+      (day,task,lease) => companionRpc<boolean>("erika_reserve_budget", {event_id:day+":"+task+":"+lease,amount:1}));
+    if (result.status === "done") await deliverLife(result.day);
     console.log(JSON.stringify({ worker: "erika-life", ...result }));
     return Response.json(result);
   } catch {

@@ -1,0 +1,126 @@
+import webpush from "npm:web-push@3.6.7";
+import {companionDb,companionRpc} from "../../../lib/companion-storage.ts";
+import {validPushEndpoint} from "../../../lib/push-endpoint.ts";
+import {erikaPhotoPrediction} from "../../../lib/erika-photo.ts";
+
+type Settings = {proactive:boolean; photos:boolean; photo_reservation_cents:number};
+type State = {settled:boolean; push_claimed:boolean; photo_status:string; prediction_id:string|null};
+const predictions = "https://api.replicate.com/v1/predictions";
+const deliveryPath = (day:string) => "erika_daily_delivery?day=eq."+day;
+async function claim(day:string, field:string, from:string, patch:object) {
+  return (await companionDb<unknown[]>(deliveryPath(day)+"&"+field+"=eq."+from,{
+    method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify(patch),
+  })).length>0;
+}
+async function publish(day:string, category:string, text:string, media:string|null) {
+  return companionRpc<boolean>("erika_append_message",{
+    body:text,media,sent_at:new Date().toISOString(),import_key:"life:"+day+":"+category,message_role:"assistant",origin:"life",
+  });
+}
+export async function setupPushKeys() {
+  const { publicKey, privateKey } = webpush.generateVAPIDKeys();
+  return companionRpc<boolean>("erika_init_push_keys", {public_key:publicKey,private_key:privateKey});
+}
+async function push(day:string) {
+  const [[...devices], secrets] = await Promise.all([
+    companionDb<{endpoint:string;subscription:{endpoint:string;keys:{auth:string;p256dh:string}}}[]>("erika_push_devices?select=endpoint,subscription&limit=5"),
+    companionRpc<Record<string,string>>("erika_delivery_secrets",{}),
+  ]);
+  if (!devices.length || !secrets.erika_push_private || !secrets.erika_push_public ||
+      !await claim(day,"push_claimed","false",{push_claimed:true})) return;
+  await Promise.allSettled(devices.filter(device=>validPushEndpoint(device.subscription.endpoint)).map(async ({endpoint,subscription})=>{
+    try {
+      await webpush.sendNotification(subscription, "{}", {
+        vapidDetails:{subject:"https://github.com/mdynvmy9dv-create/erika-app",publicKey:secrets.erika_push_public,privateKey:secrets.erika_push_private},
+        TTL:3600, timeout:8000,
+      });
+    } catch (error) {
+      const status=(error as {statusCode?:number}).statusCode;
+      if (status===404 || status===410) await companionDb("erika_push_devices?endpoint=eq."+encodeURIComponent(endpoint),{method:"DELETE"});
+      else console.error("Erika push delivery failed", status ?? "network");
+    }
+  }));
+}
+async function photo(day:string, state:State, settings:Settings, moment:string) {
+  const token=Deno.env.get("REPLICATE_API_TOKEN");
+  if(!settings.photos || !token || !moment || ["done","failed","starting","saving"].includes(state.photo_status)) return false;
+  const headers={Authorization:"Bearer "+token,"Content-Type":"application/json"};
+  if(state.photo_status==="none"){
+    const weekday=new Date(day+"T12:00:00Z").getUTCDay();
+    if(weekday!==2 && weekday!==5) return false;
+    if(!await claim(day,"photo_status","none",{photo_status:"starting"})) return false;
+    try{
+      if(!await companionRpc<boolean>("erika_reserve_budget",{event_id:"photo:"+day,amount:settings.photo_reservation_cents})){
+        await claim(day,"photo_status","starting",{photo_status:"failed"});
+        return false;
+      }
+      const started=await fetch(predictions,{method:"POST",headers:{...headers,"Cancel-After":"1m"},redirect:"error",signal:AbortSignal.timeout(15000),body:JSON.stringify(erikaPhotoPrediction("Photorealistic candid, fully clothed day-in-the-life snapshot, natural lighting. "+moment))});
+      if(!started.ok)throw Error("Photo prediction failed");
+      const prediction=await started.json();
+      if(typeof prediction.id!=="string")throw Error("Photo prediction ID missing");
+      await claim(day,"photo_status","starting",{photo_status:"pending",prediction_id:prediction.id});
+      return false;
+    }catch{
+      await claim(day,"photo_status","starting",{photo_status:"failed"});
+      console.error("Erika spontaneous photo could not start");
+      return false;
+    }
+  }
+  if(state.photo_status!=="pending" || !state.prediction_id) return false;
+  const poll=await fetch(predictions+"/"+encodeURIComponent(state.prediction_id),{headers,redirect:"error",signal:AbortSignal.timeout(10000)});
+  if(!poll.ok) return false;
+  const prediction=await poll.json();
+  if(["failed","canceled"].includes(prediction.status)){
+    await claim(day,"photo_status","pending",{photo_status:"failed"});
+    return false;
+  }
+  if(prediction.status!=="succeeded" || !await claim(day,"photo_status","pending",{photo_status:"saving"})) return false;
+  try {
+    const output=Array.isArray(prediction.output)?prediction.output[0]:prediction.output;
+    const source=new URL(output);
+    if(source.protocol!=="https:" || source.username || source.password || source.port ||
+       !(source.hostname==="replicate.delivery" || source.hostname.endsWith(".replicate.delivery"))) throw Error("Photo download rejected");
+    const image=await fetch(source,{redirect:"error",signal:AbortSignal.timeout(15000)});
+    const type=image.headers.get("content-type")?.split(";")[0]??"";
+    const max=8*1024*1024;
+    if(!image.ok || !image.body || !/^image\/(jpeg|png|webp)$/.test(type) || Number(image.headers.get("content-length"))>max) throw Error("Invalid photo response");
+    const reader=image.body.getReader(), parts:Uint8Array[]=[];
+    let size=0;
+    for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw Error("Photo too large");}parts.push(value);}
+    if(!size)throw Error("Empty photo response");
+    const bytes=new Uint8Array(size);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.byteLength;}
+    const name="erika-life-"+day+"."+type.split("/")[1];
+    const url=Deno.env.get("SUPABASE_URL"), key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+    const stored=await fetch(url+"/storage/v1/object/erika-photos/"+name,{
+      method:"POST",headers:{apikey:key!,Authorization:"Bearer "+key,"Content-Type":type,"x-upsert":"false"},body:bytes,
+      redirect:"error",signal:AbortSignal.timeout(12000),
+    });
+    if(!stored.ok) throw Error("Photo storage failed");
+    await publish(day,"photo","A little snapshot from my day.","/api/photos/"+name);
+    await claim(day,"photo_status","saving",{photo_status:"done"});
+    return true;
+  } catch {
+    await claim(day,"photo_status","saving",{photo_status:"failed"});
+    console.error("Erika spontaneous photo could not be saved");
+    return false;
+  }
+}
+export async function deliverLife(day:string) {
+  const [[settings],[scene]] = await Promise.all([
+    companionDb<Settings[]>("erika_delivery_settings?id=eq.1&select=proactive,photos,photo_reservation_cents"),
+    companionDb<{content:{outreach?:string;photoMoment?:string}}[]>("erika_life_events?day=eq."+day+"&task=eq.background&status=eq.done&select=content"),
+  ]);
+  if(!scene || !settings)return;
+  await companionDb("erika_daily_delivery?on_conflict=day",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates"},body:JSON.stringify({day})});
+  const [state]=await companionDb<State[]>(deliveryPath(day)+"&select=settled,push_claimed,photo_status,prediction_id");
+  if(!state || state.settled) return;
+  if(settings.proactive && scene.content.outreach){
+    await publish(day,"text",scene.content.outreach,null);
+    await push(day);
+  }
+  if(await photo(day,state,settings,scene.content.photoMoment??"")) await push(day);
+  const [latest] = await companionDb<State[]>(deliveryPath(day)+"&select=photo_status");
+  if (latest && !["starting","pending","saving"].includes(latest.photo_status)) {
+    await claim(day,"settled","false",{settled:true});
+  }
+}
