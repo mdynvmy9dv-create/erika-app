@@ -62,7 +62,7 @@ export async function checkGrokCredential() {
 
 // Every workflow supplies app-owned context and receives plain text.
 export class TextBudgetUnavailable extends Error {}
-export async function generateTextWithUsage(task: ModelTask, messages: Turn[], maxTokens = 220, timeoutMs = 60000, allowed?: Selection, eventId?:string) {
+export async function generateTextWithUsage(task: ModelTask, messages: Turn[], maxTokens = 220, timeoutMs = 60000, allowed?: Selection, eventId?:string, json=false) {
   const selection = (await selections())[task];
   if (allowed && (allowed.provider !== selection.provider || allowed.model !== selection.model)) {
     throw Error("Selected model is outside the scheduler budget");
@@ -86,7 +86,7 @@ export async function generateTextWithUsage(task: ModelTask, messages: Turn[], m
   const response = await fetch(provider.base.replace(/\/$/, "") + "/chat/completions", {
     method:"POST", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(timeoutMs),
     headers:{"Content-Type":"application/json", ...(provider.key ? {Authorization:"Bearer " + provider.key} : {})},
-    body:JSON.stringify({model:selection.model, messages, ...limit, ...(grok ? {reasoning_effort:"none"} : {})}),
+    body:JSON.stringify({model:selection.model, messages, ...limit, ...(grok ? {reasoning_effort:"none",...(json ? {response_format:{type:"json_object"}} : {})} : {})}),
   });
   if (!response.ok) throw Error("The selected language model returned HTTP " + response.status);
   const payload=await response.json();
@@ -106,6 +106,6 @@ export async function generateTextWithUsage(task: ModelTask, messages: Turn[], m
   }};
 }
 
-export async function generateText(task:ModelTask,messages:Turn[],maxTokens=220,timeoutMs=60000,allowed?:Selection,eventId?:string) {
-  return (await generateTextWithUsage(task,messages,maxTokens,timeoutMs,allowed,eventId)).content;
+export async function generateText(task:ModelTask,messages:Turn[],maxTokens=220,timeoutMs=60000,allowed?:Selection,eventId?:string,json=false) {
+  return (await generateTextWithUsage(task,messages,maxTokens,timeoutMs,allowed,eventId,json)).content;
 }

@@ -45,7 +45,7 @@ export async function deliverCharacterOutreach(now:Date) {
       {role:"system",content:`You are ${name}. ${textingStyle} ${chatCharacterStyle[name]} Consider sending Alex a brief proactive text. Stick to the given context and don't imply he attended anything. Avoid repeating recent messages. Return JSON with message, or null when there is nothing worth sending.`},
       {role:"user",content:JSON.stringify({plannedActivity:activity.activity,currentPlace:activity.location,
         recentTexts:recent.slice(0,3).map(item=>item.message)})},
-    ],120,7000,route,"outreach:"+slot.character_id+":"+slot.day).catch(()=>null);
+    ],120,7000,route,"outreach:"+slot.character_id+":"+slot.day,true).catch(()=>null);
     if (!raw) return;
     const parsed=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/gi,""));
     const reply=displayableChatText(parsed?.message);

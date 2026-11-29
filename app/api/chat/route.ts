@@ -195,7 +195,7 @@ Return JSON only:
             role: "user",
             content: `RECENT CHAT:\n${conversationContext || "(none)"}\n\nLATEST:\n${userText}`,
           },
-    ],220,22000,route,budgetId);
+    ],220,22000,route,budgetId,true);
     let parsed: any = null;
     try {
       parsed = JSON.parse(cleanJson(raw));

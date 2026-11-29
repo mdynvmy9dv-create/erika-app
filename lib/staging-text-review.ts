@@ -32,8 +32,10 @@ export async function runStagingTextReview(scenario:unknown) {
     if (!turns) return new Response(null,{status:400});
     const selected=(await selections()).direct;
     if (selected.provider!=="xai" || !supportedStagingText(selected)) return Response.json({status:"grok_not_active"},{status:409,headers});
-    const {content,...result}=await generateTextWithUsage("direct",turns,120,15000,selected,"grok-review-v2:"+scenario);
-    const parsed=JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/gi,""));
+    const {content,...result}=await generateTextWithUsage("direct",turns,120,15000,selected,"grok-review-v3:"+scenario,true);
+    let parsed;
+    try {parsed=JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/gi,""));}
+    catch {return Response.json({status:"invalid_json",...result},{status:502,headers});}
     if (!parsed || (parsed.message!==null && !displayableChatText(parsed.message))) return Response.json({status:"invalid_reply",...result},{status:502,headers});
     const reply=parsed.message===null ? null : displayableChatText(parsed.message);
     return Response.json({status:"reviewed",scenario,reply,words:reply?.split(/\s+/).length ?? 0,question:reply?.includes("?") ?? false,...result},{headers});

@@ -37,7 +37,7 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
     const {day,hour}=portlandTime(now);
     const context=socialReplyContext(thread,speaker,history.filter(item=>item.created_at<=row.created_at),message,
       day,remembered,outreach.slice(0,3),world,hour);
-    const {reply,memory}=parseSocialReply(await generateText("direct",context,220,22000,selected,"social-thread:"+row.id),message);
+    const {reply,memory}=parseSocialReply(await generateText("direct",context,220,22000,selected,"social-thread:"+row.id,true),message);
     const [saved]=await companionDb<SocialTurn[]>(owner,{
       method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({reply,status:reply===null ? "silent" : "done"}),
     });

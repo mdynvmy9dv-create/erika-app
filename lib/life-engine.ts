@@ -162,7 +162,7 @@ export async function advanceLife(now=new Date(), allowed?: Selection | Partial<
       const reply = await generateText(phase, [
         {role:"system",content:system},{role:"user",content:payload},
       ], lifeBudget.outputTokens, lifeBudget.timeoutMs, allowed && "provider" in allowed ? allowed : allowed?.[phase],
-      allowed ? day+":"+phase+":"+lease.created_at : undefined);
+      allowed ? day+":"+phase+":"+lease.created_at : undefined,true);
       content=parseEvent(phase,reply);
       if (phase === "background" && "activity" in content) {
         content.routines = socialRoutines(day);
