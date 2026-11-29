@@ -1,24 +1,14 @@
 import {after} from "next/server";
-import {worldContext} from "@/lib/shared-world-store";
-import {groupAudience} from "@/lib/shared-world";
+import {inboxRows} from "@/lib/inbox";
 import {recentCharacterOutreach} from "@/lib/social-outreach";
-import {memoriesFromExplicitFact,memoriesFromTurn,recallCharacter,recordCharacterMemories,type MemoryCharacter} from "@/lib/character-memory";
-import {lifeWindow} from "@/lib/life-schedule";
-import {companionDb,companionRpc} from "@/lib/companion-storage";
-import {generateText,selections} from "@/lib/model-router";
+import {companionDb} from "@/lib/companion-storage";
 import {requireOwner} from "@/lib/owner-auth";
-import {isSocialThread,parseSocialReply,pickSocialSpeaker,socialReplyContext,type SocialThread,type SocialTurn} from "@/lib/social-threads";
+import {isSocialThread,pickSocialSpeaker,type SocialTurn} from "@/lib/social-threads";
+import {socialReplyDelay} from "@/lib/reply-timing";
+import {recentSocialTurns,resolveSocialReply,socialTurnTable as table} from "@/lib/social-reply-worker";
 
 export const maxDuration = 60;
-
-const table = "erika_social_turns";
 const headers = {"Cache-Control":"private, no-store"};
-const budgetedRoute = {provider:"openai", model:"gpt-4o-mini"} as const;
-
-async function recentTurns(thread:SocialThread) {
-  const result = await companionDb<SocialTurn[]>(table+"?thread=eq."+thread+"&select=*&order=created_at.desc,id.desc&limit=30");
-  return result.reverse();
-}
 
 export async function GET(request:Request) {
   const denied = requireOwner(request);
@@ -26,8 +16,9 @@ export async function GET(request:Request) {
   const thread = new URL(request.url).searchParams.get("thread");
   if (!isSocialThread(thread)) return Response.json({error:"Choose a conversation."},{status:400,headers});
   try {
-    const [turns,outreach] = await Promise.all([recentTurns(thread),thread==="group" ? [] : recentCharacterOutreach(thread)]);
-    return Response.json({turns,outreach},{headers});
+    const [inbox] = await inboxRows(thread).catch(()=>[]);
+    const [turns,outreach] = await Promise.all([recentSocialTurns(thread),thread==="group" ? [] : recentCharacterOutreach(thread)]);
+    return Response.json({turns,outreach,inbox},{headers});
   } catch {
     return Response.json({error:"Conversation unavailable."},{status:503,headers});
   }
@@ -43,47 +34,26 @@ export async function POST(request:Request) {
       !message || message.length>1600) return Response.json({error:"Invalid message."},{status:400,headers});
   const rowPath = table+"?id=eq."+id+"&thread=eq."+thread;
   try {
-    const history = await recentTurns(thread);
-    const speaker = pickSocialSpeaker(thread,message,[...history].reverse().find(row=>row.status==="done")?.speaker);
+    const history = await recentSocialTurns(thread);
+    const now=new Date();
+    const previous=[...history].reverse().find(row=>row.status==="done");
+    const speaker=pickSocialSpeaker(thread,message,previous?.speaker);
+    const engaged=previous?.speaker===speaker && now.getTime()-Date.parse(previous.reply_working_at ?? previous.created_at)<90000;
+    const delay=socialReplyDelay(speaker,message,now,engaged);
+    const reply_due_at=new Date(now.getTime()+delay).toISOString();
     const [claimed] = await companionDb<SocialTurn[]>(table+"?on_conflict=id",{
       method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},
-      body:JSON.stringify({id,thread,speaker,message}),
+      body:JSON.stringify({id,thread,speaker,message,reply_due_at}),
     });
     if (!claimed) {
       const [existing] = await companionDb<SocialTurn[]>(rowPath+"&select=*");
       if (!existing || existing.message!==message) return Response.json({error:"Message ID is already in use."},{status:409,headers});
-      if (existing.status==="done") await recordCharacterMemories(memoriesFromTurn(existing)).catch(()=>undefined);
       return Response.json(existing,{status:existing.status==="pending" ? 202 : 200,headers});
     }
-    after(async () => {
-      try {
-        const selected = (await selections()).direct;
-        if (selected.provider !== budgetedRoute.provider || selected.model !== budgetedRoute.model) throw Error("Unbudgeted model");
-        if (!await companionRpc<boolean>("erika_reserve_budget",{event_id:"social-thread:"+id,amount:1})) {
-          throw Error("Staging allowance exhausted");
-        }
-        const remembered = await recallCharacter(speaker.toLowerCase() as MemoryCharacter,message,thread==="group").catch(()=>[]);
-        const outreach = thread==="group" ? [] : await recentCharacterOutreach(thread).catch(()=>[]);
-        const world = await worldContext(thread==="group" ? groupAudience : ["alex",thread]).catch(()=>[]);
-        const context = socialReplyContext(thread,speaker,history,message,lifeWindow(new Date()).day,remembered,outreach.slice(0,3),world);
-        const started = Date.now();
-        const {reply,memory} = parseSocialReply(await generateText("direct",context,260,22000,budgetedRoute),message);
-        const engaged = history.some(turn => turn.speaker===speaker && turn.status==="done" &&
-          started-Date.parse(turn.created_at)<90_000);
-        const pace = {Erika:850,Bella:550,Mia:350}[speaker];
-        const minimum = (engaged ? 450 : pace+Math.random()*1800) + Math.min(3600,reply.length*26);
-        const remaining = minimum-(Date.now()-started);
-        if (remaining>0) await new Promise(resolve=>setTimeout(resolve,remaining));
-        const [saved] = await companionDb<SocialTurn[]>(rowPath+"&status=eq.pending",{
-          method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({reply,status:"done"}),
-        });
-        if (!saved) throw Error("Turn claim expired");
-        await recordCharacterMemories([...memoriesFromTurn(saved),...(memory ? memoriesFromExplicitFact(saved,memory) : [])]).catch(()=>undefined);
-
-      } catch {
-        await companionDb(rowPath+"&status=eq.pending",{method:"PATCH",body:JSON.stringify({status:"failed"})});
-
-      }
+    if (delay<=15000) after(async ()=>{
+      const wait=Date.parse(reply_due_at)-Date.now();
+      if (wait>0) await new Promise(resolve=>setTimeout(resolve,wait+20));
+      await resolveSocialReply(claimed).catch(()=>undefined);
     });
     return Response.json(claimed,{status:202,headers});
   } catch {

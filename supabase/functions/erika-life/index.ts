@@ -1,10 +1,12 @@
+import {drainSocialReplies} from "../../../lib/social-reply-worker.ts";
+import {lifeWindow} from "../../../lib/life-schedule.ts";
 import {advanceWorldCalendar} from "../../../lib/world-calendar-worker.ts";
 import {deliverCharacterOutreach} from "../../../lib/social-outreach.ts";
 import {listVisualCandidates} from "../../../lib/visual-environments.ts";
 import {advanceWardrobe} from "../../../lib/wardrobe-store.ts";
 import { resolveDeferredReply } from "../../../lib/deferred-reply.ts";
 import { activePhotoConfig } from "../../../lib/photo-model-config.ts";
-import {deliverLife,setupPushKeys} from "./delivery.ts";
+import {deliverLife,pushInbox,setupPushKeys} from "./delivery.ts";
 import {companionRpc} from "../../../lib/companion-storage.ts";
 import { selections } from "../../../lib/model-router.ts";
 import { advanceLife } from "../../../lib/life-engine.ts";
@@ -75,6 +77,13 @@ Deno.serve(async request => {
     await advanceWardrobe().catch(() => console.warn("Wardrobe update unavailable"));
     if (!command?.check) await advanceWorldCalendar().catch(()=>console.warn("World calendar update unavailable"));
     if (command?.check === "wardrobe") return Response.json({status:"wardrobe_checked"});
+    if (command?.check === "inbox") {
+      const rows = await companionRpc<unknown>("erika_update_inbox",{conversation:"invalid-check"});
+      return Response.json({status:Array.isArray(rows) ? "inbox_ready" : "inbox_unavailable"});
+    }
+    const now=new Date();
+    const socialReplies=command?.check ? null : await drainSocialReplies(now).catch(()=>null);
+    if (!command?.check && lifeWindow(now).active) await pushInbox(now).catch(()=>console.warn("Inbox push unavailable"));
     const routes = await selections();
     const supported = [routes.background, routes.social, routes.memory].every(
       ({ provider, model }) => provider === "openai" && model === "gpt-4o-mini"
@@ -87,13 +96,13 @@ Deno.serve(async request => {
     const deferred = resolveDeferredReply(new Date(), allowed).catch(() => "unavailable");
     const result = await advanceLife(new Date(), allowed,
       (day,task,lease) => companionRpc<boolean>("erika_reserve_budget", {event_id:day+":"+task+":"+lease,amount:1}));
-    if (result.status === "done") {
-      await deliverLife(result.day);
-      await deliverCharacterOutreach(new Date()).catch(()=>console.warn("Character outreach unavailable"));
+    if (!command?.check && result.status==="done" && lifeWindow(now).active) {
+      await deliverLife(result.day).catch(()=>console.warn("Daily delivery unavailable"));
+      await deliverCharacterOutreach(now).catch(()=>console.warn("Character outreach unavailable"));
     }
     const followUp = await deferred;
     console.log(JSON.stringify({worker:"erika-deferred",status:followUp}));
-    console.log(JSON.stringify({ worker: "erika-life", ...result }));
+    console.log(JSON.stringify({ worker: "erika-life", ...result, socialReplies }));
     return Response.json(result);
   } catch {
     console.error("Erika scheduled run failed. Check worker attempt status.");

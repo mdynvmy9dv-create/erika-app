@@ -26,25 +26,51 @@ export async function setupPushKeys() {
   const { publicKey, privateKey } = webpush.generateVAPIDKeys();
   return companionRpc<boolean>("erika_init_push_keys", {public_key:publicKey,private_key:privateKey});
 }
-async function push(day:string) {
-  const [[...devices], secrets] = await Promise.all([
+export async function pushInbox(now:Date) {
+  const [devices, secrets, inbox] = await Promise.all([
     companionDb<{endpoint:string;subscription:{endpoint:string;keys:{auth:string;p256dh:string}}}[]>("erika_push_devices?select=endpoint,subscription&limit=5"),
     companionRpc<Record<string,string>>("erika_delivery_secrets",{}),
+    companionDb<{thread:string;received:number;read_through:number;notified_through:number;preview_at:string|null}[]>(
+      "erika_inbox?muted=eq.false&select=thread,received,read_through,notified_through,preview_at"),
   ]);
-  if (!devices.length || !secrets.erika_push_private || !secrets.erika_push_public ||
-      !await claim(day,"push_claimed","false",{push_claimed:true})) return;
-  await Promise.allSettled(devices.filter(device=>validPushEndpoint(device.subscription.endpoint)).map(async ({endpoint,subscription})=>{
-    try {
-      await webpush.sendNotification(subscription, "{}", {
-        vapidDetails:{subject:"https://github.com/mdynvmy9dv-create/erika-app",publicKey:secrets.erika_push_public,privateKey:secrets.erika_push_private},
-        TTL:3600, timeout:8000,
+  const available=devices.filter(device=>validPushEndpoint(device.subscription.endpoint));
+  if (!available.length || !secrets.erika_push_private || !secrets.erika_push_public) return 0;
+  const due=inbox.filter(row=>row.received>Math.max(row.read_through,row.notified_through) &&
+    row.preview_at && now.getTime()-Date.parse(row.preview_at)<24*60*60000);
+  let accepted=0;
+  for (const row of due) {
+    const lease=encodeURIComponent(now.toISOString());
+    const expired=encodeURIComponent(new Date(now.getTime()-90000).toISOString());
+    const path="erika_inbox?thread=eq."+row.thread;
+    const [claimed]=await companionDb<unknown[]>(path+"&muted=eq.false&received=eq."+row.received+
+      "&read_through=lt."+row.received+"&notified_through=lt."+row.received+
+      "&or=(push_lease.is.null,push_lease.lt."+expired+")",{
+        method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({push_lease:now.toISOString()}),
       });
-    } catch (error) {
-      const status=(error as {statusCode?:number}).statusCode;
-      if (status===404 || status===410) await companionDb("erika_push_devices?endpoint=eq."+encodeURIComponent(endpoint),{method:"DELETE"});
-      else console.error("Erika push delivery failed", status ?? "network");
+    if (!claimed) continue;
+    const results=await Promise.all(available.map(async ({endpoint,subscription})=>{
+      try {
+        await webpush.sendNotification(subscription, JSON.stringify({thread:row.thread}), {
+          vapidDetails:{subject:"https://github.com/mdynvmy9dv-create/erika-app",publicKey:secrets.erika_push_public,privateKey:secrets.erika_push_private},
+          TTL:3600, timeout:8000,
+        });
+        return true;
+      } catch (error) {
+        const status=(error as {statusCode?:number}).statusCode;
+        if (status===404 || status===410) {
+          await companionDb("erika_push_devices?endpoint=eq."+encodeURIComponent(endpoint),{method:"DELETE"}).catch(()=>undefined);
+        } else console.error("Erika push delivery failed", status ?? "network");
+        return false;
+      }
+    }));
+    if (results.includes(true)) {
+      accepted++;
+      await companionDb(path+"&push_lease=eq."+lease+"&notified_through=lt."+row.received,{
+        method:"PATCH",body:JSON.stringify({notified_through:row.received,push_lease:null}),
+      });
     }
-  }));
+  }
+  return accepted;
 }
 async function photo(day:string, state:State, settings:Settings, moment:string) {
   const token=Deno.env.get("REPLICATE_API_TOKEN");
@@ -114,9 +140,8 @@ export async function deliverLife(day:string) {
   if(!state || state.settled) return;
   if(settings.proactive && scene.content.outreach){
     await publish(day,"text",scene.content.outreach,null);
-    await push(day);
   }
-  if(await photo(day,state,settings,scene.content.photoMoment??"")) await push(day);
+  await photo(day,state,settings,scene.content.photoMoment??"");
   const [latest] = await companionDb<State[]>(deliveryPath(day)+"&select=photo_status");
   if (latest && !["starting","pending","saving"].includes(latest.photo_status)) {
     await claim(day,"settled","false",{settled:true});

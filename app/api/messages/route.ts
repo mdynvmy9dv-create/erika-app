@@ -1,3 +1,4 @@
+import {inboxRows} from "@/lib/inbox";
 import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
 import { historyPhoto } from "../../../lib/photo-access";
 import { requireOwner } from "../../../lib/owner-auth";
@@ -26,6 +27,7 @@ export async function GET(request: Request) {
     }
 
     const proactiveOnly = new URL(request.url).searchParams.get("source") === "life";
+    const [inbox] = await inboxRows("erika").catch(()=>[]);
     const response = await fetch(
       `${supabaseUrl}/rest/v1/messages?select=id,created_at,role,type,text,image,source,conversation_id,metadata&conversation_id=eq.main&order=created_at.desc,id.desc&limit=${proactiveOnly ? "12&source=eq.life" : new URL(request.url).searchParams.get("preview")==="1" ? "1" : "250"}`,
       {
@@ -50,7 +52,7 @@ export async function GET(request: Request) {
     }));
 
     return Response.json({
-      messages,
+      messages,inbox,
     });
   } catch (error) {
     console.error("Message load error:", error);

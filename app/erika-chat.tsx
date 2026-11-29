@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ListenToReply, VoiceDraft } from "./voice-tools";
 import {ContactAvatar,PhotoViewer,TypingDots} from "./thread-ui";
 import Link from "next/link";
+import {updateInbox} from "./inbox-client";
 import {MessengerIcon,MessengerTabs,ScreenHeader} from "./messenger-ui";
 
 type Message =
@@ -25,13 +26,6 @@ type Message =
     };
 
 type Activity = "idle" | "typing" | "photo";
-
-function markErikaSeen(at:string) {
-  try {
-    const seen = JSON.parse(localStorage.getItem("conversation-seen") ?? "{}");
-    if (!seen.erika || at>seen.erika) localStorage.setItem("conversation-seen",JSON.stringify({...seen,erika:at}));
-  } catch {}
-}
 
 function localDay(timestamp:string) {
   return new Date(timestamp).toLocaleDateString([], {dateStyle:"medium"});
@@ -127,8 +121,9 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
             .filter(Boolean) as Message[];
 
           setMessages(loaded);
-          const last = loaded.at(-1)?.createdAt;
-          if (last) markErikaSeen(last);
+          if (data.inbox && document.visibilityState==="visible") {
+            void updateInbox("erika",{seen:data.inbox.received,unread:false}).catch(()=>undefined);
+          }
         } else if (!response.ok) {
           setAvailabilityNote("Messages could not be loaded.");
         }
@@ -150,8 +145,11 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       try {
         const response = await fetch("/api/messages?source=life", { cache:"no-store", signal:controller.signal });
         if (!response.ok) return;
-        const { messages: incoming } = await response.json();
+        const { messages: incoming,inbox } = await response.json();
         if (!Array.isArray(incoming) || controller.signal.aborted) return;
+        if (inbox && (inbox.received>inbox.read_through || inbox.forced_unread)) {
+          void updateInbox("erika",{seen:inbox.received,unread:false}).catch(()=>undefined);
+        }
         if (incoming.some(row => typeof row.metadata?.erika_source_id === "string" && row.metadata.erika_source_id.startsWith("deferred:") && Date.now() - Date.parse(row.created_at) < 60 * 60 * 1000)) setAvailabilityNote("");
         setMessages(current => {
           const known = new Set(current.map(message => message.deliveryId));
@@ -162,7 +160,6 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
             if (Date.now() - Date.parse(row.created_at) > 24 * 60 * 60 * 1000) continue;
             if (row.type === "image" && typeof row.image === "string") updated.push({role:"assistant",type:"image",image:row.image,source:"photo",deliveryId:id});
             else if (row.type === "text" && typeof row.text === "string") updated.push({role:"assistant",type:"text",text:row.text,source:"life",deliveryId:id});
-            markErikaSeen(row.created_at);
             known.add(id);
           }
           return updated.length === current.length ? current : updated;

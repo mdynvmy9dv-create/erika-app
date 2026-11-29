@@ -7,6 +7,7 @@ export const threadIds = ["bella","mia","group"] as const;
 export type SocialThread = typeof threadIds[number];
 export type SocialTurn = {
   id:string; thread:SocialThread; speaker:SocialCharacter; message:string; reply:string|null;
+  reply_due_at?:string|null; reply_working_at?:string|null;
   status:"pending"|"done"|"failed"; created_at:string; initiated_by_character?:boolean;
 };
 const people = ["Erika","Bella","Mia"] as const;

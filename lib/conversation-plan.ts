@@ -1,6 +1,6 @@
 import { validWorldEntry, type WorldEntry, type WorldPerson } from "./shared-world.ts";
 
-export const planInstructions = `When an exchange contains a concrete invitation from you to Alex, you may include a plan object alongside the reply. Use title, detail, invitation (an exact quote from one of your messages in this conversation), acceptance (an exact quote from Alex explicitly agreeing, or null), and starts_at (ISO 8601 with offset or null). Resolve relative dates in Portland using the supplied current time. Leave the time null when there is ambiguity. Confirm only when Alex agreed and both sides agreed on timing. Keep the same invitation quote while discussing the same plan. Never infer Alex's agreement or mark attendance or completion.`;
+export const planInstructions = `When an exchange contains a concrete invitation from you to Alex, you may include a plan object alongside the reply. Use title, detail, invitation (an exact quote from one of your messages in this conversation), acceptance (the full exact message from Alex explicitly agreeing, or null), and starts_at (ISO 8601 with offset or null). Resolve relative dates in Portland using the supplied current time. Leave the time null when there is ambiguity. Confirm only when Alex agreed and both sides agreed on timing. Keep the same invitation quote while discussing the same plan. Never infer Alex's agreement or mark attendance or completion.`;
 
 export function conversationPlan(value:unknown, id:string, character:Exclude<WorldPerson,"alex">,
     alexMessages:string[], characterMessages:string[], now:Date): WorldEntry | undefined {
@@ -11,7 +11,7 @@ export function conversationPlan(value:unknown, id:string, character:Exclude<Wor
       typeof plan.title !== "string" || typeof plan.detail !== "string") return;
   const acceptance = plan.acceptance;
   const accepted = typeof acceptance === "string" && acceptance.trim().length >= 2 &&
-    alexMessages.some(message => message.includes(acceptance)) &&
+    alexMessages.some(message => message.trim()===acceptance.trim()) &&
     /\b(?:yes|yeah|yep|sure|okay|ok|let['’]s|sounds good|i['’]m in|i can|works for me)\b/i.test(acceptance) &&
     !/\b(?:no|not|can['’]t|cannot|maybe)\b/i.test(acceptance);
   const start = typeof plan.starts_at === "string" ? Date.parse(plan.starts_at) : NaN;

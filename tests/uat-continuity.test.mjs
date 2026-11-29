@@ -27,3 +27,13 @@ test("grounded hiking acceptance yields a private confirmed event, without recor
   assert.equal(conversationPlan(input,id,"erika",["Maybe"],[invitation],now)?.state,"proposed");
   assert.equal(conversationPlan(input,id,"erika",[acceptance],[],now),undefined);
 });
+
+test("the 2 PM hike is not confirmed by quoting the affirmative half of a refusal",()=>{
+  const id="f5494b1b-b11a-41e9-a317-e36476f5f8a7";
+  const invitation="Want to go hiking together this afternoon?";
+  const input={title:"Hiking",detail:"Erika plans to bring snacks.",invitation,acceptance:"Yeah babe",
+    starts_at:"2026-11-29T14:00:00-08:00"};
+  const response=conversationPlan(input,id,"erika",["Yeah babe, I can’t go."],[invitation],new Date("2026-11-29T19:00:00Z"));
+  assert.equal(response?.state,"proposed");
+  assert.equal(response?.rsvps.alex,undefined);
+});
