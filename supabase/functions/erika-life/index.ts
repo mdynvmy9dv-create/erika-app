@@ -1,3 +1,4 @@
+import { ERIKA_PHOTO_VERSION } from "../../../lib/erika-photo.ts";
 import {deliverLife,setupPushKeys} from "./delivery.ts";
 import {companionRpc} from "../../../lib/companion-storage.ts";
 import { selections } from "../../../lib/model-router.ts";
@@ -27,6 +28,17 @@ Deno.serve(async request => {
     if (command?.check === "setup_push") {
       const ready = await setupPushKeys();
       return Response.json({status:ready ? "push_ready" : "push_setup_failed"},{status:ready ? 200 : 503});
+    }
+    if (command?.check === "photo_provider") {
+      const token = Deno.env.get("REPLICATE_API_TOKEN")?.trim();
+      if (!token) return Response.json({status:"photo_credentials_required"},{status:503});
+      if (!/^r8_[A-Za-z0-9]+$/.test(token)) return Response.json({status:"photo_token_format"},{status:503});
+      const provider = await fetch("https://api.replicate.com/v1/models/mdynvmy9dv-create/erikafinal/versions/" + ERIKA_PHOTO_VERSION, {
+        headers: { Authorization: "Bearer " + token }, redirect: "error", signal: AbortSignal.timeout(10000),
+      });
+      return Response.json({ status: provider.ok ? "photo_provider_ok" : "photo_provider_error", providerStatus: provider.status }, {
+        status: provider.ok ? 200 : 503,
+      });
     }
     if (command?.check === "provider") {
       const provider = await fetch("https://api.openai.com/v1/models/gpt-4o-mini", {
