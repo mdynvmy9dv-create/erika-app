@@ -1,13 +1,10 @@
+import {readErikaScene,readSocialScene} from "@/lib/character-scene";
 import {requestedPhotoScene} from "@/lib/photo-scene";
 import {gymOutfitChangeRequested,looksLikePhotoRequest} from "@/lib/photo-request-intent";
-import {advanceWardrobe,requestedGymOutfit} from "@/lib/wardrobe-store";
-import {getVisualEnvironment} from "@/lib/visual-environments";
 import {activeCharacterPhoto} from "@/lib/character-photo-identity";
 import {companionDb,companionRpc} from "@/lib/companion-storage";
-import {portlandTime} from "@/lib/life-schedule";
 import {requireOwner} from "@/lib/owner-auth";
 import {isPhotoThread,recentRequestedPhotos,requestedPhotoFields,requestedPhotoTable,type RequestedPhoto} from "@/lib/requested-photos";
-import {socialRoutines} from "@/lib/social-routines";
 
 export async function POST(request:Request) {
   const denied=requireOwner(request);
@@ -28,17 +25,12 @@ export async function POST(request:Request) {
     if (!await activeCharacterPhoto(thread)) return Response.json({error:"This character’s photo model is unavailable."},{status:409});
     let prompt:string;
     if (thread==="erika") {
-      const outfit=await (gymOutfitChangeRequested(message) ? requestedGymOutfit() : advanceWardrobe()).catch(()=>null);
-      const environment=await getVisualEnvironment(outfit).catch(()=>null);
+      const {outfit,environment}=await readErikaScene(new Date(),gymOutfitChangeRequested(message));
       prompt=requestedPhotoScene(message,"",outfit,environment);
     } else {
       const name=thread==="bella" ? "Bella" : "Mia";
-      const now=portlandTime(new Date());
-      const routine=socialRoutines(now.day)[name];
-      const [recent]=await companionDb<{content:{routines?:Partial<Record<typeof name,typeof routine>>}}[]>(
-        "erika_life_events?task=eq.background&status=eq.done&day=eq."+now.day+"&select=content&limit=1").catch(()=>[]);
-      const context=recent?.content.routines?.[name] ?? routine;
-      prompt=`A casual phone photograph of ${name}. Explicit request takes priority: ${message}\nFor details the request leaves open, use this context: ${context.activity}, ${context.location}, wearing ${context.outfit}. Natural posture and everyday framing.`;
+      const context=await readSocialScene(name);
+      prompt=`A casual phone photograph of ${name}. Explicit request takes priority: ${message}\nFor details the request leaves open, use this context: ${context.activity}, ${context.environment?.description ?? context.location}, wearing ${context.outfit}. Natural posture and everyday framing.`;
     }
     const [row]=await companionDb<RequestedPhoto[]>(requestedPhotoTable+"?on_conflict=id&select="+requestedPhotoFields,{
       method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},

@@ -3,7 +3,7 @@ import {worldContext} from "./shared-world-store.ts";
 import {groupAudience} from "./shared-world.ts";
 import {recentCharacterOutreach} from "./social-outreach.ts";
 import {memoriesFromExplicitFact,memoriesFromTurn,recallCharacter,recordCharacterMemories,type MemoryCharacter} from "./character-memory.ts";
-import {lifeWindow} from "./life-schedule.ts";
+import {portlandTime} from "./life-schedule.ts";
 import {companionDb,companionRpc} from "./companion-storage.ts";
 import {generateText,selections} from "./model-router.ts";
 import {parseSocialReply,socialReplyContext,type SocialThread,type SocialTurn} from "./social-threads.ts";
@@ -39,8 +39,9 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
       thread==="group" ? [] : recentCharacterOutreach(thread).catch(()=>[]),
       worldContext(thread==="group" ? groupAudience : ["alex",thread]).catch(()=>[]),
     ]);
+    const {day,hour}=portlandTime(now);
     const context=socialReplyContext(thread,speaker,history.filter(item=>item.created_at<=row.created_at),message,
-      lifeWindow(now).day,remembered,outreach.slice(0,3),world);
+      day,remembered,outreach.slice(0,3),world,hour);
     const {reply,memory}=parseSocialReply(await generateText("direct",context,220,22000,selected),message);
     const [saved]=await companionDb<SocialTurn[]>(owner,{
       method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({reply,status:reply===null ? "silent" : "done"}),

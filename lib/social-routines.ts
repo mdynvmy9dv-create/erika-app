@@ -21,3 +21,19 @@ export function socialRoutines(day: string): Record<"Bella" | "Mia", Routine> {
     Mia: weekday === 0 ? routines.miaDayOff : weekday === 6 ? routines.miaShift : routines.miaClass,
   };
 }
+
+const sharedHome="Bella and Mia’s apartment";
+const atHome:Record<"Bella"|"Mia",Routine>={
+  Bella:{activity:"Unwinding at home",location:sharedHome,outfit:"Loose charcoal tee, soft black lounge pants and slippers",busy:false},
+  Mia:{activity:"Unwinding at home",location:sharedHome,outfit:"Oversized college sweatshirt, soft gray joggers and slippers",busy:false},
+};
+
+export function currentSocialRoutine(character:"Bella"|"Mia",day:string,hour:number):Routine {
+  const home=atHome[character];
+  if (hour<8 || hour>=23) return {...home,activity:"Sleeping",busy:true};
+  if (hour<10 || hour>=18) return home;
+  const plan=socialRoutines(day)[character];
+  if (!plan.busy) return plan;
+  const inShift=character==="Bella" ? hour>=11 && hour<17 : hour>=10 && hour<16;
+  return inShift ? plan : home;
+}

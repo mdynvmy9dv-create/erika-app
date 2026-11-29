@@ -42,3 +42,34 @@ export async function reuseApprovedMiaPortrait() {
     return stored.ok ? "portrait_saved" : "portrait_storage_unavailable";
   } catch {return "portrait_not_retrievable";}
 }
+
+export async function auditMiaPortraitHistory() {
+  const token=Deno.env.get("REPLICATE_API_TOKEN");
+  const [identity]=await companionDb<{version:string;approved_at:string}[]>(
+    "erika_approved_character_photo_identities?character_id=eq.mia&select=version,approved_at");
+  if (!token || !identity) return {status:"unavailable"};
+  let next:string|null="https://api.replicate.com/v1/predictions";
+  const stats={matched:0,preApproval:0,portraitCandidates:0,portraitOutputs:0};
+  let pages=0;
+  while (next && pages<3) {
+    const url=new URL(next);
+    if (url.origin!=="https://api.replicate.com" || url.pathname!=="/v1/predictions" || url.username || url.password) break;
+    const response=await fetch(url,{headers:{Authorization:"Bearer "+token},signal:AbortSignal.timeout(6000),redirect:"error"});
+    if (!response.ok) return {status:"history_unavailable",providerStatus:response.status,...stats,pages};
+    const payload=await response.json();
+    if (!Array.isArray(payload.results)) break;
+    for (const row of payload.results) {
+      if (row.version!==identity.version || row.status!=="succeeded") continue;
+      stats.matched++;
+      if (!(Date.parse(row.created_at)<=Date.parse(identity.approved_at))) continue;
+      stats.preApproval++;
+      if (typeof row.input?.prompt!=="string" || !/\b(?:portrait|headshot|head and shoulders)\b/i.test(row.input.prompt) ||
+          /\b(?:selfie|full[ -]body)\b/i.test(row.input.prompt)) continue;
+      stats.portraitCandidates++;
+      if (typeof (Array.isArray(row.output) ? row.output[0] : row.output)==="string") stats.portraitOutputs++;
+    }
+    next=typeof payload.next==="string" ? payload.next : null;
+    pages++;
+  }
+  return {status:"history_checked",...stats,pages,truncated:!!next};
+}

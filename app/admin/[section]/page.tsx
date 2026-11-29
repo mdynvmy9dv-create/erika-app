@@ -4,6 +4,7 @@ import {ScreenHeader} from "../../messenger-ui";
 import {sections} from "../sections";
 import ModelSettings from "../model-settings";
 import LifeActivity from "../life-activity";
+import DeliveryDiagnostics from "../delivery-diagnostics";
 import KindroidArchive from "../kindroid-archive";
 import VisualWorld from "../visual-world";
 import WorldCalendar from "../world-calendar";
@@ -29,7 +30,7 @@ const panels = {
   appearance:<ThemeSettings/>,
   usage:<CompanionDelivery mode="usage"/>,
   import:<><KindroidArchive/><CompanionDelivery mode="import"/></>,
-  diagnostics:<LifeActivity diagnostics/>,
+  diagnostics:<><LifeActivity diagnostics/><DeliveryDiagnostics/></>,
 };
 
 export default async function OwnerSection({params}:{params:Promise<{section:string}>}) {

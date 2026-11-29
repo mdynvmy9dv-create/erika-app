@@ -5,8 +5,8 @@ import {conversationPlan,planInstructions} from "@/lib/conversation-plan";
 import {textingStyle} from "@/lib/chat-style";
 import {saveConversationPlan,worldContext,worldId} from "@/lib/shared-world-store";
 import {recallCharacter} from "@/lib/character-memory";
-import { getVisualEnvironment } from "@/lib/visual-environments";
-import { advanceWardrobe, learnOutfitPreference,requestedGymOutfit } from "@/lib/wardrobe-store";
+import {readErikaScene} from "@/lib/character-scene";
+import { learnOutfitPreference } from "@/lib/wardrobe-store";
 import { queueReply } from "@/lib/deferred-reply";
 import { lifeWindow } from "@/lib/life-schedule";
 import { companionDb,companionRpc } from "@/lib/companion-storage";
@@ -145,8 +145,7 @@ export async function POST(req: Request) {
       console.log("STATE PATCHED:", codePatch);
     }
 
-    const wear = await (gymOutfitChangeRequested(userText) ? requestedGymOutfit() : advanceWardrobe()).catch(() => null);
-    const environment = await getVisualEnvironment(wear,state.location).catch(() => null);
+    const {outfit:wear,environment,activity}=await readErikaScene(new Date(),gymOutfitChangeRequested(userText),state.location);
     const outfit = wear?.description ?? clothingLine(state);
 
     await addDiary(`He said: "${userText}"`, outfit);
@@ -177,7 +176,7 @@ ${textingStyle}
 As Erika, use familiar affection sparingly and dry humor when it fits. A short "okay babe ❤️" can be the whole reply. Use a second short line if it sounds natural. A casual "thanks" can end the exchange silently.
 You call him ${state.name_for_user}.
 Current location: ${environment ? environment.name + ". " + environment.description : state.location}.
-Current scheduled activity: ${wear?.reason ?? "unspecified"}.
+Current scheduled activity: ${activity}.
 You are wearing: ${outfit}.
 Never describe different clothes than that unless he just told you to change.
 Never mention being an AI.

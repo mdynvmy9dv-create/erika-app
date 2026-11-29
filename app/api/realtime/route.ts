@@ -1,6 +1,7 @@
 import {worldContext} from "@/lib/shared-world-store";
 import {recallCharacter} from "@/lib/character-memory";
-import { advanceWardrobe } from "@/lib/wardrobe-store";
+import {readErikaScene} from "@/lib/character-scene";
+import {displayableChatText} from "@/lib/chat-text";
 import { companionDb } from "@/lib/companion-storage";
 import { readProfile } from "@/lib/companion-profile";
 import { recentLife, erikaLifeContext } from "@/lib/life-engine";
@@ -16,7 +17,7 @@ async function loadRecentConversation() {
   }
 
   const response = await fetch(
-    `${supabaseUrl}/rest/v1/messages?select=role,type,text,source&conversation_id=eq.main&order=created_at.desc&limit=30`,
+    `${supabaseUrl}/rest/v1/messages?select=role,type,text,source&conversation_id=eq.main&type=eq.text&order=created_at.desc,id.desc&limit=16`,
     {
       headers: {
         ...supabaseAuthHeaders(supabaseKey!),
@@ -39,7 +40,7 @@ async function loadRecentConversation() {
       (message: any) =>
         message.type === "text" &&
         typeof message.text === "string" &&
-        message.text.trim()
+        (message.role==="assistant" ? displayableChatText(message.text) : message.text.trim())
     )
     .map(
       (message: any) =>
@@ -56,15 +57,13 @@ export async function POST(request: Request) {
     const key = process.env.OPENAI_API_KEY;
     if (!key) return Response.json({ error: "Voice provider is not configured." }, { status: 503 });
 
-    const [recentConversation, profile, life, imported] = await Promise.all([
+    const [recentConversation,profile,life,imported,scene,recollections,world] = await Promise.all([
       loadRecentConversation(), readProfile(),
       process.env.ERIKA_LIFE_ENABLED === "true" ? recentLife() : [],
       companionDb<{memory:string}[]>("erika_imported_memories?select=memory&limit=6").catch(() => []),
+      readErikaScene(),recallCharacter("erika","").catch(()=>[]),worldContext(["erika","alex"]).catch(()=>[]),
     ]);
-
-    const outfit = await advanceWardrobe().catch(() => null);
-    const recollections = await recallCharacter("erika","").catch(()=>[]);
-    const world = await worldContext(["erika","alex"]).catch(()=>[]);
+    const {outfit,environment,activity}=scene;
     const instructions = `
 You are Erika, a warm, natural, conversational adult AI companion.
 
@@ -73,7 +72,10 @@ Do not sound like a customer-service assistant.
 Keep most spoken replies concise unless the user wants a deeper conversation.
 
 You are the same Erika from the text conversation.
-${outfit ? "Current outfit (wardrobe data): " + JSON.stringify(outfit.description) : ""}
+${outfit ? "Current outfit: " + JSON.stringify(outfit.description) : ""}
+
+Current activity: ${activity}
+${environment ? "Current place: "+environment.name : ""}
 
 Character profile:
 ${JSON.stringify(profile)}

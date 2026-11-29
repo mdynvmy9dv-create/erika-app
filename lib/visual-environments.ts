@@ -39,6 +39,7 @@ export async function reviseVisualEnvironment(id:string, revision:number, descri
 }
 
 const recurringPlaces:Record<string,Omit<VisualEnvironment,"revision">> = {
+  "Bella and Mia’s apartment":{id:"bella-mia-apartment",name:"Bella and Mia’s apartment",description:"A compact Portland apartment with a moss-green sofa, a low walnut table, books and plants by the front windows."},
   "Jewelry store":{id:"jewelry-store",name:"Bella’s jewelry store",description:"Warm cream walls, dark blue cabinetry, two glass jewelry counters and small brass pendant lights."},
   "Portland neighborhood shops":{id:"vintage-shops",name:"Vintage shop row",description:"Low brick storefronts, wide display windows, painted wood signs, and sidewalk planters."},
   "College campus":{id:"college-campus",name:"Mia’s college campus",description:"Brick classroom buildings around a grassy courtyard, mature trees and concrete benches beside the library."},
@@ -58,5 +59,5 @@ export async function getRoutinePlace(location:string) {
   const template=recurringPlaces[location];
   if (!template) return null;
   const [row]=await companionDb<VisualEnvironment[]>(environments+"?id=eq."+template.id+"&select=id,name,description,revision");
-  return row ?? null;
+  return row ?? {...template,revision:0};
 }

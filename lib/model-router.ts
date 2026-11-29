@@ -60,7 +60,7 @@ export async function checkGrokCredential() {
 }
 
 // Every workflow supplies app-owned context and receives plain text.
-export async function generateText(task: ModelTask, messages: Turn[], maxTokens = 220, timeoutMs = 60000, allowed?: Selection) {
+export async function generateTextWithUsage(task: ModelTask, messages: Turn[], maxTokens = 220, timeoutMs = 60000, allowed?: Selection) {
   const selection = (await selections())[task];
   if (allowed && (allowed.provider !== selection.provider || allowed.model !== selection.model)) {
     throw Error("Selected model is outside the scheduler budget");
@@ -72,13 +72,24 @@ export async function generateText(task: ModelTask, messages: Turn[], maxTokens 
   if (grok && (new TextEncoder().encode(JSON.stringify(messages)).byteLength>13000 || maxTokens>500)) {
     throw Error("Text request exceeds the approved Grok context envelope.");
   }
+  const start=Date.now();
   const response = await fetch(provider.base.replace(/\/$/, "") + "/chat/completions", {
     method:"POST", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(timeoutMs),
     headers:{"Content-Type":"application/json", ...(provider.key ? {Authorization:"Bearer " + provider.key} : {})},
     body:JSON.stringify({model:selection.model, messages, ...limit, ...(grok ? {reasoning_effort:"none"} : {})}),
   });
   if (!response.ok) throw Error("The selected language model returned HTTP " + response.status);
-  const content = (await response.json()).choices?.[0]?.message?.content;
+  const payload=await response.json();
+  const content=payload.choices?.[0]?.message?.content;
   if (typeof content !== "string" || !content.trim()) throw Error("The selected model returned no text");
-  return content;
+  const number=(value:unknown)=>typeof value==="number" && Number.isFinite(value) && value>=0 ? value : null;
+  return {content, latencyMs:Date.now()-start, model:selection.model, usage:{
+    input:number(payload.usage?.prompt_tokens), output:number(payload.usage?.completion_tokens),
+    cached:number(payload.usage?.prompt_tokens_details?.cached_tokens),
+    costTicks:number(payload.usage?.cost_in_usd_ticks),
+  }};
+}
+
+export async function generateText(task:ModelTask,messages:Turn[],maxTokens=220,timeoutMs=60000,allowed?:Selection) {
+  return (await generateTextWithUsage(task,messages,maxTokens,timeoutMs,allowed)).content;
 }
