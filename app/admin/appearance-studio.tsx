@@ -1,0 +1,60 @@
+"use client";
+import Image from "next/image";
+import {useState} from "react";
+
+export default function AppearanceStudio() {
+  const [character,setCharacter] = useState("erika");
+  const [prompt,setPrompt] = useState("");
+  const [settings,setSettings] = useState({seed:"",lora_scale:"",guidance_scale:"",num_inference_steps:"",aspect_ratio:""});
+  const fields = [
+    {key:"seed",label:"Seed",min:0,max:2147483647,step:1},
+    {key:"lora_scale",label:"LoRA scale",min:0,max:2,step:0.1},
+    {key:"guidance_scale",label:"Guidance",min:0,max:10,step:0.1},
+    {key:"num_inference_steps",label:"Inference steps",min:1,max:50,step:1},
+  ] as const;
+  const [result,setResult] = useState("");
+  const [busy,setBusy] = useState(false);
+  async function preview() {
+    setBusy(true);
+    setResult("");
+    try {
+      const response = await fetch("/api/admin/appearance",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({character,prompt,parameters:Object.fromEntries(Object.entries(settings).filter(([,value])=>value!=="").map(([key,value])=>[key,key==="aspect_ratio" ? value : Number(value)]))})});
+      const data = await response.json();
+      setResult(response.ok ? JSON.stringify(data,null,2) : data.error);
+    } catch {setResult("Preview unavailable.");} finally {setBusy(false);}
+  }
+  return <section className="mt-10 space-y-3">
+    <h2 className="text-2xl font-semibold">Appearance studio</h2>
+    <form className="grid gap-2" onSubmit={event=>{event.preventDefault();void preview();}}>
+      <label>Character <select className="bg-neutral-800 p-2" value={character} onChange={event=>setCharacter(event.target.value)}>
+        <option value="erika">Erika V2</option><option value="bella">Bella candidate</option>
+      </select></label>
+      <label>Prompt<textarea required className="block w-full rounded bg-neutral-800 p-2" maxLength={2000} rows={3}
+        value={prompt} onChange={event=>setPrompt(event.target.value)}/></label>
+      <div className="grid grid-cols-2 gap-2">
+        {fields.map(field=><label key={field.key}>{field.label}
+          <input className="block w-full bg-neutral-800 p-2" type="number" min={field.min} max={field.max} step={field.step}
+            value={settings[field.key]} placeholder={field.key==="seed" ? "Random" : "Model default"}
+            onChange={event=>setSettings({...settings,[field.key]:event.target.value})}/>
+        </label>)}
+        <label>Aspect ratio<select className="block w-full bg-neutral-800 p-2" value={settings.aspect_ratio}
+          onChange={event=>setSettings({...settings,aspect_ratio:event.target.value})}>
+          <option value="">Model default</option><option>9:16</option><option>1:1</option><option>16:9</option>
+        </select></label>
+      </div>
+      <button className="w-fit rounded border px-3 py-2" disabled={busy}>Preview request</button>
+    </form>
+    {result && <pre role="status" className="whitespace-pre-wrap break-words rounded bg-neutral-900 p-3 text-xs">{result}</pre>}
+    <div className="grid grid-cols-2 gap-3">
+      {[
+        {label:"Erika control portrait",src:"/api/photos/appearance-review-erika-2e2bb886.webp"},
+        {label:"Erika and Bella pair test",src:"/api/photos/appearance-review-pair-2e2bb886.webp"},
+      ].map(photo=><figure key={photo.src}>
+        <a href={photo.src}><Image unoptimized width={224} height={320} src={photo.src} alt={photo.label}
+          className="aspect-[7/10] w-full rounded-xl bg-neutral-900 object-contain"/></a>
+        <figcaption className="mt-1 text-sm">{photo.label}</figcaption>
+      </figure>)}
+    </div>
+  </section>;
+}
