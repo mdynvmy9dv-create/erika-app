@@ -1,3 +1,4 @@
+import { historyPhoto } from "../../../lib/photo-access";
 import { requireOwner } from "../../../lib/owner-auth";
 
 const supabaseUrl = process.env.SUPABASE_URL;
@@ -42,7 +43,10 @@ export async function GET(request: Request) {
       );
     }
 
-    const messages = (await response.json()).reverse();
+    const rows = await response.json();
+    const messages = rows.reverse().map((row: { image?: string | null }) => ({
+      ...row, image: historyPhoto(row.image, supabaseUrl),
+    }));
 
     return Response.json({
       messages,

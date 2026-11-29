@@ -1,3 +1,4 @@
+import { photoBucket, photoPath } from "../../../lib/photo-access";
 import { erikaPhotoPrediction } from "../../../lib/erika-photo";
 import { requireOwner } from "../../../lib/owner-auth";
 
@@ -14,7 +15,7 @@ const REPLICATE_API_TOKEN = process.env.REPLICATE_API_TOKEN;
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-const BUCKET = "erika-photos";
+
 
 const PREDICTIONS_URL = "https://api.replicate.com/v1/predictions";
 
@@ -107,7 +108,7 @@ async function saveImage(sourceUrl: string) {
   const fileName = `erika-${Date.now()}-${crypto.randomUUID()}.${extension}`;
 
   const response = await fetch(
-    `${SUPABASE_URL}/storage/v1/object/${BUCKET}/${fileName}`,
+    `${SUPABASE_URL}/storage/v1/object/${photoBucket}/${fileName}`,
     {
       method: "POST",
       headers: {
@@ -126,7 +127,7 @@ async function saveImage(sourceUrl: string) {
 
   return {
     fileName,
-    publicUrl: `${SUPABASE_URL}/storage/v1/object/public/${BUCKET}/${fileName}`,
+    url: photoPath(fileName),
   };
 }
 
@@ -169,13 +170,13 @@ export async function POST(request: Request) {
     const imageUrl = await generateErikaPhoto(prompt);
     const stored = await saveImage(imageUrl);
 
-    state.last_photo_url = stored.publicUrl;
+    state.last_photo_url = stored.url;
     await saveState(state);
 
     return Response.json({
       type: "photo",
-      image: stored.publicUrl,
-      imageUrl: stored.publicUrl,
+      image: stored.url,
+      imageUrl: stored.url,
       metadata: {
         backend: "state",
         outfit: prompt,

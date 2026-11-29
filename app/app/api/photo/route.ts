@@ -1,3 +1,4 @@
+import { photoBucket, photoPath } from "../../../../lib/photo-access";
 import { requireOwner } from "../../../../lib/owner-auth";
 
 const supabaseUrl = process.env.SUPABASE_URL;
@@ -162,7 +163,7 @@ export async function POST(req: Request) {
     const fileName = `erika-${Date.now()}-${crypto.randomUUID()}.jpg`;
 
     const uploadResponse = await fetch(
-      `${supabaseUrl}/storage/v1/object/erika-photos/${fileName}`,
+      `${supabaseUrl}/storage/v1/object/${photoBucket}/${fileName}`,
       {
         method: "POST",
         headers: {
@@ -188,7 +189,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const permanentImageUrl = `${supabaseUrl}/storage/v1/object/public/erika-photos/${fileName}`;
+    const permanentImageUrl = photoPath(fileName);
 
     return Response.json({
       image: permanentImageUrl,
