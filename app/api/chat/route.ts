@@ -1,3 +1,4 @@
+import { readProfile } from "@/lib/companion-profile";
 import { requireOwner } from "../../../lib/owner-auth";
 
 export const runtime = "nodejs";
@@ -125,7 +126,7 @@ export async function POST(req: Request) {
     await addDiary(`He said: "${userText}"`, outfit);
 
     const conversationContext = getConversationContext(body);
-    const life = process.env.ERIKA_LIFE_ENABLED === "true" ? await recentLife() : [];
+    const [profile, life] = await Promise.all([readProfile(), process.env.ERIKA_LIFE_ENABLED === "true" ? recentLife() : []]);
     const raw = await generateText("direct", [
           {
             role: "system",
@@ -137,7 +138,10 @@ You are wearing: ${outfit}.
 Never describe different clothes than that unless he just told you to change.
 Never mention being an AI.
 If he gifted clothes, thank him and you now own them.
-Use the diary when he asks what happened earlier. Do not invent events that are not in the diary.
+Use the diary when he asks what happened earlier. Use saved life events and memories as context. Avoid claiming that unconfirmed events have happened.
+
+CHARACTER PROFILE:
+${JSON.stringify(profile)}
 
 RECENT LIFE AND MEMORIES:
 ${JSON.stringify(life)}

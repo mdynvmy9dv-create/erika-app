@@ -21,6 +21,16 @@ Deno.serve(async request => {
       console.error("Erika scheduled worker is missing its model credential.");
       return Response.json({ status: "credentials_required" }, { status: 503 });
     }
+    const command = await request.json().catch(() => null);
+    if (command?.check === "provider") {
+      const provider = await fetch("https://api.openai.com/v1/models/gpt-4o-mini", {
+        headers: { Authorization: "Bearer " + Deno.env.get("OPENAI_API_KEY") },
+        redirect: "error", signal: AbortSignal.timeout(10000),
+      });
+      return Response.json({ status: provider.ok ? "provider_ok" : "provider_error", providerStatus: provider.status }, {
+        status: provider.ok ? 200 : 503,
+      });
+    }
     const routes = await selections();
     const supported = [routes.background, routes.social, routes.memory].every(
       ({ provider, model }) => provider === "openai" && model === "gpt-4o-mini"

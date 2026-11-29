@@ -1,3 +1,4 @@
+import { readProfile } from "./companion-profile.ts";
 import process from "node:process";
 import { lifeBudget, lifeWindow } from "./life-schedule.ts";
 import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server.ts";
@@ -10,7 +11,7 @@ type Memory = { fact:string|null; participants:string[] };
 type EventData = Scene | Exchange | Memory;
 export type LifeEvent = {day:string; task:Phase; content:EventData};
 const phases:Phase[] = ["background","social","memory"];
-const canon = "Erika lives in Portland. Mia is her adult stepsister. Bella is her best friend. Erika enjoys fitness and wants to coach. Preserve established events. Keep ordinary days ordinary.";
+const canon = "Preserve established events and the supplied character profile. Keep ordinary days ordinary.";
 const instructions:Record<Phase,string> = {
   background:'Continue a plan from the prior days when appropriate. Choose a plausible activity for today. Return JSON with string fields activity, mood, energy, nextPlan.',
   social:'Write a short fictional conversation among Erika, Bella or Mia about the current plan. Alex does not participate. Each person has independent interests and may agree or disagree. Return JSON with topic, turns (2 to 8 objects, each with speaker and text), and outcome. Carry open plans forward.',
@@ -81,7 +82,7 @@ export async function advanceLife(now=new Date(), allowed?: Selection){
     const claimedPath = path+"&status=eq.running&created_at=eq."+encodeURIComponent(lease.created_at);
     let content:EventData;
     try {
-      const history=await recentLife();
+      const [history, profile] = await Promise.all([recentLife(), readProfile()]);
       const chat=phase==="memory" ? (await rows<{role:string;text:string}>("/messages?select=role,text&conversation_id=eq.main&type=eq.text&order=created_at.desc&limit=12")).reverse() : [];
       // Keep recent activity, social exchanges, and memories in separate context slices.
       const encoder = new TextEncoder();
@@ -97,10 +98,11 @@ export async function advanceLife(now=new Date(), allowed?: Selection){
       };
       const context = {
         day,
-        activities: bounded(history.filter(event => event.task === "background"), 2300),
-        social: bounded(history.filter(event => event.task === "social"), 3500),
-        memories: bounded(history.filter(event => event.task === "memory"), 2800),
-        chat: bounded(chat, 1400),
+        profile,
+        activities: bounded(history.filter(event => event.task === "background"), 1800),
+        social: bounded(history.filter(event => event.task === "social"), 2700),
+        memories: bounded(history.filter(event => event.task === "memory"), 1700),
+        chat: bounded(chat, 1000),
       };
       const payload = JSON.stringify(context);
       const system = canon + " " + instructions[phase];
