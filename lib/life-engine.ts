@@ -1,4 +1,5 @@
 import { readProfile } from "./companion-profile.ts";
+import { sharedSocialHistory, socialAudience, socialCharacters } from "./social-context.ts";
 import process from "node:process";
 import { lifeBudget, lifeWindow } from "./life-schedule.ts";
 import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server.ts";
@@ -6,7 +7,7 @@ import { generateText, type Selection } from "./model-router.ts";
 
 type Phase = "background" | "social" | "memory";
 type Scene = { activity:string; mood:string; energy:string; nextPlan:string; outreach?:string; photoMoment?:string; busy?:boolean };
-type Exchange = { topic:string; turns:{speaker:string; text:string}[]; outcome:string };
+type Exchange = { audience?: typeof socialAudience; topic:string; turns:{speaker:string; text:string}[]; outcome:string };
 type Memory = {
   fact: string | null;
   participants: string[];
@@ -18,7 +19,7 @@ const phases:Phase[] = ["background","social","memory"];
 const canon = "Preserve established events and the supplied character profile. Keep ordinary days ordinary.";
 const instructions:Record<Phase,string> = {
   background:'Continue a plan from the prior days when appropriate. Choose a plausible activity for today. Use past preferences as tentative context. Revisit an interest when it fits and occasionally try something new. Return JSON with string fields activity, mood, energy, nextPlan. Set busy to true only for a genuinely occupied activity such as being in a meeting, yoga class, or on a hike. Add outreach when there is a natural reason for Erika to initiate a short text to Alex, such as sharing an experience, affection, or proposing a plan. Add photoMoment only for an occasional non-explicit, everyday moment that would be worth sharing.',
-  social:'Write a short fictional conversation among Erika, Bella or Mia about the current plan. Alex does not participate. Each person has independent interests and may agree or disagree. Return JSON with topic, turns (2 to 8 objects, each with speaker and text), and outcome. Carry open plans forward.',
+  social:'Write a short fictional conversation among Erika, Bella or Mia in their shared group thread, using only the shared history and public character facts in the context. Alex does not participate. A character can tell friends about an ordinary new experience from their own schedule. Never invent that they know private discussions. Include all three characters as speakers so each receives the exchange. Each person has independent interests and may agree or disagree. Return JSON with topic, turns (2 to 8 objects, each with speaker and text), and outcome. Carry open plans forward.',
   memory:'Using only the supplied events and chat excerpts, record one concrete new fact worth recalling. Treat plans as tentative. Do not repeat a fact already present in memory. If nothing new is worth recording, return JSON with fact set to null and participants set to an empty array. Otherwise return JSON with fact and participants (an array of names). If Erika’s own choice or reaction supports a new preference, include preference with subject, tendency (likes, dislikes, or curious), and evidence from the events. Leave it out when evidence is weak. A preference is provisional and does not supersede the character profile.',
 };
 function database(){
@@ -52,7 +53,7 @@ function parseEvent(phase:Phase,reply:string):EventData{
   if(phase==="background" && [v.activity,v.mood,v.energy,v.nextPlan].every(short)) return {activity:v.activity,mood:v.mood,energy:v.energy,nextPlan:v.nextPlan,busy:v.busy===true, ...(short(v.outreach) ? {outreach:v.outreach.slice(0,350)} : {}), ...(short(v.photoMoment) ? {photoMoment:v.photoMoment.slice(0,240)} : {})};
   if(phase==="social" && short(v.topic) && short(v.outcome) && Array.isArray(v.turns) && v.turns.length>=2 && v.turns.length<=8 &&
     v.turns.every((t:{speaker:string;text:string})=>["Erika","Bella","Mia"].includes(t?.speaker)&&short(t?.text)) &&
-    new Set(v.turns.map((t:{speaker:string})=>t.speaker)).size>=2) return {topic:v.topic,turns:v.turns.map((t:{speaker:string;text:string})=>({speaker:t.speaker,text:t.text})),outcome:v.outcome};
+    new Set(v.turns.map((t:{speaker:string})=>t.speaker)).size===3) return {audience:socialAudience,topic:v.topic,turns:v.turns.map((t:{speaker:string;text:string})=>({speaker:t.speaker,text:t.text})),outcome:v.outcome};
   if (phase === "memory" && (short(v.fact) || (v.fact === null && v.participants?.length === 0)) &&
     Array.isArray(v.participants) && v.participants.length <= 10 && v.participants.every(short)) {
     const memory: Memory = { fact: v.fact, participants: v.participants };
@@ -99,8 +100,8 @@ export async function advanceLife(now=new Date(), allowed?: Selection, reserve?:
     try {
       if (reserve && !await reserve(day,phase,lease.created_at)) throw Error("Monthly worker allowance exhausted");
       const [history, profile, imported] = await Promise.all([
-        recentLife(), readProfile(),
-        rows<{memory:string}>("/erika_imported_memories?select=memory&order=created_at.asc&limit=16"),
+        recentLife(), phase === "social" ? null : readProfile(),
+        phase === "social" ? [] : rows<{memory:string}>("/erika_imported_memories?select=memory&order=created_at.asc&limit=16"),
       ]);
       const chat=phase==="memory" ? (await rows<{role:string;text:string}>("/messages?select=role,text&conversation_id=eq.main&type=eq.text&order=created_at.desc&limit=12")).reverse() : [];
       // Keep recent activity, social exchanges, and memories in separate context slices.
@@ -115,7 +116,11 @@ export async function advanceLife(now=new Date(), allowed?: Selection, reserve?:
         }
         return result;
       };
-      const context = {
+      const context = phase === "social" ? {
+        day,
+        characters: socialCharacters,
+        sharedExchanges: bounded(sharedSocialHistory(history), 2700),
+      } : {
         day,
         profile,
         activities: bounded(history.filter(event => event.task === "background"), 1800),

@@ -34,7 +34,7 @@ test("three simulated days carry context forward and replays spend no calls", as
       assert.equal(data.max_completion_tokens,500);
       const event = [
         {activity:"Yoga",mood:"calm",energy:"high",nextPlan:"Invite Bella"},
-        {topic:"Yoga",turns:[{speaker:"Erika",text:"Want to join?"},{speaker:"Bella",text:"Yes."}],outcome:"Yoga with Bella"},
+        {topic:"Yoga",turns:[{speaker:"Erika",text:"Want to join?"},{speaker:"Bella",text:"Yes."},{speaker:"Mia",text:"I’m in."}],outcome:"Yoga with Bella"},
         {fact:"Bella enjoys yoga with Erika",participants:["Bella"],preference:{subject:"partner yoga",tendency:"curious",evidence:"Erika invited Bella to try yoga together."}},
       ][(inputs.length-1)%3];
       return Response.json({choices:[{message:{content:JSON.stringify(event)}}]});
@@ -67,7 +67,15 @@ test("three simulated days carry context forward and replays spend no calls", as
     assert.equal((await advanceLife(clock)).status,"done");
   }
   assert.equal(inputs.length,9);
-  assert.ok(inputs.every(input=>input.imported[0].memory.includes("low-key weekends")));
+  for (const index of [1,4,7]) {
+    const context = inputs[index];
+    assert.deepEqual(Object.keys(context), ["day", "characters", "sharedExchanges"]);
+    assert.equal(context.characters.Bella.includes("jewelry sales"), true);
+    assert.equal(JSON.stringify(context).includes("low-key weekends"), false);
+    assert.equal(JSON.stringify(context).includes("partner yoga"), false);
+    assert.equal(context.sharedExchanges.length, index === 1 ? 0 : index === 4 ? 1 : 2);
+  }
+  assert.ok(inputs.filter((_, index) => index % 3 !== 1).every(input => input.imported[0].memory.includes("low-key weekends")));
   for (const i of [3,6]) {
     const context=inputs[i];
     assert.equal(context.activities.at(-1).content.nextPlan,"Invite Bella");

@@ -80,3 +80,19 @@ test("proactive delivery retries without duplicate texts or photo predictions", 
  assert.equal(state.settled,true);
  assert.equal(messages.get("life:"+day+":photo").media,"/api/photos/erika-life-"+day+".png");
 });
+
+test("source records preserve exact text and dates with repeatable fingerprints", () => {
+  const [first, second] = ["2026-11-28T19:00:00-08:00", "2026-11-29T03:00:00Z"];
+  const records = parseKindroidImport({ records: [
+    { kind: "journal", text: "  Original entry.\nSecond line.", timestamp: first },
+    { kind: "journal", text: "Original entry. Second line.", timestamp: second },
+    { kind: "backstory", text: "No original date." },
+    { kind: "directive", text: "Stored for review." },
+  ] }).records;
+  assert.equal(records.length, 3);
+  assert.equal(records[0].body, "  Original entry.\nSecond line.");
+  assert.equal(records[0].original_timestamp, first);
+  assert.equal(records[0].occurred_at, "2026-11-29T03:00:00.000Z");
+  assert.equal(records[1].occurred_at, null);
+  assert.throws(() => parseKindroidImport({ records: [{ kind: "directive", text: "A", timestamp: "2026-11-29" }] }));
+});

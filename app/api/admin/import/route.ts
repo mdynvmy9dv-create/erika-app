@@ -2,6 +2,17 @@ import {requireOwner} from "@/lib/owner-auth";
 import {parseKindroidImport} from "@/lib/kindroid-import";
 import {companionDb, companionRpc} from "@/lib/companion-storage";
 
+export async function GET(request: Request) {
+  const denied = requireOwner(request);
+  if (denied) return denied;
+  try {
+    const records = await companionDb("erika_kindroid_source_records?select=kind,body,original_timestamp,occurred_at,imported_at&order=occurred_at.desc.nullslast,imported_at.desc,fingerprint&limit=50");
+    return Response.json({ records }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch {
+    return Response.json({ error: "Source archive unavailable." }, { status: 503 });
+  }
+}
+
 export async function POST(request: Request) {
   const denied = requireOwner(request);
   if (denied) return denied;
@@ -17,7 +28,7 @@ export async function POST(request: Request) {
   } catch (error) {
     return Response.json({error:error instanceof SyntaxError ? "Invalid JSON." : error instanceof Error ? error.message : "Invalid import."},{status:400});
   }
-  if (!commit) return Response.json({ messages: batch.messages.length, memories: batch.memories.length });
+  if (!commit) return Response.json({ messages: batch.messages.length, memories: batch.memories.length, records: batch.records.length });
   let inserted = 0;
   try {
     for (let start = 0; start < batch.messages.length; start += 10) {
@@ -31,7 +42,12 @@ export async function POST(request: Request) {
     const added = batch.memories.length ? await companionDb<unknown[]>("erika_imported_memories?on_conflict=fingerprint", {
       method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify(batch.memories),
     }) : [];
-    return Response.json({ insertedMessages: inserted, insertedMemories: added.length });
+    const records = batch.records.length ? await companionDb<unknown[]>("erika_kindroid_source_records?on_conflict=fingerprint", {
+      method: "POST",
+      headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
+      body: JSON.stringify(batch.records),
+    }) : [];
+    return Response.json({ insertedMessages: inserted, insertedMemories: added.length, insertedRecords: records.length });
   } catch {
     return Response.json({error:"The import stopped partway through. Retry the same file to resume safely."},{status:503});
   }
