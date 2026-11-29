@@ -95,7 +95,7 @@ export async function auditMiaPortraitHistory(saveCandidates=false) {
       });
       if (!storage.ok) continue;
       await companionDb("erika_photo_references?on_conflict=filename",{
-        method:"POST",headers:{Prefer:"resolution=ignore-duplicates"},
+        method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},
         body:JSON.stringify({filename,label:"Mia portrait candidate "+new Date(source.at).toLocaleString("en-US",{timeZone:"America/Los_Angeles",dateStyle:"short",timeStyle:"short"})}),
       });
       references.push({filename,createdAt:source.at});
