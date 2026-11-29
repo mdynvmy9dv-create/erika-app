@@ -49,7 +49,8 @@ export async function auditMiaPortraitHistory() {
     "erika_approved_character_photo_identities?character_id=eq.mia&select=version,approved_at");
   if (!token || !identity) return {status:"unavailable"};
   let next:string|null="https://api.replicate.com/v1/predictions";
-  const stats={matched:0,preApproval:0,portraitCandidates:0,portraitOutputs:0};
+  const stats={matched:0,preApproval:0,portraitCandidates:0,portraitOutputs:0,portraitAccessible:0};
+  const outputs:string[]=[];
   let pages=0;
   while (next && pages<3) {
     const url=new URL(next);
@@ -66,10 +67,16 @@ export async function auditMiaPortraitHistory() {
       if (typeof row.input?.prompt!=="string" || !/\b(?:portrait|headshot|head and shoulders)\b/i.test(row.input.prompt) ||
           /\b(?:selfie|full[ -]body)\b/i.test(row.input.prompt)) continue;
       stats.portraitCandidates++;
-      if (typeof (Array.isArray(row.output) ? row.output[0] : row.output)==="string") stats.portraitOutputs++;
+      const output=Array.isArray(row.output) ? row.output[0] : row.output;
+      if (typeof output==="string") {
+        stats.portraitOutputs++;
+        if (outputs.length<4) outputs.push(output);
+      }
     }
     next=typeof payload.next==="string" ? payload.next : null;
     pages++;
   }
+  const access=await Promise.allSettled(outputs.map(output=>downloadPhoto(output)));
+  stats.portraitAccessible=access.filter(result=>result.status==="fulfilled").length;
   return {status:"history_checked",...stats,pages,truncated:!!next};
 }

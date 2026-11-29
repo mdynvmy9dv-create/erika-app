@@ -1,3 +1,7 @@
+import {companionRpc} from "./companion-storage.ts";
+import {scheduledTextReservation,supportedStagingText} from "./grok-staging.ts";
+import {generateTextWithUsage,selections} from "./model-router.ts";
+import {displayableChatText} from "./chat-text.ts";
 import {chatCharacterStyle,textingStyle} from "./chat-style.ts";
 import type {Turn} from "./model-router.ts";
 
@@ -17,4 +21,27 @@ export function textReviewPrompt(id:unknown):Turn[]|undefined {
     {role:"system",content:`You are ${fixture.character}. ${textingStyle} ${chatCharacterStyle[fixture.character]} ${fixture.situation} Return JSON with message (a text, or null if silence fits).`},
     {role:"user",content:fixture.message},
   ];
+}
+
+
+export async function runStagingTextReview(scenario:unknown) {
+  const headers={"Cache-Control":"private, no-store"};
+  try {
+    const turns=textReviewPrompt(scenario);
+    if (!turns) return new Response(null,{status:400});
+    const selected=(await selections()).direct;
+    if (selected.provider!=="xai" || !supportedStagingText(selected)) return Response.json({status:"grok_not_active"},{status:409,headers});
+    const reserved=await companionRpc<boolean>("erika_reserve_budget",{
+      event_id:"grok-review-v1:"+scenario,amount:scheduledTextReservation(selected),
+    });
+    if (!reserved) return Response.json({status:"budget_or_existing_review"},{status:409,headers});
+    const {content,...result}=await generateTextWithUsage("direct",turns,120,15000,selected);
+    const parsed=JSON.parse(content.trim().replace(/^```(?:json)?\s*|\s*```$/gi,""));
+    if (!parsed || (parsed.message!==null && !displayableChatText(parsed.message))) return Response.json({status:"invalid_reply",...result},{status:502,headers});
+    const reply=parsed.message===null ? null : displayableChatText(parsed.message);
+    return Response.json({status:"reviewed",scenario,reply,words:reply?.split(/\s+/).length ?? 0,question:reply?.includes("?") ?? false,...result},{headers});
+  } catch (error) {
+    console.warn("Staging model review failed",error instanceof Error ? error.message : "unknown");
+    return Response.json({status:"review_unavailable"},{status:503,headers});
+  }
 }

@@ -1,3 +1,4 @@
+import {runStagingTextReview} from "../../../lib/staging-text-review.ts";
 import {scheduledTextReservation,supportedStagingText} from "../../../lib/grok-staging.ts";
 import {auditMiaPortraitHistory,reuseApprovedMiaPortrait} from "./mia-portrait.ts";
 import {drainRequestedPhotos} from "./requested-photos.ts";
@@ -74,6 +75,7 @@ Deno.serve(async request => {
         status: provider.ok ? 200 : 503,
       });
     }
+    if (command?.check === "text_review" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") return runStagingTextReview(command.scenario);
     if (command?.check === "mia_portrait_audit") return Response.json(await auditMiaPortraitHistory());
     if (command?.check === "mia_portrait") return Response.json({status:await reuseApprovedMiaPortrait()});
     if (command?.check === "queue") {
