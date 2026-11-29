@@ -37,3 +37,19 @@ export async function reviseVisualEnvironment(id:string, revision:number, descri
   });
   return row;
 }
+
+const recurringPlaces:Record<string,Omit<VisualEnvironment,"revision">> = {
+  "Jewelry store":{id:"jewelry-store",name:"Bella’s jewelry store",description:"Warm cream walls, dark blue cabinetry, two glass jewelry counters and small brass pendant lights."},
+  "Portland neighborhood shops":{id:"vintage-shops",name:"Vintage shop row",description:"Low brick storefronts, wide display windows, painted wood signs, and sidewalk planters."},
+  "College campus":{id:"college-campus",name:"Mia’s college campus",description:"Brick classroom buildings around a grassy courtyard, mature trees and concrete benches beside the library."},
+  "Work":{id:"mia-workplace",name:"Mia’s workplace",description:"Small street-level shop with pale walls, a dark counter and a narrow staff area behind it."},
+  "Near the shared apartment":{id:"bella-mia-neighborhood",name:"Bella and Mia’s neighborhood",description:"Quiet Portland block with painted wood porches, mature maples, and a small corner café."},
+};
+
+export async function establishRoutinePlaces(locations:string[]) {
+  const entries = locations.map(location=>recurringPlaces[location]).filter(Boolean);
+  if (!entries.length) return;
+  await companionDb("erika_visual_environments?on_conflict=id",{
+    method:"POST",headers:{Prefer:"resolution=ignore-duplicates"},body:JSON.stringify(entries),
+  });
+}

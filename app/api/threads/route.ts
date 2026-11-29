@@ -1,9 +1,10 @@
-import {memoriesFromTurn,recallCharacter,recordCharacterMemories,type MemoryCharacter} from "@/lib/character-memory";
+import {recentCharacterOutreach} from "@/lib/social-outreach";
+import {memoriesFromExplicitFact,memoriesFromTurn,recallCharacter,recordCharacterMemories,type MemoryCharacter} from "@/lib/character-memory";
 import {lifeWindow} from "@/lib/life-schedule";
 import {companionDb,companionRpc} from "@/lib/companion-storage";
 import {generateText,selections} from "@/lib/model-router";
 import {requireOwner} from "@/lib/owner-auth";
-import {isSocialThread,pickSocialSpeaker,socialReplyContext,type SocialThread,type SocialTurn} from "@/lib/social-threads";
+import {isSocialThread,parseSocialReply,pickSocialSpeaker,socialReplyContext,type SocialThread,type SocialTurn} from "@/lib/social-threads";
 
 const table = "erika_social_turns";
 const headers = {"Cache-Control":"private, no-store"};
@@ -20,7 +21,8 @@ export async function GET(request:Request) {
   const thread = new URL(request.url).searchParams.get("thread");
   if (!isSocialThread(thread)) return Response.json({error:"Choose a conversation."},{status:400,headers});
   try {
-    return Response.json({turns:await recentTurns(thread)},{headers});
+    const [turns,outreach] = await Promise.all([recentTurns(thread),thread==="group" ? [] : recentCharacterOutreach(thread)]);
+    return Response.json({turns,outreach},{headers});
   } catch {
     return Response.json({error:"Conversation unavailable."},{status:503,headers});
   }
@@ -55,13 +57,14 @@ export async function POST(request:Request) {
         throw Error("Staging allowance exhausted");
       }
       const remembered = await recallCharacter(speaker.toLowerCase() as MemoryCharacter,message,thread==="group").catch(()=>[]);
-      const context = socialReplyContext(thread,speaker,history,message,lifeWindow(new Date()).day,remembered);
-      const reply = (await generateText("direct",context,180,22000,budgetedRoute)).trim().slice(0,1600);
+      const outreach = thread==="group" ? [] : await recentCharacterOutreach(thread).catch(()=>[]);
+      const context = socialReplyContext(thread,speaker,history,message,lifeWindow(new Date()).day,remembered,outreach.slice(0,3));
+      const {reply,memory} = parseSocialReply(await generateText("direct",context,260,22000,budgetedRoute),message);
       const [saved] = await companionDb<SocialTurn[]>(rowPath+"&status=eq.pending",{
         method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({reply,status:"done"}),
       });
       if (!saved) throw Error("Turn claim expired");
-      await recordCharacterMemories(memoriesFromTurn(saved)).catch(()=>undefined);
+      await recordCharacterMemories([...memoriesFromTurn(saved),...(memory ? memoriesFromExplicitFact(saved,memory) : [])]).catch(()=>undefined);
       return Response.json(saved,{headers});
     } catch {
       await companionDb(rowPath+"&status=eq.pending",{method:"PATCH",body:JSON.stringify({status:"failed"})});

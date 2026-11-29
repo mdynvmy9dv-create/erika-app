@@ -1,3 +1,4 @@
+import {deliverCharacterOutreach} from "../../../lib/social-outreach.ts";
 import {listVisualCandidates} from "../../../lib/visual-environments.ts";
 import {advanceWardrobe} from "../../../lib/wardrobe-store.ts";
 import { resolveDeferredReply } from "../../../lib/deferred-reply.ts";
@@ -84,7 +85,10 @@ Deno.serve(async request => {
     const deferred = resolveDeferredReply(new Date(), allowed).catch(() => "unavailable");
     const result = await advanceLife(new Date(), allowed,
       (day,task,lease) => companionRpc<boolean>("erika_reserve_budget", {event_id:day+":"+task+":"+lease,amount:1}));
-    if (result.status === "done") await deliverLife(result.day);
+    if (result.status === "done") {
+      await deliverLife(result.day);
+      await deliverCharacterOutreach(new Date()).catch(()=>console.warn("Character outreach unavailable"));
+    }
     const followUp = await deferred;
     console.log(JSON.stringify({worker:"erika-deferred",status:followUp}));
     console.log(JSON.stringify({ worker: "erika-life", ...result }));

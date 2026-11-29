@@ -3,7 +3,7 @@ import type {SocialTurn} from "./social-threads.ts";
 
 export const memoryCharacters = ["erika","bella","mia"] as const;
 export type MemoryCharacter = typeof memoryCharacters[number];
-type MemorySource = "direct"|"group"|"experience"|"social";
+type MemorySource = "direct"|"group"|"experience"|"social"|"voice";
 type Memory = {character_id:MemoryCharacter;source_type:MemorySource;source_key:string;fingerprint:string;recollection:string};
 
 function sourceMemory(character_id:MemoryCharacter,source_type:MemorySource,source_key:string,recollection:string):Memory {
@@ -15,6 +15,16 @@ export function memoriesFromTurn(turn:SocialTurn):Memory[] {
   const listeners = turn.thread==="group" ? memoryCharacters : [turn.thread];
   return listeners.map(character => sourceMemory(character,turn.thread==="group" ? "group" : "direct",turn.id,
     `Alex said: ${turn.message.slice(0,540)}. ${turn.speaker} said: ${turn.reply?.slice(0,540)}`));
+}
+
+export function memoriesFromExplicitFact(turn:SocialTurn,fact:{summary:string;evidence:string}) {
+  if (turn.status!=="done" || !turn.message.includes(fact.evidence)) return [];
+  const listeners = turn.thread==="group" ? memoryCharacters : [turn.thread];
+  return listeners.map(character=>({
+    ...sourceMemory(character,turn.thread==="group" ? "group" : "direct",turn.id,
+      `Alex stated: ${fact.evidence} (topic summary: ${fact.summary}).`),
+    fingerprint:"explicit-fact",
+  }));
 }
 
 export function memoriesFromExperience(character:MemoryCharacter,day:string,summary:string) {
@@ -38,8 +48,10 @@ export function rankCharacterMemories(rows:Memory[],character:MemoryCharacter,qu
   const terms = words(query);
   const unique = new Map<string,{memory:Memory;score:number}>();
   for (const memory of rows.filter(row=>row.character_id===character)) {
-    const key = memory.recollection.trim().toLowerCase().replace(/\s+/g," ");
-    if (!unique.has(key)) unique.set(key,{memory,score:[...words(key)].filter(word=>terms.has(word)).length});
+    const exact = memory.recollection.trim().toLowerCase().replace(/\s+/g," ");
+    const topic = memory.fingerprint==="explicit-fact" ? exact.match(/\(topic summary: (.+)\)\.$/)?.[1] : undefined;
+    const key = topic ? "fact:"+topic.replace(/[^a-z0-9 ]/g,"").trim() : exact;
+    if (!unique.has(key)) unique.set(key,{memory,score:[...words(exact)].filter(word=>terms.has(word)).length});
   }
   return [...unique.values()].sort((a,b)=>b.score-a.score).slice(0,limit).map(({memory})=>({
     source:memory.source_type, recollection:memory.recollection.slice(0,620),

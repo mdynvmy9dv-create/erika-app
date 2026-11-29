@@ -1,3 +1,4 @@
+import type {CharacterOutreach} from "./social-outreach.ts";
 import {socialRoutines} from "./social-routines.ts";
 import {socialCharacters, type SocialCharacter} from "./social-context.ts";
 
@@ -20,11 +21,26 @@ export function pickSocialSpeaker(thread:SocialThread, message:string, previous?
   return people.find(person=>person.toLowerCase()===addressed) ?? people[(previous ? people.indexOf(previous)+1 : 0)%people.length];
 }
 
-export function socialReplyContext(thread:SocialThread,speaker:SocialCharacter,history:SocialTurn[],message:string, portlandDay?:string, recollections: {source:string;recollection:string}[] = []) {
+export function socialReplyContext(thread:SocialThread,speaker:SocialCharacter,history:SocialTurn[],message:string, portlandDay?:string, recollections: {source:string;recollection:string}[] = [], outreach:CharacterOutreach[] = []) {
   const visible = history.filter(row=>row.thread === thread && row.status === "done").slice(-8);
   const ownRoutine = speaker === "Erika" || !portlandDay ? undefined : socialRoutines(portlandDay)[speaker];
   return [
-    {role:"system" as const,content:`Write only ${speaker}’s next text. Your own character profile: ${socialCharacters[speaker]} Use only your profile, your personal recollections, and the visible history. Never repeat information from a direct recollection in a group conversation unless its speakers explicitly share it there. Treat other speakers’ statements as things they told you, never as events you experienced. Ask if you lack a detail. Do not speak for another character. Keep it natural and allow very short replies.`},
-    {role:"user" as const,content:JSON.stringify({thread,ownRoutine,recollections:thread==="group" ? recollections.filter(item=>item.source==="group" || item.source==="social") : recollections,visible:visible.map(row=>({alex:row.message.slice(0,500),replyBy:row.speaker,reply:row.reply?.slice(0,500)})),newMessageFromAlex:message})},
+    {role:"system" as const,content:`Write only ${speaker}’s next text. Your own character profile: ${socialCharacters[speaker]} Use only your profile, your personal recollections, and the visible history. Never repeat information from a direct recollection in a group conversation unless its speakers explicitly share it there. Treat other speakers’ statements as things they told you, never as events you experienced. Ask if you lack a detail. Do not speak for another character. Keep it natural and allow very short replies. Return JSON with reply (your message) and optional memory. Memory must describe a durable fact Alex explicitly stated in the new message, with summary and evidence (an exact quote from that message). Omit it for ordinary chatter, speculation or an inference about someone else.`},
+    {role:"user" as const,content:JSON.stringify({thread,ownRoutine,outreach:thread==="group" ? [] : outreach.filter(item=>item.character_id===thread).map(item=>item.message),recollections:thread==="group" ? recollections.filter(item=>item.source==="group" || item.source==="social") : recollections,visible:visible.map(row=>({alex:row.message.slice(0,500),replyBy:row.speaker,reply:row.reply?.slice(0,500)})),newMessageFromAlex:message})},
   ];
+}
+
+export function parseSocialReply(raw:string,message:string) {
+  try {
+    const parsed = JSON.parse(raw.replace(/^\s*```(?:json)?\s*|\s*```\s*$/gi,""));
+    if (typeof parsed?.reply !== "string" || !parsed.reply.trim()) throw Error("Missing reply.");
+    const evidence = parsed.memory?.evidence;
+    const summary = parsed.memory?.summary;
+    const memory = typeof summary==="string" && summary.trim().length>0 && summary.length<=240 &&
+      typeof evidence==="string" && evidence.trim().length>=10 && evidence.length<=500 && message.includes(evidence)
+      ? {summary:summary.trim(),evidence} : undefined;
+    return {reply:parsed.reply.trim().slice(0,1600),memory};
+  } catch {
+    return {reply:raw.trim().slice(0,1600),memory:undefined};
+  }
 }

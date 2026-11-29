@@ -1,3 +1,4 @@
+import {establishRoutinePlaces} from "./visual-environments.ts";
 import {memoriesFromExperience,memoriesFromSharedExchange,recallCharacter,recordCharacterMemories} from "./character-memory.ts";
 import {readCloset,recentOutfits} from "./wardrobe-store.ts";
 import { occasions, type Wear } from "./wardrobe.ts";
@@ -170,6 +171,7 @@ export async function advanceLife(now=new Date(), allowed?: Selection, reserve?:
     if(!saved.ok || !(await saved.json()).length) throw Error("Could not save life event");
     if (phase === "background" && "activity" in content) {
       const routines = socialRoutines(day);
+      await establishRoutinePlaces([routines.Bella.location,routines.Mia.location]).catch(()=>undefined);
       await recordCharacterMemories([
         ...memoriesFromExperience("erika",day,"Scheduled activity: "+content.activity),
         ...memoriesFromExperience("bella",day,"Scheduled activity: "+routines.Bella.activity+" at "+routines.Bella.location),

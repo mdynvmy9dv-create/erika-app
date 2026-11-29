@@ -2,12 +2,14 @@
 
 import {useEffect,useState} from "react";
 import Link from "next/link";
+import type {CharacterOutreach} from "@/lib/social-outreach";
 import type {SocialThread,SocialTurn} from "@/lib/social-threads";
 
 const labels = {bella:"Bella",mia:"Mia",group:"Erika, Bella & Mia"};
 export default function Threads() {
   const [thread,setThread] = useState<SocialThread>("bella");
   const [loaded,setLoaded] = useState<{thread:SocialThread; turns:SocialTurn[]}>();
+  const [outreach,setOutreach] = useState<{thread:SocialThread; items:CharacterOutreach[]}>();
   const [draft,setDraft] = useState("");
   const [status,setStatus] = useState("");
   const [busy,setBusy] = useState(false);
@@ -17,8 +19,8 @@ export default function Threads() {
       try {
         const response = await fetch("/api/threads?thread="+thread,{signal:controller.signal,cache:"no-store"});
         if (!response.ok) throw Error();
-        const {turns} = await response.json();
-        if (!controller.signal.aborted) setLoaded({thread,turns});
+        const {turns,outreach} = await response.json();
+        if (!controller.signal.aborted) {setLoaded({thread,turns});setOutreach({thread,items:outreach});}
       } catch {
         if (!controller.signal.aborted) setStatus("Conversation unavailable.");
       }
@@ -59,14 +61,21 @@ export default function Threads() {
         disabled={busy} onClick={()=>{setThread(key);setStatus("");setDraft("");}}>{labels[key]}</button>)}
     </nav>
     <section aria-label={labels[thread]} className="flex flex-1 flex-col gap-3" aria-live="polite">
-      {(loaded?.thread===thread ? loaded.turns : []).map(row=><article key={row.id} className="flex flex-col gap-1">
-        <p className="self-end whitespace-pre-wrap break-words rounded-2xl bg-blue-600 px-4 py-2 text-white [max-width:85%]">{row.message}</p>
-        {row.reply && <>
-          <p className="px-2 text-xs text-neutral-500">{row.speaker}</p>
-          <p className="self-start whitespace-pre-wrap break-words rounded-2xl bg-neutral-200 px-4 py-2 text-black dark:bg-neutral-800 dark:text-white [max-width:85%]">{row.reply}</p>
-        </>}
-        {row.status==="failed" && <p className="self-end text-xs text-neutral-500">Reply unavailable</p>}
-      </article>)}
+      {[
+        ...(loaded?.thread===thread ? loaded.turns.map(turn=>({at:turn.created_at,turn,note:null})) : []),
+        ...(outreach?.thread===thread ? outreach.items.map(note=>({at:note.created_at,note,turn:null})) : []),
+      ].sort((a,b)=>a.at.localeCompare(b.at)).map(({turn:row,note})=>note ?
+        <article key={note.character_id+note.day}>
+          <p className="px-2 text-xs capitalize text-neutral-500">{note.character_id}</p>
+          <p className="w-fit rounded-2xl bg-neutral-200 px-4 py-2 text-black dark:bg-neutral-800 dark:text-white">{note.message}</p>
+        </article> : row && <article key={row.id} className="flex flex-col gap-1">
+          <p className="self-end whitespace-pre-wrap break-words rounded-2xl bg-blue-600 px-4 py-2 text-white [max-width:85%]">{row.message}</p>
+          {row.reply && <>
+            <p className="px-2 text-xs text-neutral-500">{row.speaker}</p>
+            <p className="self-start whitespace-pre-wrap break-words rounded-2xl bg-neutral-200 px-4 py-2 text-black dark:bg-neutral-800 dark:text-white [max-width:85%]">{row.reply}</p>
+          </>}
+          {row.status==="failed" && <p className="self-end text-xs text-neutral-500">Reply unavailable</p>}
+        </article>)}
     </section>
     {status && <p role="status" className="text-sm">{status}</p>}
     <form className="flex gap-2" onSubmit={event=>{event.preventDefault();void send();}}>
