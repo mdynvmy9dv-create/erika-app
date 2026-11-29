@@ -1,5 +1,7 @@
 "use client";
 import Image from "next/image";
+import MiaPortraits from "./mia-portraits";
+import {miaPortraitName} from "@/lib/appearance-gallery";
 import {useEffect,useState} from "react";
 
 export default function AppearanceStudio() {
@@ -20,7 +22,8 @@ export default function AppearanceStudio() {
   async function loadReferences() {
     const res=await fetch("/api/admin/photo-references",{cache:"no-store"});
     if (!res.ok) throw Error("Reference list unavailable.");
-    setReferences((await res.json()).references);
+    const rows:{filename:string;label:string}[]=(await res.json()).references;
+    setReferences(rows.filter(row=>!miaPortraitName(row.filename)));
   }
   useEffect(()=>{void loadReferences().catch(()=>undefined);},[]);
   useEffect(()=>{
@@ -82,6 +85,7 @@ export default function AppearanceStudio() {
   return <section className="mt-10 space-y-3">
     <h2 className="text-2xl font-semibold">Appearance studio</h2>
     <a className="block text-blue-400 underline" href="/admin/appearance-gallery">Open private review gallery</a>
+    <MiaPortraits/>
     <form className="grid gap-2" onSubmit={event=>{event.preventDefault();void preview();}}>
       <label>Character <select className="bg-neutral-800 p-2" value={character} onChange={event=>setCharacter(event.target.value)}>
         <option value="erika">Erika V2</option><option value="bella">Bella solo</option><option value="mia">Mia V1</option>

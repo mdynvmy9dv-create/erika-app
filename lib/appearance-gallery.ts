@@ -6,5 +6,14 @@ export const appearanceReviewPhotos = [
 ] as const;
 
 export function isAppearanceReview(name:string) {
-  return name==="contact-mia-approved.jpg" || appearanceReviewPhotos.some(photo=>photo.name===name);
+  return name==="contact-mia-approved.jpg" || Boolean(miaPortraitName(name)) || appearanceReviewPhotos.some(photo=>photo.name===name);
+}
+
+export const miaPortraitCandidates = [
+  {name:"studio-reference-17cd7d60-3e9f-e24a-4880-6a5617155b0b.jpg",title:"Mia portrait A"},
+  {name:"studio-reference-f9d6702b-3acb-9924-122a-4bedc0997312.jpg",title:"Mia portrait B"},
+] as const;
+
+export function miaPortraitName(name:unknown) {
+  return miaPortraitCandidates.find(candidate=>candidate.name===name)?.name;
 }

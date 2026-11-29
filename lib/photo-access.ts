@@ -10,8 +10,14 @@ export function photoPath(name: string) {
 
 export function historyPhoto(image: unknown, project: string | undefined) {
   if (typeof image !== "string" || !project) return image;
-  const prefix = project.replace(/\/$/, "") + "/storage/v1/object/public/" + photoBucket + "/";
-  if (!image.startsWith(prefix)) return image;
-  const name = image.slice(prefix.length).split(/[?#]/, 1)[0];
-  return validPhotoName(name) ? photoPath(name) : image;
+  const base = project.replace(/\/$/, "") + "/storage/v1/object/";
+  const prefix = ["public","sign","authenticated"].map(mode=>base+mode+"/"+photoBucket+"/")
+    .find(path=>image.startsWith(path));
+  if (!prefix) return image;
+  try {
+    const name=decodeURIComponent(image.slice(prefix.length).split(/[?#]/,1)[0]);
+    return validPhotoName(name) ? photoPath(name) : image;
+  } catch {
+    return image;
+  }
 }

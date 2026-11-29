@@ -11,6 +11,12 @@ const portraits:Record<string,string> = {
 
 const avatarRequests=new Map<string,Promise<string>>();
 
+export function invalidateMiaAvatar() {
+  const existing=avatarRequests.get(portraits.Mia);
+  avatarRequests.delete(portraits.Mia);
+  void existing?.then(url=>{if (url) URL.revokeObjectURL(url);});
+}
+
 export function ContactAvatar({name}:{name:string}) {
   const [src,setSrc]=useState("");
   useEffect(()=>{
@@ -50,11 +56,15 @@ export function GroupAvatar() {
 }
 
 export function PhotoViewer({src,close}:{src:string;close:()=>void}) {
+  const [failed,setFailed]=useState(false);
   return <div role="dialog" aria-modal="true" aria-label="Photo" className="fixed inset-0 z-50 grid grid-rows-[1fr_auto] place-items-center bg-black p-4 text-white"
     onKeyDown={event=>{if(event.key==="Escape") close();}}>
-    <img src={src} alt="Full-size photo" className="min-h-0 max-h-full max-w-full object-contain"/>
+    {failed ? <div role="status" className="text-center">
+      <p>This photo could not load. If your session expired, sign in and reopen it.</p>
+      <button type="button" className="px-4 py-3 underline" onClick={()=>setFailed(false)}>Retry photo</button>
+    </div> : <img src={src} alt="Full-size photo" className="min-h-0 max-h-full max-w-full object-contain" onError={()=>setFailed(true)}/>}
     <div className="flex w-full justify-center gap-5 pb-[env(safe-area-inset-bottom)]">
-      <a href={src+"?download=1"} className="rounded-full px-4 py-3 text-sm">Download</a>
+      {!failed && src.startsWith("/api/photos/") && <a href={src.split("?",1)[0]+"?download=1"} className="rounded-full px-4 py-3 text-sm">Download</a>}
       <button autoFocus onClick={close} className="rounded-full bg-neutral-800 px-4 py-3 text-sm">Done</button>
     </div>
   </div>;

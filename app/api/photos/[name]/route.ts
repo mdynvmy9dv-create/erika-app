@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import {selectedMiaPortrait} from "@/lib/mia-contact-portrait";
 import {requireOwner} from "@/lib/owner-auth";
 import {PrivatePhotoError,readPrivatePhoto} from "@/lib/private-photo-store";
 
@@ -12,7 +13,8 @@ export async function GET(request:Request, context:{params:Promise<{name:string}
   if (denied) return denied;
   const {name} = await context.params;
   try {
-    const image = await readPrivatePhoto(name);
+    const source = name==="contact-mia-approved.jpg" ? await selectedMiaPortrait() ?? name : name;
+    const image = await readPrivatePhoto(source);
     const query=new URL(request.url).searchParams;
     const attachment=query.get("download")==="1";
     if (!attachment && query.get("thumb")==="1") {
