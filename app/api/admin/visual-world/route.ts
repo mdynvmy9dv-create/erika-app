@@ -1,3 +1,4 @@
+import {approvedCharacterPhotos} from "@/lib/character-photo-identity";
 import {requireOwner} from "@/lib/owner-auth";
 import {listVisualCandidates,listVisualEnvironments,reviseVisualEnvironment} from "@/lib/visual-environments";
 
@@ -5,8 +6,12 @@ export async function GET(request:Request) {
   const denied = requireOwner(request);
   if (denied) return denied;
   try {
-    const [environments,candidates] = await Promise.all([listVisualEnvironments(),listVisualCandidates()]);
-    return Response.json({environments,candidates},{headers:{"Cache-Control":"private, no-store"}});
+    const [environments,candidates,approved] = await Promise.all([listVisualEnvironments(),listVisualCandidates(),approvedCharacterPhotos().catch(()=>[])]);
+    const identities = candidates.map(candidate => {
+      const row = approved.find(approval=>approval.character_id===candidate.character_id);
+      return row ? {...candidate,model:row.model,version:row.version,trigger_word:row.trigger_word,status:"active_solo"} : candidate;
+    });
+    return Response.json({environments,candidates:identities},{headers:{"Cache-Control":"private, no-store"}});
   } catch {
     return Response.json({error:"Visual world unavailable."},{status:503});
   }

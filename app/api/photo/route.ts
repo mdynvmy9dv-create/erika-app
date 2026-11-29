@@ -1,3 +1,6 @@
+import {activeCharacterPhoto} from "@/lib/character-photo-identity";
+import {companionDb,companionRpc} from "@/lib/companion-storage";
+import type {PhotoConfig} from "@/lib/erika-photo";
 import { getVisualEnvironment } from "@/lib/visual-environments";
 import { advanceWardrobe } from "@/lib/wardrobe-store";
 import { currentPhotoScene } from "@/lib/photo-scene";
@@ -66,14 +69,14 @@ async function waitForPrediction(prediction: Prediction) {
   return current;
 }
 
-async function generateErikaPhoto(prompt: string) {
+async function generateCharacterPhoto(prompt:string, config:PhotoConfig) {
   const response = await fetch(PREDICTIONS_URL, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${REPLICATE_API_TOKEN}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify(erikaPhotoPrediction(prompt, await activePhotoConfig())),
+    body: JSON.stringify(erikaPhotoPrediction(prompt, config)),
   });
 
   if (!response.ok) {
@@ -144,7 +147,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "Photo storage is not configured" }, { status: 503 });
     }
 
-    let body: { prompt?: unknown; photo_prompt?: unknown; photoPrompt?: unknown } | null;
+    let body: { prompt?: unknown; photo_prompt?: unknown; photoPrompt?: unknown; character?:unknown; requestId?:unknown } | null;
     try {
       const text = await request.text();
       body = text ? JSON.parse(text) : null;
@@ -158,6 +161,28 @@ export async function POST(request: Request) {
       body?.photoPrompt ??
       "";
 
+    const character = body?.character ?? "erika";
+    if (character !== "erika" && character !== "bella") {
+      return Response.json({error:"Only supported solo identities can be used here."},{status:400});
+    }
+    if (character === "bella") {
+      if (process.env.VERCEL_ENV !== "preview") return new Response(null,{status:404});
+      const id = body?.requestId;
+      if (typeof id !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) ||
+        typeof rawPrompt !== "string" || !rawPrompt.trim() || rawPrompt.length>2000) {
+        return Response.json({error:"Use an explicit Bella solo prompt and request ID."},{status:400});
+      }
+      const config = await activeCharacterPhoto("bella");
+      if (!config) return Response.json({error:"Bella’s solo identity is unavailable."},{status:409});
+      const [settings] = await companionDb<{photo_reservation_cents:number}[]>("erika_delivery_settings?id=eq.1&select=photo_reservation_cents");
+      if (!settings || !await companionRpc<boolean>("erika_reserve_budget",{event_id:"bella-solo:"+id,amount:settings.photo_reservation_cents})) {
+        return Response.json({error:"This request was already used or the staging budget is exhausted."},{status:409});
+      }
+      const output = await generateCharacterPhoto(rawPrompt.trim(),config);
+      const stored = await saveImage(output);
+      return Response.json({type:"photo",character,image:stored.url,imageUrl:stored.url});
+    }
+
     const state = await loadOrResetState();
     const outfit = await advanceWardrobe().catch(() => null);
     const environment = await getVisualEnvironment(outfit, state.location).catch(() => null);
@@ -166,7 +191,7 @@ export async function POST(request: Request) {
         ? currentPhotoScene(rawPrompt.trim(), outfit, environment)
         : currentPhotoScene(compilePhotoPromptFromState(state, outfit?.description, !outfit && !environment), outfit, environment);
 
-    const imageUrl = await generateErikaPhoto(prompt);
+    const imageUrl = await generateCharacterPhoto(prompt,await activePhotoConfig());
     const stored = await saveImage(imageUrl);
 
     state.last_photo_url = stored.url;

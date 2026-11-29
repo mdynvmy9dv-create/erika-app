@@ -55,7 +55,7 @@ export default function VisualWorld() {
       <details><summary className="cursor-pointer">Bella and Mia identity candidates</summary>
         {data.candidates.map(candidate=><article key={candidate.character_id} className="py-2">
           <h3 className="font-semibold capitalize">{candidate.character_id}</h3>
-          {candidate.model ? <p>{candidate.model} · {candidate.trigger_word} · version {candidate.version?.slice(0,8)} · Awaiting appearance approval</p> : <p>Awaiting a future model</p>}
+          {candidate.model ? <p>{candidate.model} · {candidate.trigger_word} · version {candidate.version?.slice(0,8)} · {candidate.status==="active_solo" ? "Approved for solo photos" : "Awaiting appearance approval"}</p> : <p>Awaiting a future model</p>}
         </article>)}
       </details>
     </>}

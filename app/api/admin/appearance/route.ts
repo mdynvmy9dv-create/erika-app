@@ -1,3 +1,4 @@
+import {activeCharacterPhoto} from "@/lib/character-photo-identity";
 import {requireOwner} from "@/lib/owner-auth";
 import {activePhotoConfig} from "@/lib/photo-model-config";
 import {listVisualCandidates} from "@/lib/visual-environments";
@@ -13,9 +14,10 @@ export async function POST(request:Request) {
   }
   try {
     const active = await activePhotoConfig();
+    const approved = input.character==="bella" ? await activeCharacterPhoto("bella").catch(()=>null) : null;
     const bella = input.character==="bella" ? (await listVisualCandidates()).find(row=>row.character_id==="bella") : undefined;
     if (input.character==="bella" && !bella) throw Error();
-    const base = bella ? {model:bella.model,version:bella.version,trigger:bella.trigger_word,label:"Bella candidate",parameters:{}} : active;
+    const base = approved ?? (bella ? {model:bella.model,version:bella.version,trigger:bella.trigger_word,label:"Bella candidate",parameters:{}} : active);
     const config = parsePhotoConfig({...base,parameters:{...base.parameters,...input.parameters}});
     if (!config) return Response.json({error:"Invalid scalar generation settings."},{status:400});
     return Response.json({model:config.model,...erikaPhotoPrediction(prompt,config)},{headers:{"Cache-Control":"private, no-store"}});

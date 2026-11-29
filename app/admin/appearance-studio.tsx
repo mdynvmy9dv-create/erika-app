@@ -4,6 +4,7 @@ import {useEffect,useState} from "react";
 
 export default function AppearanceStudio() {
   const [character,setCharacter] = useState("erika");
+  const [group,setGroup] = useState<"pair"|"trio">("pair");
   const [prompt,setPrompt] = useState("");
   const [settings,setSettings] = useState({seed:"",lora_scale:"",guidance_scale:"",num_inference_steps:"",aspect_ratio:""});
   const fields = [
@@ -32,12 +33,23 @@ export default function AppearanceStudio() {
       setResult(response.ok ? JSON.stringify(data,null,2) : data.error);
     } catch {setResult("Preview unavailable.");} finally {setBusy(false);}
   }
+  async function previewGroup() {
+    setBusy(true);
+    setResult("");
+    try {
+      const characters = group === "trio" ? ["erika","bella","mia"] : ["erika","bella"];
+      const response = await fetch("/api/admin/group-photo-plan",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({characters,scene:prompt})});
+      const data = await response.json();
+      setResult(response.ok ? JSON.stringify(data,null,2) : data.error);
+    } catch {setResult("Group plan unavailable.");} finally {setBusy(false);}
+  }
   return <section className="mt-10 space-y-3">
     <h2 className="text-2xl font-semibold">Appearance studio</h2>
     <a className="block text-blue-400 underline" href="/admin/appearance-gallery">Open private review gallery</a>
     <form className="grid gap-2" onSubmit={event=>{event.preventDefault();void preview();}}>
       <label>Character <select className="bg-neutral-800 p-2" value={character} onChange={event=>setCharacter(event.target.value)}>
-        <option value="erika">Erika V2</option><option value="bella">Bella candidate</option>
+        <option value="erika">Erika V2</option><option value="bella">Bella solo</option>
       </select></label>
       <label>Prompt<textarea required className="block w-full rounded bg-neutral-800 p-2" maxLength={2000} rows={3}
         value={prompt} onChange={event=>setPrompt(event.target.value)}/></label>
@@ -53,6 +65,12 @@ export default function AppearanceStudio() {
         </select></label>
       </div>
       <button className="w-fit rounded border px-3 py-2" disabled={busy}>Preview request</button>
+      <div className="flex items-center gap-2">
+        <select aria-label="Group size" className="bg-neutral-800 p-2" value={group} onChange={event=>setGroup(event.target.value as "pair"|"trio")}>
+          <option value="pair">Erika and Bella</option><option value="trio">Erika, Bella and Mia</option>
+        </select>
+        <button type="button" className="rounded border px-3 py-2" disabled={busy || !prompt.trim()} onClick={()=>void previewGroup()}>Plan group photo</button>
+      </div>
     </form>
     <label className="block">Reference image preview
       <input type="file" accept="image/jpeg,image/png,image/webp" className="mt-1 block max-w-full" onChange={event=>{
@@ -72,7 +90,7 @@ export default function AppearanceStudio() {
     <div className="grid grid-cols-2 gap-3">
       {[
         {label:"Erika control portrait",src:"/api/photos/appearance-review-erika-2e2bb886.webp"},
-        {label:"Erika and Bella pair test",src:"/api/photos/appearance-review-pair-2e2bb886.webp"},
+        {label:"Erika and Bella pair test · identity overlap",src:"/api/photos/appearance-review-pair-2e2bb886.webp"},
         {label:"Bella solo control",src:"/api/photos/authorized-review-bella_solo-61918d47.webp"},
         {label:"Room baseline",src:"/api/photos/authorized-review-room_baseline-2e2bb886.webp"},
         {label:"Room with reference",src:"/api/photos/authorized-review-room_conditioned-2e2bb886.webp"},
