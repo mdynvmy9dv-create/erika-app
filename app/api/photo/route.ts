@@ -1,3 +1,5 @@
+import { requireOwner } from "../../../lib/owner-auth";
+
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
@@ -156,6 +158,9 @@ async function saveImage(sourceUrl: string) {
 }
 
 export async function POST(request: Request) {
+  const denied = requireOwner(request);
+  if (denied) return denied;
+
   try {
     if (!REPLICATE_API_TOKEN) {
       return Response.json(

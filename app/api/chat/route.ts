@@ -1,3 +1,5 @@
+import { requireOwner } from "../../../lib/owner-auth";
+
 export const runtime = "nodejs";
 
 import {
@@ -81,6 +83,9 @@ function cleanJson(text: string) {
 }
 
 export async function POST(req: Request) {
+  const denied = requireOwner(req);
+  if (denied) return denied;
+
   try {
     const body = await req.json();
     const userText = getUserText(body);

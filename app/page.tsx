@@ -397,7 +397,7 @@ export default function Home() {
     savedVoiceItemsRef.current.clear();
 
     try {
-      const tokenResponse = await fetch("/api/realtime");
+      const tokenResponse = await fetch("/api/realtime", { method: "POST" });
       const tokenData = await tokenResponse.json();
 
       if (!tokenResponse.ok || !tokenData.value) {

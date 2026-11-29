@@ -1,3 +1,5 @@
+import { requireOwner } from "../../../lib/owner-auth";
+
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -43,7 +45,10 @@ async function loadRecentConversation() {
     .join("\n");
 }
 
-export async function GET() {
+export async function POST(request: Request) {
+  const denied = requireOwner(request);
+  if (denied) return denied;
+
   try {
     const recentConversation =
       await loadRecentConversation();

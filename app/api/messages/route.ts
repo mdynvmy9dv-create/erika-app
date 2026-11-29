@@ -1,3 +1,5 @@
+import { requireOwner } from "../../../lib/owner-auth";
+
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -10,7 +12,10 @@ function supabaseHeaders() {
 }
 
 // Load saved conversation history
-export async function GET() {
+export async function GET(request: Request) {
+  const denied = requireOwner(request);
+  if (denied) return denied;
+
   try {
     if (!supabaseUrl || !supabaseKey) {
       return Response.json(
@@ -20,7 +25,7 @@ export async function GET() {
     }
 
     const response = await fetch(
-      `${supabaseUrl}/rest/v1/messages?select=id,created_at,role,type,text,image,source,conversation_id,metadata&order=created_at.asc&limit=250`,
+      `${supabaseUrl}/rest/v1/messages?select=id,created_at,role,type,text,image,source,conversation_id,metadata&conversation_id=eq.main&order=created_at.desc,id.desc&limit=250`,
       {
         headers: supabaseHeaders(),
         cache: "no-store",
@@ -37,7 +42,7 @@ export async function GET() {
       );
     }
 
-    const messages = await response.json();
+    const messages = (await response.json()).reverse();
 
     return Response.json({
       messages,
@@ -54,6 +59,9 @@ export async function GET() {
 
 // Save one message
 export async function POST(req: Request) {
+  const denied = requireOwner(req);
+  if (denied) return denied;
+
   try {
     if (!supabaseUrl || !supabaseKey) {
       return Response.json(
