@@ -92,8 +92,13 @@ export default function Threads({thread}:{thread?:SocialThread}) {
       localStorage.setItem("conversation-seen",JSON.stringify(next));
       return next;
     });
-    end.current?.scrollIntoView({block:"end"});
-  },[thread,data,latest.at,lastStatus]);
+  },[thread,data,latest.at]);
+  useEffect(()=>{
+    const scroll = end.current?.parentElement;
+    if (scroll && scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<160) {
+      end.current?.scrollIntoView({block:"end"});
+    }
+  },[thread,latest.at,lastStatus]);
 
   async function send() {
     if (!thread || !draft.trim() || sending) return;

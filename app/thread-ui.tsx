@@ -9,9 +9,11 @@ const portraits:Record<string,string> = {
 };
 
 export function ContactAvatar({name}:{name:string}) {
-  const [failed,setFailed] = useState(false);
+  const [loaded,setLoaded] = useState(false);
   return <span className="contact-avatar">
-    {portraits[name] && !failed ? <img alt="" src={"/api/photos/"+portraits[name]} onError={()=>setFailed(true)} /> : name[0]}
+    <span aria-hidden="true">{name[0]}</span>
+    {portraits[name] && <img alt="" src={"/api/photos/"+portraits[name]} style={{visibility:loaded ? "visible" : "hidden"}}
+      ref={element=>{if (element?.complete && element.naturalWidth) setLoaded(true);}} onLoad={()=>setLoaded(true)} onError={()=>setLoaded(false)}/>}
   </span>;
 }
 
