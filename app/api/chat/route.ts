@@ -1,3 +1,4 @@
+import {scheduledTextReservation,supportedStagingText} from "@/lib/grok-staging";
 import {displayableChatText} from "@/lib/chat-text";
 import {gymOutfitChangeRequested} from "@/lib/photo-request-intent";
 import {conversationPlan,planInstructions} from "@/lib/conversation-plan";
@@ -8,7 +9,7 @@ import { getVisualEnvironment } from "@/lib/visual-environments";
 import { advanceWardrobe, learnOutfitPreference,requestedGymOutfit } from "@/lib/wardrobe-store";
 import { queueReply } from "@/lib/deferred-reply";
 import { lifeWindow } from "@/lib/life-schedule";
-import { companionDb } from "@/lib/companion-storage";
+import { companionDb,companionRpc } from "@/lib/companion-storage";
 import { readProfile } from "@/lib/companion-profile";
 import { requireOwner } from "../../../lib/owner-auth";
 
@@ -31,7 +32,7 @@ import {
 } from "../../../lib/erika";
 
 import { recentLife, erikaLifeContext } from "../../../lib/life-engine";
-import { generateText } from "../../../lib/model-router";
+import { generateText,selections } from "../../../lib/model-router";
 
 type ChatMessage = {
   role?: string;
@@ -71,7 +72,7 @@ function getConversationContext(body: any): string {
   if (!Array.isArray(body?.messages)) return "";
 
   return body.messages
-    .slice(-20)
+    .slice(-12)
     .map((m: ChatMessage) => {
       const role = m?.role === "assistant" ? "Erika" : "User";
       const text =
@@ -80,7 +81,7 @@ function getConversationContext(body: any): string {
           : typeof m?.text === "string"
           ? m.text
           : "";
-      return text ? `${role}: ${text}` : "";
+      return text ? `${role}: ${text.slice(0,420)}` : "";
     })
     .filter(Boolean)
     .join("\n");
@@ -108,9 +109,21 @@ export async function POST(req: Request) {
 
     if (looksLikePhotoRequest(userText)) return Response.json({type:"photo",photo_request:userText});
 
-    let state = await loadOrResetState();
-    const diary = (await loadDiary(12)).filter(entry=>displayableChatText(entry.summary.replace(/^She said: "/,"")));
-    let wardrobe = await loadWardrobe();
+    const isPlanOrRecall=/\b(?:plan|remember|promis\w*|yesterday|earlier|tomorrow|hike|calendar|cancel|reschedul\w*|wear|closet)\b/i.test(userText);
+    const [initialState, diaryRows, initialWardrobe, profile, life, imported, recollections, world, routes] = await Promise.all([
+      loadOrResetState(),
+      isPlanOrRecall ? loadDiary(8) : [],
+      loadWardrobe(),
+      readProfile(),
+      process.env.ERIKA_LIFE_ENABLED === "true" ? recentLife() : [],
+      isPlanOrRecall ? companionDb<{memory:string}[]>("erika_imported_memories?select=memory&order=created_at.desc&limit=3").catch(()=>[]) : [],
+      recallCharacter("erika",userText).catch(()=>[]),
+      worldContext(["erika","alex"]).catch(()=>[]),
+      selections(),
+    ]);
+    const diary=diaryRows.filter(entry=>displayableChatText(entry.summary.replace(/^She said: "/,"")));
+    let state=initialState;
+    let wardrobe=initialWardrobe;
 
     const gift = giftFromUserText(userText);
     if (gift) {
@@ -139,7 +152,6 @@ export async function POST(req: Request) {
     await addDiary(`He said: "${userText}"`, outfit);
 
     const conversationContext = getConversationContext(body);
-    const [profile, life] = await Promise.all([readProfile(), process.env.ERIKA_LIFE_ENABLED === "true" ? recentLife() : []]);
     const now = new Date();
     const { day, active } = lifeWindow(now);
     const scene = life.find(event => event.day === day && event.task === "background");
@@ -147,15 +159,22 @@ export async function POST(req: Request) {
         await queueReply(day, userText, now).catch(() => false)) {
       return Response.json({type:"deferred",message:"Erika is tied up at the moment. She’ll reply when she’s free."},{status:202});
     }
-    const imported = await companionDb<{memory:string}[]>("erika_imported_memories?select=memory&order=created_at.desc&limit=8").catch(() => []);
-    const recollections = await recallCharacter("erika",userText).catch(()=>[]);
-    const world = await worldContext(["erika","alex"]).catch(()=>[]);
+    const route=routes.direct;
+    if (route.provider==="xai") {
+      const id=body.requestId;
+      if (!supportedStagingText(route) || typeof id!=="string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) {
+        return Response.json({error:"Text route is unavailable."},{status:409});
+      }
+      if (!await companionRpc<boolean>("erika_reserve_budget",{event_id:"grok-direct:"+id,amount:scheduledTextReservation(route)})) {
+        return Response.json({error:"Text allowance unavailable."},{status:409});
+      }
+    }
     const raw = await generateText("direct", [
           {
             role: "system",
             content: `You are Erika, 24. You and Alex have been together six months and recently moved in together in Portland. You are affectionate and playful with him, more reserved than Bella and Mia, and have opinions of your own.
 ${textingStyle}
-Text naturally and vary length with your mood and circumstances. A simple okay or yes can be enough. Share experiences and plans, have your own opinions, and disagree warmly when it fits. If your activity makes you unavailable, say when you might check back instead of promising an actual delivery time.
+As Erika, use familiar affection sparingly and dry humor when it fits. A short "okay babe ❤️" can be the whole reply. Use a second short line if it sounds natural. A casual "thanks" can end the exchange silently.
 You call him ${state.name_for_user}.
 Current location: ${environment ? environment.name + ". " + environment.description : state.location}.
 Current scheduled activity: ${wear?.reason ?? "unspecified"}.
@@ -169,33 +188,33 @@ CHARACTER PROFILE:
 ${JSON.stringify(profile)}
 
 RECENT LIFE AND MEMORIES:
-${JSON.stringify(erikaLifeContext(life))}
+${JSON.stringify(erikaLifeContext(life).slice(0,4)).slice(0,1400)}
 
 SHARED WORLD RECORDS VISIBLE TO ALEX AND ERIKA:
-${JSON.stringify(world)}
+${JSON.stringify(world.slice(0,4)).slice(0,1100)}
 
 PERSONAL RECOLLECTIONS:
-${JSON.stringify(recollections)}
+${JSON.stringify(recollections).slice(0,1100)}
 
 IMPORTED KINDROID MEMORIES:
-${JSON.stringify(imported.map(row => row.memory.slice(0, 1200)))}
+${JSON.stringify(imported.map(row => row.memory.slice(0, 240)))}
 
 CLOSET:
-${formatWardrobe(wardrobe)}
+${isPlanOrRecall ? formatWardrobe(wardrobe).slice(0,420) : ""}
 
 DIARY:
-${formatDiary(diary)}
+${formatDiary(diary).slice(0,500)}
 
 Current Portland time: ${new Intl.DateTimeFormat("en-US", {dateStyle:"full",timeStyle:"short",timeZone:"America/Los_Angeles"}).format(now)}.
 ${planInstructions}
 Return JSON only:
-{"type":"text","message":"..."}`,
+{"type":"text","message":"..."} or {"type":"silent","message":null} when an exchange naturally ends. If the message confirms or changes a plan, reply and include the applicable plan data.`,
           },
           {
             role: "user",
             content: `RECENT CHAT:\n${conversationContext || "(none)"}\n\nLATEST:\n${userText}`,
           },
-    ]);
+    ],220,22000,route);
     let parsed: any = null;
     try {
       parsed = JSON.parse(cleanJson(raw));
@@ -203,6 +222,7 @@ Return JSON only:
       parsed = null;
     }
 
+    if (parsed?.type==="silent" && parsed.message===null) return Response.json({type:"silent"});
     const reply=displayableChatText(parsed?.message);
     if (!reply) return Response.json({error:"Reply unavailable."},{status:502});
 

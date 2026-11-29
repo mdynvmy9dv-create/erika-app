@@ -1,3 +1,4 @@
+import {scheduledTextReservation} from "./grok-staging.ts";
 import {readCloset} from "./wardrobe-store.ts";
 import {companionDb, companionRpc} from "./companion-storage.ts";
 import {readProfile} from "./companion-profile.ts";
@@ -37,7 +38,7 @@ export async function resolveDeferredReply(now: Date, allowed: Selection) {
   const finish = (status: string) => companionDb(owned,{method:"PATCH",body:JSON.stringify({status})});
   try {
     const reserved = await companionRpc<boolean>("erika_reserve_budget",{
-      event_id:"deferred:"+item.day+":"+(item.attempts+1),amount:1,
+      event_id:"deferred:"+item.day+":"+(item.attempts+1),amount:scheduledTextReservation(allowed),
     });
     if(!reserved) { await finish("failed"); return "budget_exhausted"; }
     const [profile, activity, memories, imported] = await Promise.all([

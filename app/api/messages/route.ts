@@ -1,3 +1,4 @@
+import {recentRequestedPhotos} from "@/lib/requested-photos";
 import {inboxRows} from "@/lib/inbox";
 import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
 import { historyPhoto } from "../../../lib/photo-access";
@@ -26,15 +27,30 @@ export async function GET(request: Request) {
       );
     }
 
-    const proactiveOnly = new URL(request.url).searchParams.get("source") === "life";
-    const [inbox] = await inboxRows("erika").catch(()=>[]);
-    const response = await fetch(
-      `${supabaseUrl}/rest/v1/messages?select=id,created_at,role,type,text,image,source,conversation_id,metadata&conversation_id=eq.main&order=created_at.desc,id.desc&limit=${proactiveOnly ? "12&source=eq.life" : new URL(request.url).searchParams.get("preview")==="1" ? "1" : "250"}`,
-      {
-        headers: supabaseHeaders(),
-        cache: "no-store",
+    const params=new URL(request.url).searchParams;
+    const proactiveOnly=params.get("source")==="life";
+    const recent=params.get("page")==="recent";
+    const photosOnly=params.get("type")==="image";
+    const before=params.get("before");
+    let boundary="";
+    if (before) {
+      const [at,id,extra]=before.split("|");
+      if (!recent || extra!==undefined || !/^\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d)$/.test(at) ||
+          !Number.isFinite(Date.parse(at)) || !/^\d{1,19}$/.test(id ?? "")) {
+        return Response.json({error:"Invalid conversation cursor."},{status:400});
       }
-    );
+      boundary="&or="+encodeURIComponent("(created_at.lt."+at+",and(created_at.eq."+at+",id.lt."+id+"))");
+    }
+    const [inbox]=before || photosOnly ? [] : await inboxRows("erika").catch(()=>[]);
+    const withRequests=!before && (recent || proactiveOnly);
+    const limit=proactiveOnly ? "12&source=eq.life" : params.get("preview")==="1" ? "1" : recent ? "41" : "250";
+    const [response,photos] = await Promise.all([
+      fetch(
+        `${supabaseUrl}/rest/v1/messages?select=id,created_at,role,type,text,image,source,conversation_id,metadata&conversation_id=eq.main&order=created_at.desc,id.desc&limit=${limit}${boundary}${photosOnly ? "&type=eq.image&image=not.is.null" : ""}`,
+        {headers:supabaseHeaders(),cache:"no-store"},
+      ),
+      withRequests ? recentRequestedPhotos("erika").catch(()=>undefined) : undefined,
+    ]);
 
     if (!response.ok) {
       const errorText = await response.text();
@@ -47,13 +63,15 @@ export async function GET(request: Request) {
     }
 
     const rows = await response.json();
-    const messages = rows.reverse().map((row: { image?: string | null }) => ({
+    const oldest=recent && rows.length>40 ? rows[39] : undefined;
+    const page=recent ? rows.slice(0,40) : rows;
+    const messages = page.reverse().map((row: { image?: string | null }) => ({
       ...row, image: historyPhoto(row.image, supabaseUrl),
     }));
 
     return Response.json({
-      messages,inbox,
-    });
+      messages,inbox,photos,nextBefore:oldest ? oldest.created_at+"|"+oldest.id : undefined,
+    },{headers:{"Cache-Control":"private, no-store"}});
   } catch (error) {
     console.error("Message load error:", error);
 

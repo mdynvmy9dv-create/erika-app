@@ -8,6 +8,7 @@ import {RequestedPhotoStatus,submitPhoto} from "./requested-photo-ui";
 import {displayableChatText} from "@/lib/chat-text";
 import {looksLikePhotoRequest} from "@/lib/photo-request-intent";
 import type {RequestedPhoto} from "@/lib/requested-photos";
+import {clearChatSnapshots,readChatSnapshot,writeChatSnapshot} from "./session-chat-cache";
 import {updateInbox} from "./inbox-client";
 import {MessengerIcon,MessengerTabs,ScreenHeader} from "./messenger-ui";
 
@@ -43,10 +44,13 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
   },[]);
   const [photo,setPhoto] = useState("");
   const [playback,setPlayback] = useState<number>();
-  const [photoJobs,setPhotoJobs]=useState<RequestedPhoto[]>([]);
+  const [photoJobs,setPhotoJobs]=useState<RequestedPhoto[]>(()=>readChatSnapshot<RequestedPhoto[]>("erika:photos") ?? []);
+  const [older,setOlder]=useState<string|undefined>(()=>readChatSnapshot<string>("erika:cursor"));
+  const [paging,setPaging]=useState(false);
+  const preserveScroll=useRef(false);
   const photoAttempt=useRef<{request:string;id:string}|null>(null);
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [messages,setMessages]=useState<Message[]>(()=>readChatSnapshot<Message[]>("erika:recent") ?? []);
+  const [historyLoaded,setHistoryLoaded]=useState(()=>!!readChatSnapshot<Message[]>("erika:recent"));
 
   const [availabilityNote, setAvailabilityNote] = useState("");
   const [input, setInput] = useState("");
@@ -65,142 +69,97 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
 
   // --------------------------------------------------
   // AUTO SCROLL
-  // --------------------------------------------------
-
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({
-      behavior: "smooth",
-    });
-  }, [messages, activity]);
+    if (preserveScroll.current) return;
+    const bottom=messagesEndRef.current;
+    const list=bottom?.parentElement;
+    if (list && (list.scrollTop===0 || list.scrollHeight-list.clientHeight-list.scrollTop<210)) {
+      bottom?.scrollIntoView({block:"end"});
+    }
+  }, [messages, activity,photoJobs.length]);
 
-  // --------------------------------------------------
-  // LOAD SAVED HISTORY
-  // --------------------------------------------------
-
-  useEffect(() => {
-    if (callsOnly) return;
-    async function loadHistory() {
-      try {
-        const response = await fetch("/api/messages", {
-          cache: "no-store",
-        });
-
-        const data = await response.json();
-
-        if (
-          response.ok &&
-          Array.isArray(data.messages) &&
-          data.messages.length > 0
-        ) {
-          const loaded: Message[] = data.messages
-            .map((message: any) => {
-              if (
-                message.type === "text" &&
-                (message.role === "user" || message.role === "assistant")
-              ) {
-                if (message.role==="assistant" && !displayableChatText(message.text)) return null;
-                return {
-                  role: message.role,
-                  createdAt:message.created_at,
-                  type: "text",
-                  text: message.text || "",
-                  source: message.source || "text",
-                  deliveryId: message.source === "life" ? String(message.id) : undefined,
-                } as Message;
-              }
-
-              if (
-                message.type === "image" &&
-                message.role === "assistant" &&
-                message.image
-              ) {
-                return {
-                  role: "assistant",
-                  createdAt:message.created_at,
-                  type: "image",
-                  image: message.image,
-                  source: "photo",
-                  deliveryId: message.source === "life" ? String(message.id) : undefined,
-                } as Message;
-              }
-
-              return null;
-            })
-            .filter(Boolean) as Message[];
-
-          setMessages(loaded);
-          if (data.inbox && document.visibilityState==="visible") {
-            void updateInbox("erika",{seen:data.inbox.received,unread:false}).catch(()=>undefined);
-          }
-        } else if (!response.ok) {
-          setAvailabilityNote("Messages could not be loaded.");
-        }
-      } catch {
-        setAvailabilityNote("Messages could not be loaded.");
-      } finally {
-        setHistoryLoaded(true);
+  function convertMessages(rows:unknown[]):Message[] {
+    return rows.flatMap((row:any):Message[]=>{
+      const common={createdAt:row.created_at,deliveryId:String(row.id)};
+      if (row.type==="image" && row.role==="assistant" && typeof row.image==="string") {
+        return [{...common,role:"assistant",type:"image",image:row.image,source:"photo"}];
       }
-    }
-
-    loadHistory();
-  }, [callsOnly]);
-
-  useEffect(() => {
-    if (!historyLoaded || activity !== "idle" || voiceActive || voiceConnecting) return;
-    const controller = new AbortController();
-    async function refresh() {
-      if (document.visibilityState !== "visible") return;
-      try {
-        const response = await fetch("/api/messages?source=life", { cache:"no-store", signal:controller.signal });
-        if (!response.ok) return;
-        const { messages: incoming,inbox } = await response.json();
-        if (!Array.isArray(incoming) || controller.signal.aborted) return;
-        if (inbox && (inbox.received>inbox.read_through || inbox.forced_unread)) {
-          void updateInbox("erika",{seen:inbox.received,unread:false}).catch(()=>undefined);
-        }
-        if (incoming.some(row => typeof row.metadata?.erika_source_id === "string" && row.metadata.erika_source_id.startsWith("deferred:") && Date.now() - Date.parse(row.created_at) < 60 * 60 * 1000)) setAvailabilityNote("");
-        setMessages(current => {
-          const known = new Set(current.map(message => message.deliveryId));
-          const updated = [...current];
-          for (const row of incoming) {
-            const id = String(row.id);
-            if (known.has(id) || row.role !== "assistant") continue;
-            if (Date.now() - Date.parse(row.created_at) > 24 * 60 * 60 * 1000) continue;
-            if (row.type === "image" && typeof row.image === "string") updated.push({role:"assistant",type:"image",image:row.image,source:"photo",deliveryId:id});
-            else if (row.type === "text" && typeof row.text === "string") updated.push({role:"assistant",type:"text",text:row.text,source:"life",deliveryId:id});
-            known.add(id);
-          }
-          return updated.length === current.length ? current : updated;
-        });
-      } catch { /* The next refresh will retry. */ }
-    }
-    void refresh();
-    const timer = setInterval(refresh,4500);
-    document.addEventListener("visibilitychange",refresh);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange",refresh);
-    };
-  }, [historyLoaded, activity, voiceActive, voiceConnecting]);
+      if (row.type!=="text" || !["assistant","user"].includes(row.role) || typeof row.text!=="string" ||
+          (row.role==="assistant" && !displayableChatText(row.text))) return [];
+      return [{...common,role:row.role,type:"text",text:row.text,source:row.source ?? "text"}];
+    });
+  }
 
   useEffect(()=>{
     if (callsOnly) return;
     const controller=new AbortController();
-    async function poll() {
-      if (document.visibilityState!=="visible") return;
+    let loading=false;
+    async function refresh(initial=false) {
+      if (loading || document.visibilityState!=="visible") return;
+      loading=true;
       try {
-        const response=await fetch("/api/threads/photo?thread=erika",{cache:"no-store",signal:controller.signal});
-        if (!response.ok) return;
-        const {photos}=await response.json();
-        if (!controller.signal.aborted) setPhotoJobs(photos);
-      } catch {}
+        const response=await fetch("/api/messages?"+(initial ? "page=recent" : "source=life"),{cache:"no-store",signal:controller.signal});
+        if (!response.ok) {
+          if (response.status===401) clearChatSnapshots();
+          if (initial && !readChatSnapshot("erika:recent")) setAvailabilityNote("Messages could not be loaded.");
+          return;
+        }
+        const payload=await response.json();
+        if (controller.signal.aborted) return;
+        const incoming=convertMessages(payload.messages ?? []);
+        if (initial) {
+          setMessages(current=>[...incoming,...current.filter(row=>!row.deliveryId)]);
+          setOlder(payload.nextBefore);
+          writeChatSnapshot("erika:recent",incoming);
+          writeChatSnapshot("erika:cursor",payload.nextBefore);
+        } else {
+          setMessages(current=>{
+            const known=new Set(current.map(row=>row.deliveryId));
+            const next=incoming.filter(row=>!known.has(row.deliveryId) &&
+              Date.now()-Date.parse(row.createdAt ?? "")<24*60*60000);
+            return next.length ? [...current,...next] : current;
+          });
+          if (payload.messages?.some((row:any)=>row.metadata?.erika_source_id?.startsWith?.("deferred:") &&
+              Date.now()-Date.parse(row.created_at)<60*60000)) setAvailabilityNote("");
+        }
+        if (payload.photos) {
+          setPhotoJobs(previous=>JSON.stringify(previous)===JSON.stringify(payload.photos) ? previous : payload.photos);
+          writeChatSnapshot("erika:photos",payload.photos);
+        }
+        const box=payload.inbox;
+        if (box && (box.received>box.read_through || box.forced_unread)) {
+          void updateInbox("erika",{seen:box.received,unread:false}).catch(()=>undefined);
+        }
+      } catch {if (initial && !controller.signal.aborted) setAvailabilityNote("Messages could not be loaded.");}
+      finally {loading=false;if (initial && !controller.signal.aborted) setHistoryLoaded(true);}
     }
-    void poll();
-    const timer=setInterval(()=>void poll(),2500);
+    void refresh(true);
+    const poll=()=>void refresh();
+    const timer=setInterval(poll,4000);
     document.addEventListener("visibilitychange",poll);
     return ()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",poll);};
   },[callsOnly]);
+
+  async function loadEarlier() {
+    if (!older || paging) return;
+    setPaging(true);
+    try {
+      const response=await fetch("/api/messages?page=recent&before="+encodeURIComponent(older),{cache:"no-store"});
+      if (!response.ok) throw Error();
+      const payload=await response.json();
+      const list=messagesEndRef.current?.parentElement;
+      const height=list?.scrollHeight ?? 0;
+      const top=list?.scrollTop ?? 0;
+      preserveScroll.current=true;
+      setMessages(rows=>[...convertMessages(payload.messages),...rows]);
+      setOlder(payload.nextBefore);
+      requestAnimationFrame(()=>{
+        if (list) list.scrollTop=top+list.scrollHeight-height;
+        preserveScroll.current=false;
+      });
+    } catch {setAvailabilityNote("Older messages could not be loaded.");}
+    finally {setPaging(false);}
+  }
 
   // --------------------------------------------------
   // SAVE MESSAGE
@@ -259,6 +218,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       role: "user",
       type: "text",
       text: cleaned,
+      createdAt:new Date().toISOString(),
       source: "text",
     };
 
@@ -286,6 +246,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
         },
         body: JSON.stringify({
           messages: textHistory,
+          requestId:crypto.randomUUID(),
         }),
       });
 
@@ -305,11 +266,13 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       // NORMAL TEXT
       // -------------------------
 
+      if (chatData.type==="silent") return;
       if (chatData.type === "text") {
         const assistantMessage: Message = {
           role: "assistant",
           type: "text",
           text: chatData.message,
+          createdAt:new Date().toISOString(),
           source: "text",
         };
 
@@ -619,6 +582,8 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
         <button onClick={startVoice} aria-label="Call Erika" className="icon-control"><MessengerIcon name="call"/></button>
       </header>
       <section className="chat-scroll space-y-2" aria-label="Conversation with Erika">
+        {older && <button type="button" disabled={paging} className="mx-auto block rounded-full px-3 py-2 text-sm text-[var(--accent)]"
+          onClick={()=>void loadEarlier()}>{paging ? "Loading…" : "Earlier messages"}</button>}
         {timeline.map((message, index)=>{
           const day = message.createdAt && localDay(message.createdAt);
           const previous = timeline[index-1]?.createdAt;
@@ -627,7 +592,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
           {showDay && <p className="message-day">{day}</p>}
           {message.type==="image" ?
           <button type="button" aria-label="Open photo" className="block overflow-hidden rounded-2xl" onClick={()=>setPhoto(message.image)}>
-            <img src={message.image} alt="Photo from Erika" className="max-h-60 w-40 object-cover"/>
+            <img src={/^\/api\/photos\/[a-z0-9_.%-]+$/i.test(message.image) ? message.image+"?thumb=1" : message.image} decoding="async" loading="lazy" alt="Photo from Erika" className="max-h-60 w-40 object-cover"/>
           </button>
           : <article className="flex flex-col">
             <p className={"chat-bubble "+(message.role==="user" ? "chat-outgoing" : "chat-incoming")}

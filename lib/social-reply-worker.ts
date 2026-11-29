@@ -1,3 +1,4 @@
+import {scheduledTextReservation,supportedStagingText} from "./grok-staging.ts";
 import {worldContext} from "./shared-world-store.ts";
 import {groupAudience} from "./shared-world.ts";
 import {recentCharacterOutreach} from "./social-outreach.ts";
@@ -8,7 +9,7 @@ import {generateText,selections} from "./model-router.ts";
 import {parseSocialReply,socialReplyContext,type SocialThread,type SocialTurn} from "./social-threads.ts";
 
 export const socialTurnTable="erika_social_turns";
-const allowed={provider:"openai",model:"gpt-4o-mini"} as const;
+
 
 export async function recentSocialTurns(thread:SocialThread) {
   const rows=await companionDb<SocialTurn[]>(socialTurnTable+"?thread=eq."+thread+"&select=*&order=created_at.desc,id.desc&limit=30");
@@ -27,8 +28,8 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
   const owner=path+"&reply_working_at=eq."+encodeURIComponent(lease);
   try {
     const selected=(await selections()).direct;
-    if (selected.provider!==allowed.provider || selected.model!==allowed.model ||
-        !await companionRpc<boolean>("erika_reserve_budget",{event_id:"social-thread:"+row.id,amount:1})) {
+    if (!supportedStagingText(selected) ||
+        !await companionRpc<boolean>("erika_reserve_budget",{event_id:"social-thread:"+row.id,amount:scheduledTextReservation(selected)})) {
       throw Error("No approved budget for this reply.");
     }
     const {speaker,thread,message}=claimed;
@@ -40,9 +41,9 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
     ]);
     const context=socialReplyContext(thread,speaker,history.filter(item=>item.created_at<=row.created_at),message,
       lifeWindow(now).day,remembered,outreach.slice(0,3),world);
-    const {reply,memory}=parseSocialReply(await generateText("direct",context,260,22000,allowed),message);
+    const {reply,memory}=parseSocialReply(await generateText("direct",context,220,22000,selected),message);
     const [saved]=await companionDb<SocialTurn[]>(owner,{
-      method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({reply,status:"done"}),
+      method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({reply,status:reply===null ? "silent" : "done"}),
     });
     if (saved) await recordCharacterMemories([...memoriesFromTurn(saved),...(memory ? memoriesFromExplicitFact(saved,memory) : [])]).catch(()=>undefined);
     return !!saved;

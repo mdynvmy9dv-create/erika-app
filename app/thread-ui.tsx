@@ -1,6 +1,6 @@
 "use client";
 
-import {useState} from "react";
+import {useEffect,useState} from "react";
 import {appearanceReviewPhotos} from "@/lib/appearance-gallery";
 
 const portraits:Record<string,string> = {
@@ -9,12 +9,31 @@ const portraits:Record<string,string> = {
   Mia:"contact-mia-approved.jpg",
 };
 
+const avatarRequests=new Map<string,Promise<string>>();
+
 export function ContactAvatar({name}:{name:string}) {
-  const [loaded,setLoaded] = useState(false);
+  const [src,setSrc]=useState("");
+  useEffect(()=>{
+    const file=portraits[name];
+    if (!file) return;
+    let visible=true;
+    let loading=avatarRequests.get(file);
+    if (!loading) {
+      loading=fetch("/api/photos/"+file+"?thumb=1",{cache:"no-store"}).then(async response=>{
+        if (!response.ok) throw Error();
+        return URL.createObjectURL(await response.blob());
+      }).catch(()=>{
+        avatarRequests.delete(file);
+        return "";
+      });
+      avatarRequests.set(file,loading);
+    }
+    void loading.then(url=>{if (visible) setSrc(url);});
+    return ()=>{visible=false;};
+  },[name]);
   return <span className="contact-avatar">
     <span aria-hidden="true">{name[0]}</span>
-    {portraits[name] && <img alt="" src={"/api/photos/"+portraits[name]} style={{visibility:loaded ? "visible" : "hidden"}}
-      ref={element=>{if (element?.complete && element.naturalWidth) setLoaded(true);}} onLoad={()=>setLoaded(true)} onError={()=>setLoaded(false)}/>}
+    {src && <img alt="" src={src} decoding="async" onError={()=>setSrc("")}/>}
   </span>;
 }
 

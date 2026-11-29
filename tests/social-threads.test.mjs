@@ -22,3 +22,11 @@ test("multi-day direct and group history preserve who was present", () => {
   assert.equal(pickSocialSpeaker("group","Any ideas?","Bella",["Erika","Bella","Mia"],()=>0.4),"Bella");
   assert.equal(pickSocialSpeaker("mia","Bella, are you free?"),"Mia");
 });
+
+test("second group responder is bounded to explicitly multi-person turns",async()=>{
+  const {secondGroupSpeaker,parseSocialReply}=await import("../lib/social-threads.ts");
+  assert.equal(secondGroupSpeaker("Mia, how was class?","Mia"),undefined);
+  assert.equal(secondGroupSpeaker("Erika and Mia: are you free?", "Erika"),"Mia");
+  assert.equal(secondGroupSpeaker("Everyone, meet up later?","Mia",()=>0),"Erika");
+  assert.equal(parseSocialReply('{"reply":null}',"Goodnight").reply,null);
+});

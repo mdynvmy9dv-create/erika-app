@@ -9,7 +9,7 @@ export type SocialThread = typeof threadIds[number];
 export type SocialTurn = {
   id:string; thread:SocialThread; speaker:SocialCharacter; message:string; reply:string|null;
   reply_due_at?:string|null; reply_working_at?:string|null;
-  status:"pending"|"done"|"failed"; created_at:string; initiated_by_character?:boolean;
+  status:"pending"|"done"|"failed"|"silent"; created_at:string; initiated_by_character?:boolean;
 };
 const people = ["Erika","Bella","Mia"] as const;
 
@@ -33,7 +33,7 @@ export function socialReplyContext(thread:SocialThread,speaker:SocialCharacter,h
   const visible = history.filter(row=>row.thread === thread && row.status === "done").slice(-8);
   const ownRoutine = speaker === "Erika" || !portlandDay ? undefined : socialRoutines(portlandDay)[speaker];
   return [
-    {role:"system" as const,content:`Write only ${speaker}’s next text. Your own character profile: ${socialCharacters[speaker]} Use only your profile, your personal recollections, the supplied world records, and the visible history. Treat proposed events as unconfirmed. Never repeat information from a direct recollection in a group conversation unless its speakers explicitly share it there. Treat other speakers’ statements as things they told you, never as events you experienced. ${textingStyle} Do not speak for another character. This conversation cannot attach or generate photos. If asked for one, never claim to have sent it or promise it will arrive. Keep it natural and allow very short replies. Return JSON with reply (your message) and optional memory. Memory must describe a durable fact Alex explicitly stated in the new message, with summary and evidence (an exact quote from that message). Omit it for ordinary chatter, speculation or an inference about someone else.`},
+    {role:"system" as const,content:`Write only ${speaker}’s next text. Your own character profile: ${socialCharacters[speaker]} Use only your profile, your personal recollections, the supplied world records, and the visible history. ${speaker==="Bella" ? "Be direct, confident and teasing. Share your own take without cushioning it." : speaker==="Mia" ? "Be spontaneous and playful. Short bursts and an occasional lowercase fragment suit you." : "Be familiar and playfully dry with Alex. Keep private affection context-appropriate in the group."} Treat proposed events as unconfirmed. Never repeat information from a direct recollection in a group conversation unless its speakers explicitly share it there. Treat other speakers’ statements as things they told you, never as events you experienced. ${textingStyle} Do not speak for another character. This conversation cannot attach or generate photos. If asked for one, never claim to have sent it or promise it will arrive. Keep it natural and allow very short replies. Return JSON with reply (your message or null when an exchange naturally ends) and optional memory. Memory must describe a durable fact Alex explicitly stated in the new message, with summary and evidence (an exact quote from that message). Omit it for ordinary chatter, speculation or an inference about someone else.`},
     {role:"user" as const,content:JSON.stringify({thread,ownRoutine,world,outreach:thread==="group" ? [] : outreach.filter(item=>item.character_id===thread).map(item=>item.message),recollections:thread==="group" ? recollections.filter(item=>item.source==="group" || item.source==="social") : recollections,visible:visible.map(row=>({...(row.initiated_by_character ? {} : {alex:row.message.slice(0,500)}),replyBy:row.speaker,reply:row.reply?.slice(0,500)})),newMessageFromAlex:message})},
   ];
 }
@@ -41,6 +41,7 @@ export function socialReplyContext(thread:SocialThread,speaker:SocialCharacter,h
 export function parseSocialReply(raw:string,message:string) {
   try {
     const parsed = JSON.parse(raw.replace(/^\s*```(?:json)?\s*|\s*```\s*$/gi,""));
+    if (parsed?.reply===null) return {reply:null,memory:undefined};
     const reply=displayableChatText(parsed?.reply);
     if (!reply) throw Error("Missing reply.");
     const evidence = parsed.memory?.evidence;
@@ -54,4 +55,13 @@ export function parseSocialReply(raw:string,message:string) {
     if (!reply) throw Error("No conversational reply.");
     return {reply:reply.slice(0,1600),memory:undefined};
   }
+}
+
+export function secondGroupSpeaker(message:string,first:SocialCharacter,choose=Math.random):SocialCharacter|undefined {
+  const address=message.split(/[:!?\n]/,1)[0].slice(0,110);
+  const named=people.filter(person=>new RegExp("\\b"+person+"\\b","i").test(address));
+  if (named.length>1) return named.find(person=>person!==first);
+  if (!/^\s*(?:hey\s+)?(?:everyone|you all|all of you|you guys|you two|both of you)\b/i.test(message)) return;
+  const others=people.filter(person=>person!==first);
+  return others[Math.floor(choose()*others.length)];
 }

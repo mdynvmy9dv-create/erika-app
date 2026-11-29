@@ -1,3 +1,4 @@
+import {stagingGrok} from "./grok-staging.ts";
 import process from "node:process";
 import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server.ts";
 export const tasks = ["direct", "background", "social", "memory"] as const;
@@ -30,7 +31,7 @@ function database() {
   }};
 }
 export async function selections() {
-  const defaults = Object.fromEntries(tasks.map(task => [task, {provider:"xai", model:"grok-4-fast"}])) as Record<ModelTask, Selection>;
+  const defaults = Object.fromEntries(tasks.map(task => [task, {provider:"xai", model:stagingGrok}])) as Record<ModelTask, Selection>;
   const db = database();
   const response = await fetch(db.url + "?select=task,provider,model", {headers:db.headers, cache:"no-store"});
   if (response.status === 404 && (await response.json()).code === "PGRST205") return defaults;
@@ -47,6 +48,17 @@ export async function saveSelection(task: ModelTask, selection: Selection) {
   const response = await fetch(db.url + "?on_conflict=task", {method:"POST", headers:{...db.headers, Prefer:"resolution=merge-duplicates"}, body:JSON.stringify({task, provider:selection.provider, model:selection.model.trim()})});
   if (!response.ok) throw Error("Could not save model settings. Check the model routes migration.");
 }
+export async function checkGrokCredential() {
+  const {base,key}=providers().xai;
+  if (!key) return {configured:false,available:false};
+  try {
+    const response=await fetch(base+"/models/"+stagingGrok,{
+      headers:{Authorization:"Bearer "+key},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(6000),
+    });
+    return {configured:true,available:response.ok,status:response.status,model:stagingGrok};
+  } catch {return {configured:true,available:false,model:stagingGrok};}
+}
+
 // Every workflow supplies app-owned context and receives plain text.
 export async function generateText(task: ModelTask, messages: Turn[], maxTokens = 220, timeoutMs = 60000, allowed?: Selection) {
   const selection = (await selections())[task];
@@ -56,10 +68,14 @@ export async function generateText(task: ModelTask, messages: Turn[], maxTokens 
   const provider = providers()[selection.provider];
   if (!provider.available) throw Error("The selected model provider is not configured");
   const limit = selection.provider === "openai" ? {max_completion_tokens:maxTokens} : {max_tokens:maxTokens};
+  const grok = selection.provider==="xai" && selection.model===stagingGrok;
+  if (grok && (new TextEncoder().encode(JSON.stringify(messages)).byteLength>13000 || maxTokens>500)) {
+    throw Error("Text request exceeds the approved Grok context envelope.");
+  }
   const response = await fetch(provider.base.replace(/\/$/, "") + "/chat/completions", {
     method:"POST", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(timeoutMs),
     headers:{"Content-Type":"application/json", ...(provider.key ? {Authorization:"Bearer " + provider.key} : {})},
-    body:JSON.stringify({model:selection.model, messages, ...limit}),
+    body:JSON.stringify({model:selection.model, messages, ...limit, ...(grok ? {reasoning_effort:"none"} : {})}),
   });
   if (!response.ok) throw Error("The selected language model returned HTTP " + response.status);
   const content = (await response.json()).choices?.[0]?.message?.content;

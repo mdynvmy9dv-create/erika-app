@@ -1,3 +1,4 @@
+import {scheduledTextReservation,supportedStagingText} from "../../../lib/grok-staging.ts";
 import {reuseApprovedMiaPortrait} from "./mia-portrait.ts";
 import {drainRequestedPhotos} from "./requested-photos.ts";
 import {drainSocialReplies} from "../../../lib/social-reply-worker.ts";
@@ -10,7 +11,7 @@ import { resolveDeferredReply } from "../../../lib/deferred-reply.ts";
 import { activePhotoConfig } from "../../../lib/photo-model-config.ts";
 import {deliverLife,pushInbox,setupPushKeys} from "./delivery.ts";
 import {companionRpc} from "../../../lib/companion-storage.ts";
-import { selections } from "../../../lib/model-router.ts";
+import { checkGrokCredential,selections } from "../../../lib/model-router.ts";
 import { advanceLife } from "../../../lib/life-engine.ts";
 
 Deno.serve(async request => {
@@ -29,11 +30,8 @@ Deno.serve(async request => {
       body: JSON.stringify({ proof }),
     });
     if (!auth.ok || await auth.json() !== true) return new Response(null, { status: 401 });
-    if (!Deno.env.get("OPENAI_API_KEY")) {
-      console.error("Erika scheduled worker is missing its model credential.");
-      return Response.json({ status: "credentials_required" }, { status: 503 });
-    }
     const command = await request.json().catch(() => null);
+    if (command?.check==="grok_provider") return Response.json(await checkGrokCredential());
     if (command?.check === "setup_push") {
       const ready = await setupPushKeys();
       return Response.json({status:ready ? "push_ready" : "push_setup_failed"},{status:ready ? 200 : 503});
@@ -94,17 +92,15 @@ Deno.serve(async request => {
     const socialReplies=command?.check ? null : await drainSocialReplies(now).catch(()=>null);
     if (!command?.check && lifeWindow(now).active) await pushInbox(now).catch(()=>console.warn("Inbox push unavailable"));
     const routes = await selections();
-    const supported = [routes.background, routes.social, routes.memory].every(
-      ({ provider, model }) => provider === "openai" && model === "gpt-4o-mini"
-    );
-    if (!supported) {
+    if (![routes.background,routes.social,routes.memory].every(supportedStagingText)) {
       console.error("Erika scheduled worker has an unbudgeted model selection.");
       return Response.json({ status: "model_budget_required" }, { status: 409 });
     }
-    const allowed = { provider: "openai", model: "gpt-4o-mini" };
-    const deferred = resolveDeferredReply(new Date(), allowed).catch(() => "unavailable");
-    const result = await advanceLife(new Date(), allowed,
-      (day,task,lease) => companionRpc<boolean>("erika_reserve_budget", {event_id:day+":"+task+":"+lease,amount:1}));
+    const deferred = resolveDeferredReply(now,routes.background).catch(() => "unavailable");
+    const result = await advanceLife(now, routes,
+      (day,task,lease) => companionRpc<boolean>("erika_reserve_budget", {
+        event_id:day+":"+task+":"+lease,amount:scheduledTextReservation(routes[task]),
+      }));
     if (!command?.check && result.status==="done" && lifeWindow(now).active) {
       await deliverLife(result.day).catch(()=>console.warn("Daily delivery unavailable"));
       await deliverCharacterOutreach(now).catch(()=>console.warn("Character outreach unavailable"));

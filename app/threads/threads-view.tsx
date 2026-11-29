@@ -8,6 +8,7 @@ import {ContactAvatar,GroupAvatar,PhotoViewer,TypingDots} from "../thread-ui";
 import {MessengerIcon,MessengerTabs} from "../messenger-ui";
 import type {RequestedPhoto} from "@/lib/requested-photos";
 import type {InboxRow,InboxThread} from "@/lib/inbox";
+import {clearChatSnapshots,readChatSnapshot,writeChatSnapshot} from "../session-chat-cache";
 import {updateInbox} from "../inbox-client";
 import {RequestedPhotoStatus,submitPhoto} from "../requested-photo-ui";
 import {looksLikePhotoRequest} from "@/lib/photo-request-intent";
@@ -32,11 +33,11 @@ function preview(data?:ThreadData):Preview {
 export default function Threads({thread}:{thread?:SocialThread}) {
   const [search,setSearch] = useState("");
   const [actions,setActions] = useState<string>();
-  const [inbox,setInbox] = useState<InboxRow[]>([]);
+  const [inbox,setInbox] = useState<InboxRow[]>(()=>readChatSnapshot<InboxRow[]>("inbox") ?? []);
   const read = useRef(-1);
   const inboxWrite = useRef(0);
   const swipe = useRef<{key:string;x:number;y:number}|null>(null);
-  const [conversations,setConversations] = useState<Partial<Record<SocialThread,ThreadData>>>({});
+  const [conversations,setConversations] = useState<Partial<Record<SocialThread,ThreadData>>>(()=>thread ? {[thread]:readChatSnapshot<ThreadData>("thread:"+thread)} : {});
   const photoAttempt=useRef<{request:string;id:string}|null>(null);
   const [photo,setPhoto] = useState("");
   const [draft,setDraft] = useState("");
@@ -50,6 +51,7 @@ export default function Threads({thread}:{thread?:SocialThread}) {
   useEffect(()=>{
     const controller = new AbortController();
     let reading = false;
+    let previousPayload="";
     async function refresh() {
       if (document.visibilityState==="hidden" || reading) return;
       reading = true;
@@ -58,20 +60,30 @@ export default function Threads({thread}:{thread?:SocialThread}) {
         const response = await fetch(thread ? "/api/threads?thread="+thread : "/api/inbox",{
           signal:controller.signal,cache:"no-store",
         });
-        if (!response.ok || controller.signal.aborted) return;
+        if (!response.ok || controller.signal.aborted) {
+          if (response.status===401) clearChatSnapshots();
+          return;
+        }
+        const json=await response.text();
+        if (json===previousPayload) return;
+        previousPayload=json;
         if (thread) {
-          const payload:ThreadData = await response.json();
+          const payload:ThreadData = JSON.parse(json);
+          writeChatSnapshot("thread:"+thread,payload);
           setConversations(current=>({...current,[thread]:payload}));
         } else {
-          const {rows} = await response.json();
-          if (revision===inboxWrite.current) setInbox(rows);
+          const {rows} = JSON.parse(json);
+          if (revision===inboxWrite.current) {
+            setInbox(rows);
+            writeChatSnapshot("inbox",rows);
+          }
         }
       } catch { /* Poll again on the next interval or when the app resumes. */ }
       finally {reading=false;}
     }
     const check = ()=>void refresh();
     check();
-    const interval = setInterval(check,2000);
+    const interval = setInterval(check,thread ? 2000 : 3000);
     window.addEventListener("focus",check);
     document.addEventListener("visibilitychange",check);
     return ()=>{controller.abort();clearInterval(interval);window.removeEventListener("focus",check);document.removeEventListener("visibilitychange",check);};
@@ -235,7 +247,7 @@ export default function Threads({thread}:{thread?:SocialThread}) {
           <RequestedPhotoStatus job={job}/>
         </article>}
         {job?.image_path && delivery && <button type="button" aria-label={"Open photo from "+labels[thread]} className="block overflow-hidden rounded-2xl"
-          onClick={()=>setPhoto(job.image_path ?? "")}><img src={job.image_path} alt={"Photo from "+labels[thread]} className="max-h-60 w-40 object-cover"/></button>}
+          onClick={()=>setPhoto(job.image_path ?? "")}><img src={job.image_path+"?thumb=1"} decoding="async" loading="lazy" alt={"Photo from "+labels[thread]} className="max-h-60 w-40 object-cover"/></button>}
         {note && <article><p className="chat-bubble chat-incoming">{note.message}</p></article>}
         {turn && <article className="space-y-1">
           {!turn.initiated_by_character && <div><p className="chat-bubble chat-outgoing">{turn.message}</p><time className="block text-right text-[10px] text-[var(--hint)]" dateTime={at}>{clock(at)}</time></div>}

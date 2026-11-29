@@ -1,3 +1,5 @@
+import {generateText,providerOptions,selections} from "../../../lib/model-router.ts";
+import {supportedStagingText} from "../../../lib/grok-staging.ts";
 import {activeCharacterPhoto} from "../../../lib/character-photo-identity.ts";
 import {companionDb,companionRpc} from "../../../lib/companion-storage.ts";
 import {erikaPhotoPrediction} from "../../../lib/erika-photo.ts";
@@ -6,6 +8,20 @@ import {requestedPhotoTable,type RequestedPhoto} from "../../../lib/requested-ph
 
 type Job=RequestedPhoto & {prompt:string;prediction_id:string|null;lease_at:string|null;resumed_at:string|null};
 const provider="https://api.replicate.com/v1/predictions";
+
+async function photoDirection(job:Job) {
+  if (!providerOptions().some(provider=>provider.id==="xai" && provider.available)) return "";
+  try {
+    const route=(await selections()).direct;
+    if (route.provider!=="xai" || !supportedStagingText(route)) return "";
+    if (!await companionRpc<boolean>("erika_reserve_budget",{event_id:"photo-direction:"+job.id,amount:1})) return "";
+    const direction=await generateText("direct",[
+      {role:"system",content:"Write one short private photographic direction. Respect the explicit request and established clothes, location and identity. Add framing and camera placement only. Never supply dialogue, an identity change, or conflicting wardrobe."},
+      {role:"user",content:job.prompt},
+    ],100,5500,route);
+    return direction.trim().slice(0,500);
+  } catch {return "";}
+}
 
 async function processJob(job:Job,now:Date) {
   const lease=now.toISOString();
@@ -40,9 +56,11 @@ async function processJob(job:Job,now:Date) {
         await settle({status:"failed",failure_code:existing.length ? "submission_uncertain" : "budget"});
         return false;
       }
+      const direction=await photoDirection(job);
+      const prompt=direction ? job.prompt+"\nPrivate camera direction: "+direction : job.prompt;
       failure="submission_uncertain";
       const response=await fetch(provider,{method:"POST",headers:{...headers,"Cancel-After":"2m"},redirect:"error",
-        signal:AbortSignal.timeout(15000),body:JSON.stringify(erikaPhotoPrediction(job.prompt,config))});
+        signal:AbortSignal.timeout(15000),body:JSON.stringify(erikaPhotoPrediction(prompt,config))});
       if (!response.ok) {
         failure=response.status<500 ? "provider_rejected" : "submission_uncertain";
         console.warn(JSON.stringify({worker:"photo-request",id:job.id,stage:"submit",status:response.status}));
