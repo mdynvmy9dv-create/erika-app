@@ -4,7 +4,15 @@ import { requireOwner } from "./lib/owner-auth";
 export function proxy(request: Request) {
   if (new URL(request.url).pathname === "/api/life/tick") return NextResponse.next();
   const denied = requireOwner(request);
-  if (denied) return denied;
+  if (denied) {
+    const path = new URL(request.url).pathname;
+    if (process.env.VERCEL_ENV === "preview" && denied.status === 401 && !path.startsWith("/api/") && !path.startsWith("/app/api/")) {
+      const redirect = NextResponse.redirect(new URL("/sign-in", request.url), 303);
+      redirect.headers.set("Cache-Control", "no-store");
+      return redirect;
+    }
+    return denied;
+  }
 
   const response = NextResponse.next();
   response.headers.set("Cache-Control", "private, no-store");

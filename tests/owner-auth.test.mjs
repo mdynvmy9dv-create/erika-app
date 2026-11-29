@@ -30,3 +30,24 @@ test("owner access fails closed and rejects cross-origin writes", (t) => {
   assert.equal(requireOwner(post("https://other.example", "cross-site")).status, 403);
   assert.equal(requireOwner(post(origin, "same-site")).status, 403);
 });
+
+test("owner browser sessions are signed and invalidated by password changes", async t => {
+  const {createOwnerSession, requireOwner} = await import("../lib/owner-auth.ts");
+  const previous = process.env.ERIKA_OWNER_PASSWORD;
+  t.after(() => {
+    if (previous === undefined) delete process.env.ERIKA_OWNER_PASSWORD;
+    else process.env.ERIKA_OWNER_PASSWORD = previous;
+  });
+  const password = "fixture-password-with-32-characters";
+  process.env.ERIKA_OWNER_PASSWORD = password;
+  assert.equal(createOwnerSession("different", password), undefined);
+  assert.equal(createOwnerSession("erika", "wrong"), undefined);
+  const header = createOwnerSession("erika", password);
+  assert.match(header, /Secure; HttpOnly; SameSite=Strict/);
+  const cookie = header.split(";")[0];
+  const request = (value) => new Request("https://preview.example/", { headers: { cookie: value } });
+  assert.equal(requireOwner(request(cookie)), undefined);
+  assert.equal(requireOwner(request(cookie + "a")).status, 401);
+  process.env.ERIKA_OWNER_PASSWORD = password + "-rotated";
+  assert.equal(requireOwner(request(cookie)).status, 401);
+});
