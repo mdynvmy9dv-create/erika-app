@@ -33,12 +33,18 @@ export default function LifeActivity() {
         </li>)}
       </ul>
     </details>}
-    {events?.map(({ day, task, content }) => <article key={day + task} className="border-b border-neutral-700 py-4">
-      <p className="text-sm text-neutral-400">{day}</p>
+    {events?.map(({ day, task, content, created_at }) => <article key={day + task} className="border-b border-neutral-700 py-4">
+      <p className="text-sm text-neutral-400">{created_at ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Los_Angeles" }).format(new Date(created_at)) : day}</p>
       {"activity" in content && <>
         <h3 className="font-semibold">{content.activity}</h3>
         <p>Mood {content.mood} · Energy {content.energy}</p>
         <p>Next plan · {content.nextPlan}</p>
+        {content.routines && <ul className="mt-3 space-y-2">
+          {Object.entries(content.routines).map(([name, routine]) => <li key={name}>
+            <strong>{name}</strong> · {routine.activity} · {routine.location}
+            <p className="text-sm text-neutral-300">{routine.outfit} · {routine.busy ? "Busy" : "Available"}</p>
+          </li>)}
+        </ul>}
       </>}
       {"turns" in content && <>
         <h3 className="font-semibold">{content.topic}</h3>

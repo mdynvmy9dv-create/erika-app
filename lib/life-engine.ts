@@ -1,12 +1,13 @@
 import { readProfile } from "./companion-profile.ts";
 import { sharedSocialHistory, socialAudience, socialCharacters } from "./social-context.ts";
+import { socialRoutines } from "./social-routines.ts";
 import process from "node:process";
 import { lifeBudget, lifeWindow } from "./life-schedule.ts";
 import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server.ts";
 import { generateText, type Selection } from "./model-router.ts";
 
 type Phase = "background" | "social" | "memory";
-type Scene = { activity:string; mood:string; energy:string; nextPlan:string; outreach?:string; photoMoment?:string; busy?:boolean };
+type Scene = { activity:string; mood:string; energy:string; nextPlan:string; outreach?:string; photoMoment?:string; busy?:boolean; routines?: ReturnType<typeof socialRoutines> };
 type Exchange = { audience?: typeof socialAudience; topic:string; turns:{speaker:string; text:string}[]; outcome:string };
 type Memory = {
   fact: string | null;
@@ -14,7 +15,7 @@ type Memory = {
   preference?: { subject: string; tendency: "likes" | "dislikes" | "curious"; evidence: string };
 };
 type EventData = Scene | Exchange | Memory;
-export type LifeEvent = {day:string; task:Phase; content:EventData};
+export type LifeEvent = {day:string; created_at?:string; task:Phase; content:EventData};
 const phases:Phase[] = ["background","social","memory"];
 const canon = "Preserve established events and the supplied character profile. Keep ordinary days ordinary.";
 const instructions:Record<Phase,string> = {
@@ -34,12 +35,19 @@ async function rows<T>(path:string):Promise<T[]>{
   return response.json();
 }
 export async function recentLife():Promise<LifeEvent[]> {
-  const completed = "/erika_life_events?select=day,task,content&status=eq.done&order=day.desc,created_at.desc";
+  const completed = "/erika_life_events?select=day,task,content,created_at&status=eq.done&order=day.desc,created_at.desc";
   const [activity, memories] = await Promise.all([
     rows<LifeEvent>(completed + "&task=neq.memory&limit=14"),
     rows<LifeEvent>(completed + "&task=eq.memory&limit=30"),
   ]);
   return [...activity.reverse(), ...memories.reverse().filter(event => "fact" in event.content && event.content.fact !== null)];
+}
+export function erikaLifeContext(events: LifeEvent[]): LifeEvent[] {
+  return events.map(event => {
+    if (!("activity" in event.content) || !event.content.routines) return event;
+    const { routines: _privateRoutines, ...content } = event.content;
+    return { ...event, content };
+  });
 }
 export type LifeAttempt = { day: string; task: Phase; status: "running" | "done" | "failed"; attempts: number };
 export async function recentLifeAttempts() {
@@ -123,7 +131,7 @@ export async function advanceLife(now=new Date(), allowed?: Selection, reserve?:
       } : {
         day,
         profile,
-        activities: bounded(history.filter(event => event.task === "background"), 1800),
+        activities: bounded(erikaLifeContext(history).filter(event => event.task === "background"), 1800),
         social: bounded(history.filter(event => event.task === "social"), 2700),
         memories: bounded(history.filter(event => event.task === "memory"), 1700),
         imported: bounded(imported, 1000),
@@ -136,6 +144,7 @@ export async function advanceLife(now=new Date(), allowed?: Selection, reserve?:
         {role:"system",content:system},{role:"user",content:payload},
       ], lifeBudget.outputTokens, lifeBudget.timeoutMs, allowed);
       content=parseEvent(phase,reply);
+      if (phase === "background" && "activity" in content) content.routines = socialRoutines(day);
     } catch(error) {
       const failed=await fetch(claimedPath,{method:"PATCH",headers:db.headers,body:JSON.stringify({status:"failed"})});
       if(!failed.ok) throw Error("Could not record worker failure");

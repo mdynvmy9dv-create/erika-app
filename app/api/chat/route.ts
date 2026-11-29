@@ -23,7 +23,7 @@ import {
   saveState,
 } from "../../../lib/erika";
 
-import { recentLife } from "../../../lib/life-engine";
+import { recentLife, erikaLifeContext } from "../../../lib/life-engine";
 import { generateText } from "../../../lib/model-router";
 
 type ChatMessage = {
@@ -155,7 +155,7 @@ CHARACTER PROFILE:
 ${JSON.stringify(profile)}
 
 RECENT LIFE AND MEMORIES:
-${JSON.stringify(life)}
+${JSON.stringify(erikaLifeContext(life))}
 
 IMPORTED KINDROID MEMORIES:
 ${JSON.stringify(imported.map(row => row.memory.slice(0, 1200)))}

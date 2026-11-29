@@ -1,6 +1,6 @@
 import { companionDb } from "@/lib/companion-storage";
 import { readProfile } from "@/lib/companion-profile";
-import { recentLife } from "@/lib/life-engine";
+import { recentLife, erikaLifeContext } from "@/lib/life-engine";
 import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
 import { requireOwner } from "../../../lib/owner-auth";
 
@@ -72,7 +72,7 @@ Character profile:
 ${JSON.stringify(profile)}
 
 Recent life events and memories:
-${JSON.stringify(life.slice(-10))}
+${JSON.stringify(erikaLifeContext(life.slice(-10)))}
 
 Imported memories:
 ${JSON.stringify(imported).slice(0, 3500)}

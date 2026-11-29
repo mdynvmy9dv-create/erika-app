@@ -12,7 +12,7 @@ test("Portland quiet hours and day boundaries follow daylight saving time", () =
 });
 
 test("three simulated days carry context forward and replays spend no calls", async t => {
-  const {advanceLife} = await import("../lib/life-engine.ts");
+  const {advanceLife, erikaLifeContext} = await import("../lib/life-engine.ts");
   const env = {SUPABASE_URL:"https://test.invalid", SUPABASE_SECRET_KEY:"sb_secret_fixture", OPENAI_API_KEY:"fixture"};
   const before = {...process.env};
   Object.assign(process.env, env);
@@ -67,6 +67,14 @@ test("three simulated days carry context forward and replays spend no calls", as
     assert.equal((await advanceLife(clock)).status,"done");
   }
   assert.equal(inputs.length,9);
+  const friday = events.get("2026-11-27background");
+  const sunday = events.get("2026-11-29background");
+  assert.equal(friday.content.routines.Bella.activity, "Jewelry sales shift");
+  assert.equal(friday.content.routines.Mia.activity, "College classes and study time");
+  assert.equal(sunday.content.routines.Mia.busy, false);
+  assert.equal(sunday.content.routines.Bella.busy, false);
+  assert.equal(erikaLifeContext([friday])[0].content.routines, undefined);
+  assert.ok(inputs.every(context => !JSON.stringify(context).includes("Heather-gray hoodie")));
   for (const index of [1,4,7]) {
     const context = inputs[index];
     assert.deepEqual(Object.keys(context), ["day", "characters", "sharedExchanges"]);
