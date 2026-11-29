@@ -1,3 +1,4 @@
+import { erikaPhotoPrediction } from "../../../lib/erika-photo";
 import { requireOwner } from "../../../lib/owner-auth";
 
 export const runtime = "nodejs";
@@ -6,7 +7,6 @@ export const maxDuration = 120;
 import {
   compilePhotoPromptFromState,
   loadOrResetState,
-  photoSettings,
   saveState,
 } from "../../../lib/erika";
 
@@ -16,24 +16,19 @@ const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 const BUCKET = "erika-photos";
 
-const ERIKA_LORA =
-  "https://replicate.delivery/xezq/eOU7OpAeaHlwoEavigAhW5vYackREGjOGY3LCyv1MwWcAeiuA/flux-lora.tar";
+const PREDICTIONS_URL = "https://api.replicate.com/v1/predictions";
 
-const REALISM_LORA =
-  "https://huggingface.co/XLabs-AI/flux-RealismLora/resolve/main/lora.safetensors";
-
-const MODEL_URL =
-  "https://api.replicate.com/v1/models/black-forest-labs/flux-dev-lora/predictions";
+type Prediction = {
+  id: string;
+  status: string;
+  output?: unknown;
+};
 
 function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function getRandomSeed() {
-  return Math.floor(Math.random() * 1_000_000_000);
-}
-
-async function waitForPrediction(prediction: any) {
+async function waitForPrediction(prediction: Prediction) {
   let current = prediction;
   let attempts = 0;
 
@@ -47,7 +42,7 @@ async function waitForPrediction(prediction: any) {
     attempts++;
 
     const response = await fetch(
-      `https://api.replicate.com/v1/predictions/${current.id}`,
+      `${PREDICTIONS_URL}/${encodeURIComponent(current.id)}`,
       {
         headers: {
           Authorization: `Bearer ${REPLICATE_API_TOKEN}`,
@@ -59,53 +54,31 @@ async function waitForPrediction(prediction: any) {
     const data = await response.json();
     if (!response.ok) throw new Error("Could not check photo status");
     current = data;
-    console.log("PHOTO STATUS:", current.status);
   }
 
   return current;
 }
 
 async function generateErikaPhoto(prompt: string) {
-  const settings = photoSettings();
-
-  console.log("USING STATE PROMPT");
-  console.log("FINAL PROMPT:", prompt);
-  console.log("SETTINGS:", settings);
-
-  const input = {
-    prompt,
-    lora_weights: ERIKA_LORA,
-    extra_lora: REALISM_LORA,
-    ...settings,
-    num_inference_steps: 32,
-    go_fast: false,
-    megapixels: "1",
-    output_format: "jpg",
-    output_quality: 95,
-    seed: getRandomSeed(),
-    disable_safety_checker: true,
-  };
-
-  const response = await fetch(MODEL_URL, {
+  const response = await fetch(PREDICTIONS_URL, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${REPLICATE_API_TOKEN}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ input }),
+    body: JSON.stringify(erikaPhotoPrediction(prompt)),
   });
 
-  const prediction = await response.json();
-
   if (!response.ok) {
-    console.error("MODEL START ERROR:", prediction);
-    throw new Error(prediction?.detail || "Could not start photo generation");
+    console.error("Erika photo model rejected prediction", response.status);
+    throw new Error("Could not start photo generation");
   }
 
+  const prediction: Prediction = await response.json();
   const result = await waitForPrediction(prediction);
 
   if (result.status !== "succeeded") {
-    throw new Error(result.error || "Photo generation failed");
+    throw new Error("Photo generation failed");
   }
 
   const output = Array.isArray(result.output) ? result.output[0] : result.output;
@@ -169,14 +142,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const rawBody = await request.text();
-    console.log("RAW BODY RECEIVED:", rawBody);
+    if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+      return Response.json({ error: "Photo storage is not configured" }, { status: 503 });
+    }
 
-    let body: any = {};
+    let body: { prompt?: unknown; photo_prompt?: unknown; photoPrompt?: unknown } | null;
     try {
-      body = rawBody ? JSON.parse(rawBody) : {};
+      const text = await request.text();
+      body = text ? JSON.parse(text) : null;
     } catch {
-      body = {};
+      return Response.json({ error: "Invalid photo request" }, { status: 400 });
     }
 
     const rawPrompt =

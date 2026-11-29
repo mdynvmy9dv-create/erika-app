@@ -254,8 +254,6 @@ export default function Home() {
           throw new Error("No photo prompt received from chat");
         }
 
-        console.log("SENDING PHOTO PROMPT:", photoPrompt);
-
         const photoResponse = await fetch("/api/photo", {
           method: "POST",
           headers: {
@@ -267,8 +265,6 @@ export default function Home() {
         });
 
         const photoData = await photoResponse.json();
-
-        console.log("PHOTO RESPONSE:", photoData);
 
         const returnedImage = photoData.image ?? photoData.imageUrl;
 

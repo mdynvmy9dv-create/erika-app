@@ -228,16 +228,6 @@ export function giftFromUserText(
   return { slot: guessSlot(name), name };
 }
 
-export function photoSettings() {
-  return {
-    lora_scale: 0.85,
-    extra_lora_scale: 0.4,
-    guidance: 2.3,
-    aspect_ratio: "4:5",
-    num_outputs: 1,
-  };
-}
-
 async function supabaseHeaders() {
   return {
     apikey: SUPABASE_SERVICE_ROLE_KEY,
