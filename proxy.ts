@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireOwner } from "./lib/owner-auth";
 
 export function proxy(request: Request) {
+  if (new URL(request.url).pathname === "/api/life/tick") return NextResponse.next();
   const denied = requireOwner(request);
   if (denied) return denied;
 

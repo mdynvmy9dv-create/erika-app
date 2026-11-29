@@ -19,6 +19,7 @@ import {
   saveState,
 } from "../../../lib/erika";
 
+import { recentLife } from "../../../lib/life-engine";
 import { generateText } from "../../../lib/model-router";
 
 type ChatMessage = {
@@ -124,6 +125,7 @@ export async function POST(req: Request) {
     await addDiary(`He said: "${userText}"`, outfit);
 
     const conversationContext = getConversationContext(body);
+    const life = process.env.ERIKA_LIFE_ENABLED === "true" ? await recentLife() : [];
     const raw = await generateText("direct", [
           {
             role: "system",
@@ -136,6 +138,9 @@ Never describe different clothes than that unless he just told you to change.
 Never mention being an AI.
 If he gifted clothes, thank him and you now own them.
 Use the diary when he asks what happened earlier. Do not invent events that are not in the diary.
+
+RECENT LIFE AND MEMORIES:
+${JSON.stringify(life)}
 
 CLOSET:
 ${formatWardrobe(wardrobe)}

@@ -1,0 +1,1 @@
+{"crons":[{"path":"/api/life/tick","schedule":"0 18 * * *"}]}

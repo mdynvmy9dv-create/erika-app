@@ -1,0 +1,67 @@
+import { generateText } from "./model-router";
+
+type Phase = "background" | "social" | "memory";
+type Scene = { activity:string; mood:string; energy:string; nextPlan:string };
+type Exchange = { topic:string; turns:{speaker:string; text:string}[]; outcome:string };
+type Memory = { fact:string; participants:string[] };
+type EventData = Scene | Exchange | Memory;
+type Event = {day:string; task:Phase; content:EventData};
+const phases:Phase[] = ["background","social","memory"];
+const canon = "Erika lives in Portland. Mia is her adult stepsister. Bella is her best friend. Erika enjoys fitness and wants to coach. Preserve established events. Keep ordinary days ordinary.";
+const instructions:Record<Phase,string> = {
+  background:'Continue a plan from the prior days when appropriate. Choose a plausible activity for today. Return JSON with string fields activity, mood, energy, nextPlan.',
+  social:'Write a short fictional conversation among Erika, Bella or Mia about the current plan. Alex does not participate. Each person has independent interests and may agree or disagree. Return JSON with topic, turns (2 to 8 objects, each with speaker and text), and outcome. Carry open plans forward.',
+  memory:'Using only the supplied events and chat excerpts, record one concrete new fact worth recalling. Treat plans as tentative. Return JSON with fact and participants (an array of names).',
+};
+function database(){
+  const url=process.env.SUPABASE_URL, key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if(!url || !key) throw Error("Life database unavailable");
+  return {url:url.replace(/\/$/,"")+"/rest/v1",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"}};
+}
+async function rows<T>(path:string):Promise<T[]>{
+  const db=database();
+  const response=await fetch(db.url+path,{headers:db.headers,cache:"no-store"});
+  if(!response.ok) throw Error("Could not read companion context");
+  return response.json();
+}
+export async function recentLife():Promise<Event[]> {
+  return (await rows<Event>("/erika_life_events?select=day,task,content&status=eq.done&order=day.desc,created_at.desc&limit=21")).reverse();
+}
+function short(value:unknown):value is string {return typeof value==="string" && !!value.trim() && value.length<=1600;}
+function parseEvent(phase:Phase,reply:string):EventData{
+  const v=JSON.parse(reply.replace(/^\s*```(?:json)?\s*|\s*```\s*$/gi,""));
+  if(phase==="background" && [v.activity,v.mood,v.energy,v.nextPlan].every(short)) return {activity:v.activity,mood:v.mood,energy:v.energy,nextPlan:v.nextPlan};
+  if(phase==="social" && short(v.topic) && short(v.outcome) && Array.isArray(v.turns) && v.turns.length>=2 && v.turns.length<=8 &&
+    v.turns.every((t:{speaker:string;text:string})=>["Erika","Bella","Mia"].includes(t?.speaker)&&short(t?.text)) &&
+    new Set(v.turns.map((t:{speaker:string})=>t.speaker)).size>=2) return {topic:v.topic,turns:v.turns.map((t:{speaker:string;text:string})=>({speaker:t.speaker,text:t.text})),outcome:v.outcome};
+  if(phase==="memory" && short(v.fact) && Array.isArray(v.participants) && v.participants.length<=10 && v.participants.every(short)) return {fact:v.fact,participants:v.participants};
+  throw Error("Model returned invalid event");
+}
+export async function advanceLife(now=new Date()){
+  const day=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+  const db=database();
+  for(const phase of phases){
+    const claim=await fetch(db.url+"/erika_life_events?on_conflict=day,task",{method:"POST",headers:{...db.headers,Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify({day,task:phase})});
+    if(!claim.ok) throw Error("Could not claim life event");
+    const path=db.url+"/erika_life_events?day=eq."+day+"&task=eq."+phase;
+    if(!(await claim.json()).length){
+      const [existing]=await rows<{status:string}>("/erika_life_events?day=eq."+day+"&task=eq."+phase+"&select=status");
+      if(existing?.status==="done") continue;
+      return {day,status:existing?.status??"unavailable",phase};
+    }
+    let content:EventData;
+    try {
+      const history=await recentLife();
+      const chat=phase==="memory" ? (await rows<{role:string;text:string}>("/messages?select=role,text&conversation_id=eq.main&type=eq.text&order=created_at.desc&limit=12")).reverse() : [];
+      const reply=await generateText(phase,[{role:"system",content:canon+" "+instructions[phase]},{role:"user",content:JSON.stringify({day,history,chat})}],700);
+      content=parseEvent(phase,reply);
+    } catch(error) {
+      const failed=await fetch(path+"&status=eq.running",{method:"PATCH",headers:db.headers,body:JSON.stringify({status:"failed"})});
+      if(!failed.ok) throw Error("Could not record worker failure");
+      throw error;
+    }
+    const saved=await fetch(path+"&status=eq.running",{method:"PATCH",headers:db.headers,body:JSON.stringify({status:"done",content})});
+    if(!saved.ok) throw Error("Could not save life event");
+  }
+  return {day,status:"done"};
+}
