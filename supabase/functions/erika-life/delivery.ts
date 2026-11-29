@@ -1,3 +1,5 @@
+import {resolveOutfit} from "../../../lib/wardrobe-store.ts";
+import {wardrobePhotoPrompt} from "../../../lib/wardrobe.ts";
 import {downloadPhoto} from "../../../lib/photo-download.ts";
 import {activePhotoConfig} from "../../../lib/photo-model-config.ts";
 import webpush from "npm:web-push@3.6.7";
@@ -50,13 +52,16 @@ async function photo(day:string, state:State, settings:Settings, moment:string) 
   if(state.photo_status==="none"){
     const weekday=new Date(day+"T12:00:00Z").getUTCDay();
     if(weekday!==2 && weekday!==5) return false;
+    const outfit = await resolveOutfit(day).catch(() => null);
+    if (outfit && ["swim", "lounge"].includes(outfit.occasion)) return false;
     if(!await claim(day,"photo_status","none",{photo_status:"starting"})) return false;
     try{
       if(!await companionRpc<boolean>("erika_reserve_budget",{event_id:"photo:"+day,amount:settings.photo_reservation_cents})){
         await claim(day,"photo_status","starting",{photo_status:"failed"});
         return false;
       }
-      const started=await fetch(predictions,{method:"POST",headers:{...headers,"Cancel-After":"1m"},redirect:"error",signal:AbortSignal.timeout(15000),body:JSON.stringify(erikaPhotoPrediction("Photorealistic candid, fully clothed day-in-the-life snapshot, natural lighting. "+moment, await activePhotoConfig()))});
+      const prompt = wardrobePhotoPrompt("Photorealistic candid, fully clothed day-in-the-life snapshot, natural lighting. " + moment, outfit);
+      const started=await fetch(predictions,{method:"POST",headers:{...headers,"Cancel-After":"1m"},redirect:"error",signal:AbortSignal.timeout(15000),body:JSON.stringify(erikaPhotoPrediction(prompt, await activePhotoConfig()))});
       if(!started.ok)throw Error("Photo prediction failed");
       const prediction=await started.json();
       if(typeof prediction.id!=="string")throw Error("Photo prediction ID missing");

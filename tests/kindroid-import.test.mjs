@@ -55,7 +55,7 @@ test("proactive delivery retries without duplicate texts or photo predictions", 
  };
  t.mock.method(globalThis,"fetch",async (url,options)=>{
    const path=String(url);
-   if(path==="https://api.replicate.com/v1/predictions"&&options.method==="POST"){starts++;return Response.json({id:"fixture"});}
+   if(path==="https://api.replicate.com/v1/predictions"&&options.method==="POST"){starts++;assert.match(JSON.parse(options.body).input.prompt, /White tee/);return Response.json({id:"fixture"});}
    if(path.endsWith("/predictions/fixture"))return Response.json({status:"succeeded",output:["https://replicate.delivery/synthetic.png"]});
    if(path.endsWith("/synthetic.png"))return new Response(new Uint8Array([137,80,78,71]),{headers:{"content-type":"image/png"}});
    if(path.includes("/storage/v1/object/"))return new Response(null,{status:201});
@@ -65,6 +65,8 @@ test("proactive delivery retries without duplicate texts or photo predictions", 
  new Function("require","exports","Deno",code)(name=>{
    if(name.includes("companion-storage"))return storage;
    if(name.includes("photo-download"))return {downloadPhoto:async()=>({bytes:new Uint8Array([137,80,78,71]),contentType:"image/png",extension:"png"})};
+   if(name.includes("wardrobe-store"))return {resolveOutfit:async()=>({occasion:"casual",description:"White tee"})};
+   if(name.includes("wardrobe.ts"))return {wardrobePhotoPrompt:(prompt,outfit)=>prompt+" "+outfit.description};
    if(name.includes("photo-model-config"))return {activePhotoConfig:async()=>({})};
    if(name.includes("erika-photo"))return {erikaPhotoPrediction:prompt=>({input:{prompt}})};
    if(name.includes("push-endpoint"))return {validPushEndpoint};
