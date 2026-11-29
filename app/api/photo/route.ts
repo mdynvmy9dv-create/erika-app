@@ -1,3 +1,4 @@
+import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
 import { photoBucket, photoPath } from "../../../lib/photo-access";
 import { erikaPhotoPrediction } from "../../../lib/erika-photo";
 import { requireOwner } from "../../../lib/owner-auth";
@@ -13,7 +14,7 @@ import {
 
 const REPLICATE_API_TOKEN = process.env.REPLICATE_API_TOKEN;
 const SUPABASE_URL = process.env.SUPABASE_URL;
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const SUPABASE_SERVICE_ROLE_KEY = supabaseServerKey();
 
 
 
@@ -112,8 +113,7 @@ async function saveImage(sourceUrl: string) {
     {
       method: "POST",
       headers: {
-        apikey: SUPABASE_SERVICE_ROLE_KEY,
-        Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+        ...supabaseAuthHeaders(SUPABASE_SERVICE_ROLE_KEY),
         "Content-Type": contentType,
         "x-upsert": "false",
       },

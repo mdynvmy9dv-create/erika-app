@@ -1,8 +1,9 @@
+import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
 import { photoBucket, photoPath } from "../../../../lib/photo-access";
 import { requireOwner } from "../../../../lib/owner-auth";
 
 const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseKey = supabaseServerKey();
 
 const FACE_LORA_URL =
   "https://pub-6c78a23ee9fc455dac17546e08d02ce9.r2.dev/erikaface.safetensors";
@@ -167,8 +168,7 @@ export async function POST(req: Request) {
       {
         method: "POST",
         headers: {
-          apikey: supabaseKey,
-          Authorization: `Bearer ${supabaseKey}`,
+          ...supabaseAuthHeaders(supabaseKey!),
           "Content-Type": "image/jpeg",
           "x-upsert": "false",
         },

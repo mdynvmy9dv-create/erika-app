@@ -1,3 +1,4 @@
+import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server.ts";
 export const tasks = ["direct", "background", "social", "memory"] as const;
 export type ModelTask = typeof tasks[number];
 export type Selection = { provider: string; model: string };
@@ -21,10 +22,10 @@ export function validSelection(value: unknown): value is Selection {
   return Object.hasOwn(providers(), provider) && typeof model === "string" && !!model.trim() && model.length <= 200;
 }
 function database() {
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = supabaseServerKey();
   if (!key || !process.env.SUPABASE_URL) throw Error("Model settings database unavailable");
   return { url: process.env.SUPABASE_URL + "/rest/v1/erika_model_routes", headers: {
-    apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json"
+    ...supabaseAuthHeaders(key), "Content-Type": "application/json"
   }};
 }
 export async function selections() {

@@ -1,3 +1,4 @@
+import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server";
 import { generateText } from "./model-router";
 
 type Phase = "background" | "social" | "memory";
@@ -14,9 +15,9 @@ const instructions:Record<Phase,string> = {
   memory:'Using only the supplied events and chat excerpts, record one concrete new fact worth recalling. Treat plans as tentative. Return JSON with fact and participants (an array of names).',
 };
 function database(){
-  const url=process.env.SUPABASE_URL, key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url=process.env.SUPABASE_URL, key=supabaseServerKey();
   if(!url || !key) throw Error("Life database unavailable");
-  return {url:url.replace(/\/$/,"")+"/rest/v1",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"}};
+  return {url:url.replace(/\/$/,"")+"/rest/v1",headers:{...supabaseAuthHeaders(key),"Content-Type":"application/json"}};
 }
 async function rows<T>(path:string):Promise<T[]>{
   const db=database();

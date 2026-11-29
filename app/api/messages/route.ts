@@ -1,13 +1,13 @@
+import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
 import { historyPhoto } from "../../../lib/photo-access";
 import { requireOwner } from "../../../lib/owner-auth";
 
 const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseKey = supabaseServerKey();
 
 function supabaseHeaders() {
   return {
-    apikey: supabaseKey!,
-    Authorization: `Bearer ${supabaseKey}`,
+    ...supabaseAuthHeaders(supabaseKey!),
     "Content-Type": "application/json",
   };
 }

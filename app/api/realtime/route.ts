@@ -1,7 +1,8 @@
+import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
 import { requireOwner } from "../../../lib/owner-auth";
 
 const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseKey = supabaseServerKey();
 
 async function loadRecentConversation() {
   if (!supabaseUrl || !supabaseKey) {
@@ -12,8 +13,7 @@ async function loadRecentConversation() {
     `${supabaseUrl}/rest/v1/messages?select=role,type,text,source&conversation_id=eq.main&order=created_at.desc&limit=30`,
     {
       headers: {
-        apikey: supabaseKey,
-        Authorization: `Bearer ${supabaseKey}`,
+        ...supabaseAuthHeaders(supabaseKey!),
       },
       cache: "no-store",
     }

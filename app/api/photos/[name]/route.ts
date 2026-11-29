@@ -1,3 +1,4 @@
+import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
 import { requireOwner } from "../../../../lib/owner-auth";
 import { photoBucket, validPhotoName } from "../../../../lib/photo-access";
 
@@ -8,12 +9,12 @@ export async function GET(request: Request, context: { params: Promise<{ name: s
   if (!validPhotoName(name)) return new Response(null, { status: 404 });
 
   const project = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const key = supabaseServerKey();
   if (!project || !key) return new Response(null, { status: 503 });
   try {
     const response = await fetch(
       `${project}/storage/v1/object/authenticated/${encodeURIComponent(photoBucket)}/${encodeURIComponent(name)}`,
-      { headers: { apikey: key, Authorization: `Bearer ${key}` }, redirect: "error", cache: "no-store" }
+      { headers: { ...supabaseAuthHeaders(key) }, redirect: "error", cache: "no-store" }
     );
     if (!response.ok) return new Response(null, { status: response.status >= 500 ? 502 : 404 });
     const type = response.headers.get("content-type")?.split(";")[0];

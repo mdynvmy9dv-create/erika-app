@@ -1,3 +1,4 @@
+import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server";
 export const ERIKA = {
   trigger: "ERIKAFINAL",
   name: "Erika",
@@ -44,7 +45,7 @@ export type WardrobeItem = {
 };
 
 const SUPABASE_URL = process.env.SUPABASE_URL || "";
-const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+const SUPABASE_SERVICE_ROLE_KEY = supabaseServerKey() || "";
 
 function hourInOregon(date = new Date()) {
   const hour = Number(
@@ -230,8 +231,7 @@ export function giftFromUserText(
 
 async function supabaseHeaders() {
   return {
-    apikey: SUPABASE_SERVICE_ROLE_KEY,
-    Authorization: `Bearer ${SUPABASE_SERVICE_ROLE_KEY}`,
+    ...supabaseAuthHeaders(SUPABASE_SERVICE_ROLE_KEY),
     "Content-Type": "application/json",
   };
 }
