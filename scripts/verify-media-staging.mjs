@@ -64,7 +64,7 @@ try {
   assert.ok(clip.byteLength > 1024);
   console.log("LIVE SPEECH PLAYBACK PASS");
   const transcript = await fetch(origin + "/api/audio/transcribe", {
-    method: "POST", headers: { ...headers, "Content-Type": "audio/mpeg" }, body: clip,
+    method: "POST", headers: { ...headers, "content-type": "audio/mpeg" }, body: clip,
   });
   assert.equal(transcript.status, 200, "Transcription HTTP " + transcript.status);
   assert.match((await transcript.json()).text, /staging/i);
