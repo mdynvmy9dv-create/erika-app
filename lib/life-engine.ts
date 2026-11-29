@@ -1,5 +1,7 @@
-import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server";
-import { generateText } from "./model-router";
+import process from "node:process";
+import { lifeBudget, lifeWindow } from "./life-schedule.ts";
+import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server.ts";
+import { generateText, type Selection } from "./model-router.ts";
 
 type Phase = "background" | "social" | "memory";
 type Scene = { activity:string; mood:string; energy:string; nextPlan:string };
@@ -33,6 +35,12 @@ export async function recentLife():Promise<LifeEvent[]> {
   ]);
   return [...activity.reverse(), ...memories.reverse().filter(event => "fact" in event.content && event.content.fact !== null)];
 }
+export type LifeAttempt = { day: string; task: Phase; status: "running" | "done" | "failed"; attempts: number };
+export async function recentLifeAttempts() {
+  return rows<LifeAttempt>(
+    "/erika_life_events?select=day,task,status,attempts&order=day.desc,created_at.desc&limit=9"
+  );
+}
 function short(value:unknown):value is string {return typeof value==="string" && !!value.trim() && value.length<=1600;}
 function parseEvent(phase:Phase,reply:string):EventData{
   const v=JSON.parse(reply.replace(/^\s*```(?:json)?\s*|\s*```\s*$/gi,""));
@@ -43,8 +51,9 @@ function parseEvent(phase:Phase,reply:string):EventData{
   if(phase==="memory" && (short(v.fact) || (v.fact === null && v.participants?.length === 0)) && Array.isArray(v.participants) && v.participants.length<=10 && v.participants.every(short)) return {fact:v.fact,participants:v.participants};
   throw Error("Model returned invalid event");
 }
-export async function advanceLife(now=new Date()){
-  const day=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+export async function advanceLife(now=new Date(), allowed?: Selection){
+  const { day, active } = lifeWindow(now);
+  if (!active) return {day,status:"quiet_hours"};
   const db=database();
   for(const phase of phases){
     const claim=await fetch(db.url+"/erika_life_events?on_conflict=day,task",{method:"POST",headers:{...db.headers,Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify({day,task:phase})});
@@ -74,7 +83,31 @@ export async function advanceLife(now=new Date()){
     try {
       const history=await recentLife();
       const chat=phase==="memory" ? (await rows<{role:string;text:string}>("/messages?select=role,text&conversation_id=eq.main&type=eq.text&order=created_at.desc&limit=12")).reverse() : [];
-      const reply=await generateText(phase,[{role:"system",content:canon+" "+instructions[phase]},{role:"user",content:JSON.stringify({day,history,chat})}],700);
+      // Keep recent activity, social exchanges, and memories in separate context slices.
+      const encoder = new TextEncoder();
+      const bounded = <T,>(items:T[], bytes:number) => {
+        const result:T[] = [];
+        for (const item of [...items].reverse()) {
+          const size = encoder.encode(JSON.stringify(item)).byteLength + 1;
+          if (size > bytes) continue;
+          result.unshift(item);
+          bytes -= size;
+        }
+        return result;
+      };
+      const context = {
+        day,
+        activities: bounded(history.filter(event => event.task === "background"), 2300),
+        social: bounded(history.filter(event => event.task === "social"), 3500),
+        memories: bounded(history.filter(event => event.task === "memory"), 2800),
+        chat: bounded(chat, 1400),
+      };
+      const payload = JSON.stringify(context);
+      const system = canon + " " + instructions[phase];
+      if (encoder.encode(system + payload).byteLength > lifeBudget.contextBytes) throw Error("Life context exceeds budget");
+      const reply = await generateText(phase, [
+        {role:"system",content:system},{role:"user",content:payload},
+      ], lifeBudget.outputTokens, lifeBudget.timeoutMs, allowed);
       content=parseEvent(phase,reply);
     } catch(error) {
       const failed=await fetch(claimedPath,{method:"PATCH",headers:db.headers,body:JSON.stringify({status:"failed"})});

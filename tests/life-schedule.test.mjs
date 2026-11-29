@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import { lifeWindow } from "../lib/life-schedule.ts";
+
+test("Portland quiet hours and day boundaries follow daylight saving time", () => {
+  assert.deepEqual(lifeWindow(new Date("2026-11-29T03:59:00Z")), {day:"2026-11-28",active:true});
+  assert.deepEqual(lifeWindow(new Date("2026-11-29T04:00:00Z")), {day:"2026-11-28",active:false});
+  assert.deepEqual(lifeWindow(new Date("2026-11-29T08:00:00Z")), {day:"2026-11-29",active:false});
+  assert.equal(lifeWindow(new Date("2026-07-15T15:59:00Z")).active,false);
+  assert.equal(lifeWindow(new Date("2026-07-15T16:00:00Z")).active,true);
+  assert.equal(lifeWindow(new Date("2026-11-29T17:00:00Z")).active,true);
+});
+
+test("three simulated days carry context forward and replays spend no calls", async t => {
+  const {advanceLife} = await import("../lib/life-engine.ts");
+  const env = {SUPABASE_URL:"https://test.invalid", SUPABASE_SECRET_KEY:"sb_secret_fixture", OPENAI_API_KEY:"fixture"};
+  const before = {...process.env};
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const key of Object.keys(env)) {
+      if (before[key] === undefined) delete process.env[key];
+      else process.env[key] = before[key];
+    }
+  });
+  const events = new Map();
+  const inputs = [];
+  const tasks = ["background", "social", "memory"];
+  t.mock.method(globalThis, "fetch", async (input, init = {}) => {
+    const url = new URL(input);
+    const data = init.body ? JSON.parse(init.body) : {};
+    if (url.hostname === "api.openai.com") {
+      const context = JSON.parse(data.messages[1].content);
+      inputs.push(context);
+      assert.equal(data.max_completion_tokens,500);
+      const event = [
+        {activity:"Yoga",mood:"calm",energy:"high",nextPlan:"Invite Bella"},
+        {topic:"Yoga",turns:[{speaker:"Erika",text:"Want to join?"},{speaker:"Bella",text:"Yes."}],outcome:"Yoga with Bella"},
+        {fact:"Bella enjoys yoga with Erika",participants:["Bella"]},
+      ][(inputs.length-1)%3];
+      return Response.json({choices:[{message:{content:JSON.stringify(event)}}]});
+    }
+    if (url.pathname.endsWith("/erika_model_routes")) return Response.json(tasks.map(task=>({task,provider:"openai",model:"gpt-4o-mini"})));
+    if (url.pathname.endsWith("/messages")) return Response.json([]);
+    const day = url.searchParams.get("day")?.slice(3);
+    const task = url.searchParams.get("task");
+    if (init.method === "POST") {
+      const id = data.day+data.task;
+      if (events.has(id)) return Response.json([]);
+      const row = {...data,status:"running",attempts:1,created_at:new Date().toISOString()};
+      events.set(id,row);
+      return Response.json([row]);
+    }
+    if (init.method === "PATCH") {
+      const row = events.get(day+task.slice(3));
+      Object.assign(row,data);
+      return Response.json([row]);
+    }
+    if (day) return Response.json([events.get(day+task.slice(3))]);
+    return Response.json([...events.values()].reverse().filter(row=>row.status==="done" &&
+      (task==="eq.memory" ? row.task==="memory" : row.task!=="memory")));
+  });
+  for (const date of ["2026-11-27","2026-11-28","2026-11-29"]) {
+    const clock = new Date(date+"T18:00:00Z");
+    assert.equal((await advanceLife(clock)).status,"done");
+    assert.equal((await advanceLife(clock)).status,"done");
+  }
+  assert.equal(inputs.length,9);
+  for (const i of [3,6]) {
+    const context=inputs[i];
+    assert.equal(context.activities.at(-1).content.nextPlan,"Invite Bella");
+    assert.equal(context.social.at(-1).content.outcome,"Yoga with Bella");
+    assert.equal(context.memories.at(-1).content.fact,"Bella enjoys yoga with Erika");
+  }
+  assert.equal((await advanceLife(new Date("2026-11-30T06:00:00Z"))).status,"quiet_hours");
+  assert.equal(inputs.length,9);
+});

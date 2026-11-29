@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { LifeEvent } from "@/lib/life-engine";
+import type { LifeAttempt, LifeEvent } from "@/lib/life-engine";
 
 export default function LifeActivity() {
   const [events, setEvents] = useState<LifeEvent[]>();
+  const [attempts, setAttempts] = useState<LifeAttempt[]>([]);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -13,6 +14,7 @@ export default function LifeActivity() {
         if (!response.ok) throw Error("Could not load activity");
         const data = await response.json();
         setEvents(data.events);
+        setAttempts(data.attempts);
       })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
@@ -23,6 +25,14 @@ export default function LifeActivity() {
     {failed && <p role="status">Activity couldn’t be loaded.</p>}
     {!failed && !events && <p role="status">Loading activity…</p>}
     {events?.length === 0 && <p>No activity yet.</p>}
+    {attempts.length > 0 && <details className="mt-3 text-sm">
+      <summary className="cursor-pointer">Recent worker runs</summary>
+      <ul className="my-2 space-y-1">
+        {attempts.map(run => <li key={run.day + run.task}>
+          {run.day} · {run.task} · {run.status} · {run.attempts} of 2 attempts
+        </li>)}
+      </ul>
+    </details>}
     {events?.map(({ day, task, content }) => <article key={day + task} className="border-b border-neutral-700 py-4">
       <p className="text-sm text-neutral-400">{day}</p>
       {"activity" in content && <>

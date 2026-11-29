@@ -59,9 +59,13 @@ try {
   console.log("LIVE DIRECT MODEL PASS");
   const tickOptions = { headers: { Authorization: "Bearer " + secret } };
   const run = await json("/api/life/tick", tickOptions);
+  if (run.status === "quiet_hours") {
+    console.log("LIVE WORKER CHECK DEFERRED DURING PORTLAND QUIET HOURS");
+  } else {
   assert.equal(run.status, "done");
   assert.equal((await json("/api/life/tick", tickOptions)).status, "done");
   console.log("LIVE BACKGROUND SOCIAL AND MEMORY PASS");
+  }
 } finally {
   if (session.exitCode === null) {
     session.kill();

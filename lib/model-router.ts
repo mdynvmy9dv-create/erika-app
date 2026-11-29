@@ -1,3 +1,4 @@
+import process from "node:process";
 import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server.ts";
 export const tasks = ["direct", "background", "social", "memory"] as const;
 export type ModelTask = typeof tasks[number];
@@ -47,13 +48,16 @@ export async function saveSelection(task: ModelTask, selection: Selection) {
   if (!response.ok) throw Error("Could not save model settings. Check the model routes migration.");
 }
 // Every workflow supplies app-owned context and receives plain text.
-export async function generateText(task: ModelTask, messages: Turn[], maxTokens = 220) {
+export async function generateText(task: ModelTask, messages: Turn[], maxTokens = 220, timeoutMs = 60000, allowed?: Selection) {
   const selection = (await selections())[task];
+  if (allowed && (allowed.provider !== selection.provider || allowed.model !== selection.model)) {
+    throw Error("Selected model is outside the scheduler budget");
+  }
   const provider = providers()[selection.provider];
   if (!provider.available) throw Error("The selected model provider is not configured");
   const limit = selection.provider === "openai" ? {max_completion_tokens:maxTokens} : {max_tokens:maxTokens};
   const response = await fetch(provider.base.replace(/\/$/, "") + "/chat/completions", {
-    method:"POST", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(60000),
+    method:"POST", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(timeoutMs),
     headers:{"Content-Type":"application/json", ...(provider.key ? {Authorization:"Bearer " + provider.key} : {})},
     body:JSON.stringify({model:selection.model, messages, ...limit}),
   });
