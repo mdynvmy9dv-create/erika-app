@@ -33,14 +33,30 @@ for (const ext of ["jpg","png","webp"]) {
     process.exit(0);
   }
 }
-const start = await fetch(provider + "/predictions", {
-  method: "POST", headers: { ...headers, Prefer: "wait=25", "Cancel-After": "2m" },
-  body: JSON.stringify(erikaPhotoPrediction("Photorealistic casual portrait of Erika in a dark crew-neck sweater, sitting next to a cafe window, soft daylight, fully clothed, natural candid photography.",config)),
-  redirect: "error", signal: AbortSignal.timeout(35000),
-});
-console.log("REPLICATE PREDICTION HTTP", start.status);
-assert.ok(start.ok, "Replicate rejected the test prediction");
-let prediction = await start.json();
+const testInput = erikaPhotoPrediction("Photorealistic casual portrait of Erika in a dark crew-neck sweater, sitting next to a cafe window, soft daylight, fully clothed, natural candid photography.",config);
+let prediction;
+if (process.argv.includes("--recover")) {
+  let page = provider + "/predictions";
+  for (let index=0; page && index<3 && !prediction; index++) {
+    const url = new URL(page);
+    assert.equal(url.origin,"https://api.replicate.com");
+    const response = await fetch(url,{headers,redirect:"error",signal:AbortSignal.timeout(15000)});
+    assert.ok(response.ok,"Could not list existing Replicate predictions");
+    const list = await response.json();
+    prediction = list.results?.find(row => row.version===config.version && row.input?.prompt===testInput.input.prompt);
+    page = list.next;
+  }
+  assert.ok(prediction,"The previous approved prediction was not found. No new prediction was started.");
+  console.log("RECOVERED EXISTING REPLICATE PREDICTION");
+} else {
+  const start = await fetch(provider + "/predictions", {
+    method: "POST", headers: { ...headers, Prefer: "wait=25", "Cancel-After": "2m" },
+    body: JSON.stringify(testInput), redirect: "error", signal: AbortSignal.timeout(35000),
+  });
+  console.log("REPLICATE PREDICTION HTTP", start.status);
+  assert.ok(start.ok, "Replicate rejected the test prediction");
+  prediction = await start.json();
+}
 for (let poll=0; poll<42 && ["starting", "processing"].includes(prediction.status); poll++) {
   await sleep(2000);
   const progress = await fetch(provider + "/predictions/" + encodeURIComponent(prediction.id), {
@@ -60,7 +76,7 @@ const upload = await fetch(storage + "/object/erika-photos/" + filename, {
 assert.ok(upload.ok, "Private staging storage rejected the test image");
 const stored = await fetch(storage + "/object/authenticated/erika-photos/" + filename,{headers:key});
 assert.equal(stored.status,200);
-assert.deepEqual(Buffer.from(await stored.arrayBuffer()), bytes);
+assert.deepEqual(Buffer.from(await stored.arrayBuffer()), Buffer.from(bytes));
 assert.equal((await fetch(storage + "/object/public/erika-photos/" + filename)).ok,false);
 console.log("GENERATED PHOTO PRIVATE STORAGE PASS");
 console.log("PRIVATE REVIEW PHOTO /api/photos/" + filename);

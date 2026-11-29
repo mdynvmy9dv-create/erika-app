@@ -1,3 +1,4 @@
+import {downloadPhoto} from "../../../lib/photo-download.ts";
 import {activePhotoConfig} from "../../../lib/photo-model-config.ts";
 import webpush from "npm:web-push@3.6.7";
 import {companionDb,companionRpc} from "../../../lib/companion-storage.ts";
@@ -78,19 +79,8 @@ async function photo(day:string, state:State, settings:Settings, moment:string) 
   if(prediction.status!=="succeeded" || !await claim(day,"photo_status","pending",{photo_status:"saving"})) return false;
   try {
     const output=Array.isArray(prediction.output)?prediction.output[0]:prediction.output;
-    const source=new URL(output);
-    if(source.protocol!=="https:" || source.username || source.password || source.port ||
-       !(source.hostname==="replicate.delivery" || source.hostname.endsWith(".replicate.delivery"))) throw Error("Photo download rejected");
-    const image=await fetch(source,{redirect:"error",signal:AbortSignal.timeout(15000)});
-    const type=image.headers.get("content-type")?.split(";")[0]??"";
-    const max=8*1024*1024;
-    if(!image.ok || !image.body || !/^image\/(jpeg|png|webp)$/.test(type) || Number(image.headers.get("content-length"))>max) throw Error("Invalid photo response");
-    const reader=image.body.getReader(), parts:Uint8Array[]=[];
-    let size=0;
-    for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max){await reader.cancel();throw Error("Photo too large");}parts.push(value);}
-    if(!size)throw Error("Empty photo response");
-    const bytes=new Uint8Array(size);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.byteLength;}
-    const name="erika-life-"+day+"."+type.split("/")[1];
+    const { bytes, contentType:type, extension } = await downloadPhoto(output);
+    const name="erika-life-"+day+"."+extension;
     const url=Deno.env.get("SUPABASE_URL"), key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const stored=await fetch(url+"/storage/v1/object/erika-photos/"+name,{
       method:"POST",headers:{apikey:key!,Authorization:"Bearer "+key,"Content-Type":type,"x-upsert":"false"},body:bytes,

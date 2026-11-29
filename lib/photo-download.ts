@@ -1,5 +1,18 @@
 export const maxPhotoBytes = 8 * 1024 * 1024;
-const formats = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
+
+function imageFormat(bytes: Uint8Array) {
+  if (bytes.length >= 8 && [137,80,78,71,13,10,26,10].every((byte,i) => bytes[i] === byte)) {
+    return { contentType:"image/png",extension:"png" };
+  }
+  if (bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) {
+    return {contentType:"image/jpeg",extension:"jpg"};
+  }
+  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0,4)) === "RIFF" &&
+      String.fromCharCode(...bytes.slice(8,12)) === "WEBP") {
+    return {contentType:"image/webp",extension:"webp"};
+  }
+  throw Error("The generated photo did not contain supported image bytes");
+}
 
 export async function downloadPhoto(source: string) {
   const url = new URL(source);
@@ -7,10 +20,13 @@ export async function downloadPhoto(source: string) {
       !(url.hostname === "replicate.delivery" || url.hostname.endsWith(".replicate.delivery"))) {
     throw Error("The photo provider returned an unexpected download URL");
   }
+  // Some delivery objects use a generic binary content type.
   const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(15000) });
-  const contentType = response.headers.get("content-type")?.split(";")[0];
-  if (!response.ok || !response.body || !contentType || !Object.hasOwn(formats, contentType)) {
-    throw Error("The photo provider returned an unsupported image");
+  const type = response.headers.get("content-type")?.split(";")[0]?.toLowerCase();
+  if (!response.ok || !response.body) throw Error("Photo download returned HTTP " + response.status);
+  if (type && !["application/octet-stream","binary/octet-stream","image/jpeg","image/jpg","image/png","image/webp"].includes(type)) {
+    await response.body.cancel();
+    throw Error("The photo provider returned an unsupported image format");
   }
   if (Number(response.headers.get("content-length")) > maxPhotoBytes) {
     await response.body.cancel();
@@ -29,6 +45,8 @@ export async function downloadPhoto(source: string) {
     }
     chunks.push(value);
   }
-  if (!total) throw Error("The generated photo was empty");
-  return { bytes: Buffer.concat(chunks, total), contentType, extension: formats[contentType as keyof typeof formats] };
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk,offset);offset+=chunk.byteLength; }
+  return { bytes, ...imageFormat(bytes) };
 }

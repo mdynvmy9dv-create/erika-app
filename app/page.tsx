@@ -648,6 +648,7 @@ export default function Home() {
               <h1 className="font-semibold">Erika</h1>
               <a href="/admin" className="text-xs text-white/60">Model settings</a>
               <a href="/photos" className="ml-3 text-xs text-white/60">Photos</a>
+              <a href="/history" className="ml-3 text-xs text-white/60">History</a>
               <div className="flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-green-500" />
                 <p className="text-xs text-white/50">
