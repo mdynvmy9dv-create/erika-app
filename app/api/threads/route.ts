@@ -1,3 +1,5 @@
+import {worldContext} from "@/lib/shared-world-store";
+import {groupAudience} from "@/lib/shared-world";
 import {recentCharacterOutreach} from "@/lib/social-outreach";
 import {memoriesFromExplicitFact,memoriesFromTurn,recallCharacter,recordCharacterMemories,type MemoryCharacter} from "@/lib/character-memory";
 import {lifeWindow} from "@/lib/life-schedule";
@@ -58,7 +60,8 @@ export async function POST(request:Request) {
       }
       const remembered = await recallCharacter(speaker.toLowerCase() as MemoryCharacter,message,thread==="group").catch(()=>[]);
       const outreach = thread==="group" ? [] : await recentCharacterOutreach(thread).catch(()=>[]);
-      const context = socialReplyContext(thread,speaker,history,message,lifeWindow(new Date()).day,remembered,outreach.slice(0,3));
+      const world = await worldContext(thread==="group" ? groupAudience : ["alex",thread]).catch(()=>[]);
+      const context = socialReplyContext(thread,speaker,history,message,lifeWindow(new Date()).day,remembered,outreach.slice(0,3),world);
       const {reply,memory} = parseSocialReply(await generateText("direct",context,260,22000,budgetedRoute),message);
       const [saved] = await companionDb<SocialTurn[]>(rowPath+"&status=eq.pending",{
         method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({reply,status:"done"}),

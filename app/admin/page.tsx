@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import LifeActivity from "./life-activity";
 import KindroidArchive from "./kindroid-archive";
 import VisualWorld from "./visual-world";
+import WorldCalendar from "./world-calendar";
 import AppearanceStudio from "./appearance-studio";
 import WardrobeSettings from "./wardrobe-settings";
 import PhotoModel from "./photo-model";
@@ -44,6 +45,7 @@ export default function Admin(){
     <KindroidArchive />
     <PhotoModel />
     <VisualWorld />
+    <WorldCalendar />
     <AppearanceStudio />
     <WardrobeSettings />
     <CompanionDelivery />

@@ -1,3 +1,5 @@
+import {recordScheduledActivity,worldContext} from "./shared-world-store.ts";
+import {characterAudience} from "./shared-world.ts";
 import {establishRoutinePlaces} from "./visual-environments.ts";
 import {memoriesFromExperience,memoriesFromSharedExchange,recallCharacter,recordCharacterMemories} from "./character-memory.ts";
 import {readCloset,recentOutfits} from "./wardrobe-store.ts";
@@ -137,14 +139,17 @@ export async function advanceLife(now=new Date(), allowed?: Selection, reserve?:
         })),650),
       })).catch(() => undefined);
       const recollections = phase==="social" ? [] : await recallCharacter("erika",day).catch(()=>[]);
+      const world = await worldContext(phase==="social" ? characterAudience : ["erika","alex"]).catch(()=>[]);
       const context = phase === "social" ? {
         day,
         characters: socialCharacters,
+        ...(world.length ? {world:bounded(world,600)} : {}),
         sharedExchanges: bounded(sharedSocialHistory(history), 2700),
       } : {
         day,
         profile,
         wardrobe,
+        ...(world.length ? {world:bounded(world,600)} : {}),
         recollections: bounded(recollections,550),
         activities: bounded(erikaLifeContext(history).filter(event => event.task === "background"), 1500),
         social: bounded(history.filter(event => event.task === "social"), 2700),
@@ -172,6 +177,11 @@ export async function advanceLife(now=new Date(), allowed?: Selection, reserve?:
     if (phase === "background" && "activity" in content) {
       const routines = socialRoutines(day);
       await establishRoutinePlaces([routines.Bella.location,routines.Mia.location]).catch(()=>undefined);
+      await Promise.allSettled([
+        recordScheduledActivity("erika",day,content.activity),
+        recordScheduledActivity("bella",day,routines.Bella.activity,routines.Bella.location),
+        recordScheduledActivity("mia",day,routines.Mia.activity,routines.Mia.location),
+      ]);
       await recordCharacterMemories([
         ...memoriesFromExperience("erika",day,"Scheduled activity: "+content.activity),
         ...memoriesFromExperience("bella",day,"Scheduled activity: "+routines.Bella.activity+" at "+routines.Bella.location),

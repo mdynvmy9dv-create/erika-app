@@ -1,3 +1,4 @@
+import {worldContext} from "@/lib/shared-world-store";
 import {recallCharacter} from "@/lib/character-memory";
 import { getVisualEnvironment } from "@/lib/visual-environments";
 import { advanceWardrobe, learnOutfitPreference } from "@/lib/wardrobe-store";
@@ -144,6 +145,7 @@ export async function POST(req: Request) {
     }
     const imported = await companionDb<{memory:string}[]>("erika_imported_memories?select=memory&order=created_at.desc&limit=8").catch(() => []);
     const recollections = await recallCharacter("erika",userText).catch(()=>[]);
+    const world = await worldContext(["erika","alex"]).catch(()=>[]);
     const raw = await generateText("direct", [
           {
             role: "system",
@@ -163,6 +165,9 @@ ${JSON.stringify(profile)}
 
 RECENT LIFE AND MEMORIES:
 ${JSON.stringify(erikaLifeContext(life))}
+
+SHARED WORLD RECORDS VISIBLE TO ALEX AND ERIKA:
+${JSON.stringify(world)}
 
 PERSONAL RECOLLECTIONS:
 ${JSON.stringify(recollections)}
