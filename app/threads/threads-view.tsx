@@ -4,15 +4,16 @@ import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import type {CharacterOutreach} from "@/lib/social-outreach";
 import type {SocialThread,SocialTurn} from "@/lib/social-threads";
-import {ContactAvatar,GroupAvatar,TypingDots} from "../thread-ui";
+import {ContactAvatar,GroupAvatar,PhotoViewer,TypingDots} from "../thread-ui";
 import {MessengerIcon,MessengerTabs} from "../messenger-ui";
+import type {RequestedPhoto} from "@/lib/requested-photos";
 import type {InboxRow,InboxThread} from "@/lib/inbox";
 import {updateInbox} from "../inbox-client";
 import {VoiceDraft} from "../voice-tools";
 
 const labels = {bella:"Bella",mia:"Mia",group:"Erika, Bella & Mia"};
 const threads:SocialThread[] = ["bella","mia","group"];
-type ThreadData = {turns:SocialTurn[];outreach:CharacterOutreach[];inbox?:InboxRow};
+type ThreadData = {turns:SocialTurn[];outreach:CharacterOutreach[];inbox?:InboxRow;photos?:RequestedPhoto[]};
 type Preview = {text:string;at?:string;incoming?:boolean};
 const dateLabel = (at:string) => new Date(at).toLocaleDateString([], {dateStyle:"medium"});
 const clock = (at:string) => new Date(at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
@@ -34,6 +35,8 @@ export default function Threads({thread}:{thread?:SocialThread}) {
   const inboxWrite = useRef(0);
   const swipe = useRef<{key:string;x:number;y:number}|null>(null);
   const [conversations,setConversations] = useState<Partial<Record<SocialThread,ThreadData>>>({});
+  const [photoApproval,setPhotoApproval] = useState<{request:string;id:string}>();
+  const [photo,setPhoto] = useState("");
   const [draft,setDraft] = useState("");
   const [status,setStatus] = useState("");
   const [sending,setSending] = useState(false);
@@ -88,6 +91,11 @@ export default function Threads({thread}:{thread?:SocialThread}) {
 
   async function send() {
     if (!thread || !draft.trim() || sending) return;
+    if (thread!=="group" && /\b(?:photo|pic|picture|selfie)s?\b/i.test(draft) &&
+        /\b(?:send|show|take|snap|see|want|can|could|please|another)\b/i.test(draft)) {
+      setPhotoApproval({request:draft.trim(),id:crypto.randomUUID()});
+      return;
+    }
     setSending(true);
     setStatus("");
     const body = {id:crypto.randomUUID(),thread,message:draft.trim()};
@@ -100,10 +108,30 @@ export default function Threads({thread}:{thread?:SocialThread}) {
       }
       setConversations(current=>{
         const previous = current[thread];
-        return {...current,[thread]:{outreach:previous?.outreach ?? [],turns:[...(previous?.turns ?? []).filter(turn=>turn.id!==row.id),row]}};
+        return {...current,[thread]:{...previous,outreach:previous?.outreach ?? [],turns:[...(previous?.turns ?? []).filter(turn=>turn.id!==row.id),row]}};
       });
       setDraft("");
     } catch(error) {setStatus(error instanceof Error ? error.message : "Unable to send.");}
+    finally {setSending(false);}
+  }
+
+  async function queuePhoto() {
+    if (!thread || thread==="group" || !photoApproval || sending) return;
+    setSending(true);
+    setStatus("");
+    try {
+      const response=await fetch("/api/threads/photo",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({thread,id:photoApproval.id,message:photoApproval.request,approve:true})});
+      const row=await response.json();
+      if (!response.ok) throw Error(row.error);
+      setConversations(current=>{
+        const previous=current[thread];
+        return {...current,[thread]:{...previous,turns:previous?.turns??[],outreach:previous?.outreach??[],
+          photos:[row,...(previous?.photos??[]).filter(item=>item.id!==row.id)]}};
+      });
+      setPhotoApproval(undefined);
+      setDraft("");
+    } catch (error) {setStatus(error instanceof Error ? error.message : "Photo request unavailable.");}
     finally {setSending(false);}
   }
 
@@ -184,8 +212,12 @@ export default function Threads({thread}:{thread?:SocialThread}) {
 
   const pending = [...(data?.turns ?? [])].reverse().find(row=>row.status==="pending" && row.reply_working_at && Date.now()-Date.parse(row.reply_working_at)<65000);
   const messages = [
-    ...(data?.turns.map(turn=>({at:turn.created_at,turn,note:null})) ?? []),
-    ...(data?.outreach.map(note=>({at:note.created_at,note,turn:null})) ?? []),
+    ...(data?.turns.map(turn=>({at:turn.created_at,turn,note:null,job:null,delivery:false})) ?? []),
+    ...(data?.outreach.map(note=>({at:note.created_at,note,turn:null,job:null,delivery:false})) ?? []),
+    ...(data?.photos?.flatMap(job=>[
+      {at:job.created_at,turn:null,note:null,job,delivery:false},
+      ...(job.delivered_at ? [{at:job.delivered_at,turn:null,note:null,job,delivery:true}] : []),
+    ]) ?? []),
   ].sort((a,b)=>a.at.localeCompare(b.at));
   const profile = thread==="group" ? "/contacts?group=1" : "/contacts?person="+thread;
   return <main className="chat-shell">
@@ -197,8 +229,14 @@ export default function Threads({thread}:{thread?:SocialThread}) {
       </Link>
     </header>
     <section className="chat-scroll space-y-2" aria-label={labels[thread]} aria-live="polite">
-      {messages.map(({at,turn,note},index)=><div key={note ? note.character_id+note.day : turn?.id}>
+      {messages.map(({at,turn,note,job,delivery},index)=><div key={note ? note.character_id+note.day : turn?.id ?? job?.id+(delivery ? ":photo" : ":request")}>
         {(index===0 || dateLabel(messages[index-1].at)!==dateLabel(at)) && <p className="message-day">{dateLabel(at)}</p>}
+        {job && !delivery && <article>
+          <p className="chat-bubble chat-outgoing">{job.request_text}</p>
+          {job.status!=="done" && <p className="text-right text-xs text-[var(--hint)]">{job.status==="failed" ? "Photo unavailable" : "Photo request pending"}</p>}
+        </article>}
+        {job?.image_path && delivery && <button type="button" aria-label={"Open photo from "+labels[thread]} className="block overflow-hidden rounded-2xl"
+          onClick={()=>setPhoto(job.image_path ?? "")}><img src={job.image_path} alt={"Photo from "+labels[thread]} className="max-h-60 w-40 object-cover"/></button>}
         {note && <article><p className="chat-bubble chat-incoming">{note.message}</p></article>}
         {turn && <article className="space-y-1">
           {!turn.initiated_by_character && <div><p className="chat-bubble chat-outgoing">{turn.message}</p><time className="block text-right text-[10px] text-[var(--hint)]" dateTime={at}>{clock(at)}</time></div>}
@@ -211,6 +249,14 @@ export default function Threads({thread}:{thread?:SocialThread}) {
       <div ref={end}/>
     </section>
     {status && <p role="status" className="px-4 py-1 text-sm">{status}</p>}
+    {photo && <PhotoViewer src={photo} close={()=>setPhoto("")}/>}
+    {photoApproval && <div className="mx-3 mb-2 grid gap-2 rounded-xl bg-[var(--panel)] p-3" role="group" aria-label="Confirm photo generation">
+      <p className="text-sm">Generate this photo using your existing photo allowance?</p>
+      <div className="flex flex-wrap gap-3 text-sm text-[var(--accent)]">
+        <button type="button" disabled={sending} className="min-h-9 font-semibold" onClick={()=>void queuePhoto()}>Generate photo</button>
+        <button type="button" disabled={sending} className="min-h-9" onClick={()=>setPhotoApproval(undefined)}>Cancel</button>
+      </div>
+    </div>}
     <form className="chat-composer" onSubmit={event=>{event.preventDefault();void send();}}>
       <input aria-label="Message" placeholder="Message" className="min-w-0 flex-1 rounded-full border border-neutral-500/40 px-4 py-2" value={draft}
         maxLength={1600} onChange={event=>setDraft(event.target.value)} />

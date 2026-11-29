@@ -1,3 +1,4 @@
+import {drainRequestedPhotos} from "./requested-photos.ts";
 import {drainSocialReplies} from "../../../lib/social-reply-worker.ts";
 import {lifeWindow} from "../../../lib/life-schedule.ts";
 import {advanceWorldCalendar} from "../../../lib/world-calendar-worker.ts";
@@ -73,6 +74,12 @@ Deno.serve(async request => {
       return Response.json({ status: provider.ok ? "provider_ok" : "provider_error", providerStatus: provider.status }, {
         status: provider.ok ? 200 : 503,
       });
+    }
+    if (command?.check === "queue") {
+      const now=new Date();
+      const [replies]=await Promise.all([drainSocialReplies(now),drainRequestedPhotos(now).catch(()=>undefined)]);
+      const pushes=lifeWindow(now).active ? await pushInbox(now).catch(()=>0) : 0;
+      return Response.json({status:"queue_checked",replies,pushes});
     }
     await advanceWardrobe().catch(() => console.warn("Wardrobe update unavailable"));
     if (!command?.check) await advanceWorldCalendar().catch(()=>console.warn("World calendar update unavailable"));

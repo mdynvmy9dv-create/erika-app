@@ -1,3 +1,4 @@
+import {recentRequestedPhotos} from "@/lib/requested-photos";
 import {after} from "next/server";
 import {inboxRows} from "@/lib/inbox";
 import {recentCharacterOutreach} from "@/lib/social-outreach";
@@ -17,8 +18,11 @@ export async function GET(request:Request) {
   if (!isSocialThread(thread)) return Response.json({error:"Choose a conversation."},{status:400,headers});
   try {
     const [inbox] = await inboxRows(thread).catch(()=>[]);
-    const [turns,outreach] = await Promise.all([recentSocialTurns(thread),thread==="group" ? [] : recentCharacterOutreach(thread)]);
-    return Response.json({turns,outreach,inbox},{headers});
+    const [turns,outreach,photos] = await Promise.all([
+      recentSocialTurns(thread),thread==="group" ? [] : recentCharacterOutreach(thread),
+      thread==="group" ? [] : recentRequestedPhotos(thread).catch(()=>[]),
+    ]);
+    return Response.json({turns,outreach,inbox,photos},{headers});
   } catch {
     return Response.json({error:"Conversation unavailable."},{status:503,headers});
   }
