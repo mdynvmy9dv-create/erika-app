@@ -96,6 +96,9 @@ Deno.serve(async request => {
     if (command?.check === "mia_portrait_candidates" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") return Response.json(await auditMiaPortraitHistory(true));
     if (command?.check === "mia_portrait_audit") return Response.json(await auditMiaPortraitHistory());
     if (command?.check === "mia_portrait") return Response.json({status:await reuseApprovedMiaPortrait()});
+    if (command?.check==="text_queue" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
+      return Response.json(await drainSocialReplies(new Date()),{headers:{"Cache-Control":"private, no-store"}});
+    }
     if (command?.check === "queue") {
       const now=new Date();
       const [replies]=await Promise.all([drainSocialReplies(now),drainRequestedPhotos(now).catch(()=>undefined)]);

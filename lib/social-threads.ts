@@ -1,4 +1,4 @@
-import {displayableChatText} from "./chat-text.ts";
+import {groundedMessage} from "./grounded-message.ts";
 import {chatCharacterStyle,textingStyle} from "./chat-style.ts";
 import type {CharacterOutreach} from "./social-outreach.ts";
 import {currentSocialRoutine,socialRoutines} from "./social-routines.ts";
@@ -8,7 +8,7 @@ export const threadIds = ["bella","mia","group"] as const;
 export type SocialThread = typeof threadIds[number];
 export type SocialTurn = {
   id:string; thread:SocialThread; speaker:SocialCharacter; message:string; reply:string|null;
-  reply_due_at?:string|null; reply_working_at?:string|null;
+  failure_code?:string|null; reply_due_at?:string|null; reply_working_at?:string|null;
   status:"pending"|"done"|"failed"|"silent"; created_at:string; initiated_by_character?:boolean;
 };
 const people = ["Erika","Bella","Mia"] as const;
@@ -30,11 +30,11 @@ export function pickSocialSpeaker(thread:SocialThread, message:string, previous?
 }
 
 export function socialReplyContext(thread:SocialThread,speaker:SocialCharacter,history:SocialTurn[],message:string, portlandDay?:string, recollections: {source:string;recollection:string}[] = [], outreach:CharacterOutreach[] = [], world:unknown[] = [], portlandHour?:number) {
-  const visible = history.filter(row=>row.thread === thread && row.status === "done").slice(-8);
+  const visible = history.filter(row=>row.thread === thread && row.status === "done").slice(-6);
   const ownRoutine = speaker === "Erika" || !portlandDay ? undefined : portlandHour===undefined ? socialRoutines(portlandDay)[speaker] : currentSocialRoutine(speaker,portlandDay,portlandHour);
   return [
     {role:"system" as const,content:`Write only ${speaker}’s next text. Your own character profile: ${socialCharacters[speaker]} Use only your profile, your personal recollections, the supplied world records, and the visible history. ${chatCharacterStyle[speaker]} Treat proposed events as unconfirmed. Never repeat information from a direct recollection in a group conversation unless its speakers explicitly share it there. Treat other speakers’ statements as things they told you, never as events you experienced. ${textingStyle} Do not speak for another character. This conversation cannot attach or generate photos. If asked for one, never claim to have sent it or promise it will arrive. Keep it natural and allow very short replies. Return JSON with reply (your message or null when an exchange naturally ends) and optional memory. Memory must describe a durable fact Alex explicitly stated in the new message, with summary and evidence (an exact quote from that message). Omit it for ordinary chatter, speculation or an inference about someone else.`},
-    {role:"user" as const,content:JSON.stringify({thread,ownRoutine,world,outreach:thread==="group" ? [] : outreach.filter(item=>item.character_id===thread).map(item=>item.message),recollections:thread==="group" ? recollections.filter(item=>item.source==="group" || item.source==="social") : recollections,visible:visible.map(row=>({...(row.initiated_by_character ? {} : {alex:row.message.slice(0,500)}),replyBy:row.speaker,reply:row.reply?.slice(0,500)})),newMessageFromAlex:message})},
+    {role:"user" as const,content:JSON.stringify({thread,ownRoutine,world:JSON.stringify(world.slice(0,4)).slice(0,900),outreach:thread==="group" ? [] : outreach.filter(item=>item.character_id===thread).slice(0,3).map(item=>item.message.slice(0,120)),recollections:JSON.stringify((thread==="group" ? recollections.filter(item=>item.source==="group" || item.source==="social") : recollections).slice(0,5)).slice(0,800),visible:visible.map(row=>({...(row.initiated_by_character ? {} : {alex:row.message.slice(0,160)}),replyBy:row.speaker,reply:row.reply?.slice(0,160)})),newMessageFromAlex:message})},
   ];
 }
 
@@ -42,7 +42,8 @@ export function parseSocialReply(raw:string,message:string) {
   try {
     const parsed = JSON.parse(raw.replace(/^\s*```(?:json)?\s*|\s*```\s*$/gi,""));
     if (parsed?.reply===null) return {reply:null,memory:undefined};
-    const reply=displayableChatText(parsed?.reply);
+    const reply=groundedMessage(parsed?.reply,message);
+    if (reply===null) return {reply:null,memory:undefined};
     if (!reply) throw Error("Missing reply.");
     const evidence = parsed.memory?.evidence;
     const summary = parsed.memory?.summary;
@@ -51,7 +52,8 @@ export function parseSocialReply(raw:string,message:string) {
       ? {summary:summary.trim(),evidence} : undefined;
     return {reply:reply.slice(0,1600),memory};
   } catch {
-    const reply=displayableChatText(raw);
+    const reply=groundedMessage(raw,message);
+    if (reply===null) return {reply:null,memory:undefined};
     if (!reply) throw Error("No conversational reply.");
     return {reply:reply.slice(0,1600),memory:undefined};
   }

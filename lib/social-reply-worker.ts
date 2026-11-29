@@ -4,7 +4,7 @@ import {recentCharacterOutreach} from "./social-outreach.ts";
 import {memoriesFromExplicitFact,memoriesFromTurn,recallCharacter,recordCharacterMemories,type MemoryCharacter} from "./character-memory.ts";
 import {portlandTime} from "./life-schedule.ts";
 import {companionDb} from "./companion-storage.ts";
-import {generateText,selections} from "./model-router.ts";
+import {generateText,selections,TextBudgetUnavailable} from "./model-router.ts";
 import {parseSocialReply,socialReplyContext,type SocialThread,type SocialTurn} from "./social-threads.ts";
 
 export const socialTurnTable="erika_social_turns";
@@ -43,8 +43,14 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
     });
     if (saved) await recordCharacterMemories([...memoriesFromTurn(saved),...(memory ? memoriesFromExplicitFact(saved,memory) : [])]).catch(()=>undefined);
     return !!saved;
-  } catch {
-    await companionDb(owner,{method:"PATCH",body:JSON.stringify({status:"failed"})});
+  } catch (error) {
+    const message=error instanceof Error ? error.message : "";
+    const reason=error instanceof TextBudgetUnavailable ? "budget_or_duplicate"
+      : message.includes("context envelope") ? "context_limit"
+      : /conversational reply|Missing reply/.test(message) ? "invalid_output"
+      : "reply_failed";
+    console.warn("text_failure",JSON.stringify({route:row.thread,reason}));
+    await companionDb(owner,{method:"PATCH",body:JSON.stringify({status:"failed",failure_code:reason})});
     return false;
   }
 }

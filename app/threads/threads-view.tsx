@@ -195,11 +195,11 @@ export default function Threads({thread}:{thread?:SocialThread}) {
                 {item.key==="group" ? <GroupAvatar/> : <ContactAvatar name={item.label}/>}
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center justify-between gap-2">
-                    <span className={"truncate text-[15px] "+(unreadCount ? "font-bold" : "font-semibold")}>{item.label}</span>
-                    {item.at && <time className="shrink-0 text-[11px] text-[var(--hint)]" dateTime={item.at}>{clock(item.at)}</time>}
+                    <span className={"truncate text-[17px] "+(unreadCount ? "font-bold" : "font-semibold")}>{item.label}</span>
+                    {item.at && <time className="shrink-0 text-[12px] text-[var(--hint)]" dateTime={item.at}>{clock(item.at)}</time>}
                   </span>
                   <span className="flex items-center justify-between gap-2">
-                    <small className="line-clamp-2 text-[13px] leading-tight">{item.text}</small>
+                    <small className="line-clamp-2 text-[15px] leading-tight">{item.text}</small>
                     {unreadCount>0 && <span className="unread-count" aria-label={unreadCount+" unread"}>{unreadCount}</span>}
                   </span>
                 </span>
@@ -253,7 +253,7 @@ export default function Threads({thread}:{thread?:SocialThread}) {
           {!turn.initiated_by_character && <div><p className="chat-bubble chat-outgoing">{turn.message}</p><time className="block text-right text-[10px] text-[var(--hint)]" dateTime={at}>{clock(at)}</time></div>}
           {turn.reply && <>{thread==="group" && <div className="flex items-center gap-2 px-1 text-xs font-semibold text-[var(--hint)]"><span className="group-speaker"><ContactAvatar name={turn.speaker}/></span>{turn.speaker}</div>}
             <p className="chat-bubble chat-incoming">{turn.reply}</p></>}
-          {turn.status==="failed" && <p className="text-right text-xs text-[var(--hint)]">Reply unavailable</p>}
+          {turn.status==="failed" && <p className="text-right text-xs text-[var(--hint)]">{turn.failure_code==="budget_or_duplicate" ? "Text allowance unavailable. Your message is saved." : "Your message is saved. The reply couldn’t load."}</p>}
         </article>}
       </div>)}
       {pending && <TypingDots name={pending.speaker}/>}

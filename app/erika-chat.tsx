@@ -263,6 +263,10 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       setAvailabilityNote("");
 
       if (!chatResponse.ok) {
+        if (chatData.code==="budget_or_duplicate") {
+          setAvailabilityNote("Text allowance is unavailable or this message was already processed. Your message is saved.");
+          return;
+        }
         throw new Error(chatData.error || "Chat request failed");
       }
 
@@ -289,7 +293,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
 
       throw new Error("Unexpected chat reply");
     } catch {
-      setAvailabilityNote("Reply unavailable. Try sending again.");
+      setAvailabilityNote("Your message is saved, but Erika’s reply couldn’t load.");
     } finally {
       setActivity("idle");
     }
@@ -626,7 +630,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       {availabilityNote && <p role="status" className="px-4 py-1 text-sm opacity-70">{availabilityNote}</p>}
       <form className="chat-composer" onSubmit={event=>{event.preventDefault();void sendMessage();}}>
         <Link href="/photos" aria-label="Photo gallery" className="icon-control !min-w-9"><MessengerIcon name="photos"/></Link>
-        <textarea aria-label="Message" value={input} onChange={event=>setInput(event.target.value)}
+        <textarea aria-label="Message" maxLength={1600} value={input} onChange={event=>setInput(event.target.value)}
           onKeyDown={event=>{if (event.key==="Enter" && !event.shiftKey && !event.nativeEvent.isComposing){event.preventDefault();void sendMessage();}}}
           rows={1} placeholder="Message" className="max-h-32 min-w-0 flex-1 resize-none rounded-full border border-neutral-500/40 px-4 py-2"/>
         <VoiceDraft compact onTranscript={text=>setInput(current=>current ? current+" "+text : text)}/>

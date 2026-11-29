@@ -25,7 +25,7 @@ const iconPaths = {
 
 export type IconName = keyof typeof iconPaths;
 export function MessengerIcon({name}:{name:IconName}) {
-  return <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[name]}/></svg>;
+  return <svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[name]}/></svg>;
 }
 
 const tabs = [

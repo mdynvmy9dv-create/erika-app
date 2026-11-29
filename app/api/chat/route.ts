@@ -1,5 +1,6 @@
 import {formatMainTranscript,readMainTranscript} from "@/lib/main-conversation";
 import {supportedStagingText} from "@/lib/grok-staging";
+import {groundedMessage} from "@/lib/grounded-message";
 import {displayableChatText} from "@/lib/chat-text";
 import {gymOutfitChangeRequested} from "@/lib/photo-request-intent";
 import {conversationPlan,planInstructions} from "@/lib/conversation-plan";
@@ -85,8 +86,8 @@ export async function POST(req: Request) {
     const body = await req.json();
     const userText = getUserText(body);
 
-    if (!userText) {
-      return Response.json({ error: "Message is required" }, { status: 400 });
+    if (!userText || userText.length>1600) {
+      return Response.json({ error: "Enter a message up to 1,600 characters." }, { status: 400 });
     }
 
     if (looksLikePhotoRequest(userText)) return Response.json({type:"photo",photo_request:userText});
@@ -133,7 +134,7 @@ export async function POST(req: Request) {
 
     await addDiary(`He said: "${userText}"`, outfit);
 
-    const conversationContext = formatMainTranscript(transcript.slice(-12));
+    const conversationContext = formatMainTranscript(transcript.slice(-7),250).slice(-1500);
     const now = new Date();
     const { day, active } = lifeWindow(now);
     const scene = life.find(event => event.day === day && event.task === "background");
@@ -166,7 +167,7 @@ If he gifted clothes, thank him and you now own them.
 Use the diary when he asks what happened earlier. Use saved life events and memories as context. Avoid claiming that unconfirmed events have happened.
 
 CHARACTER PROFILE:
-${JSON.stringify(profile)}
+${JSON.stringify(profile).slice(0,1400)}
 
 RECENT LIFE AND MEMORIES:
 ${JSON.stringify(erikaLifeContext(life).slice(0,4)).slice(0,1400)}
@@ -204,8 +205,12 @@ Return JSON only:
     }
 
     if (parsed?.type==="silent" && parsed.message===null) return Response.json({type:"silent"});
-    const reply=displayableChatText(parsed?.message);
-    if (!reply) return Response.json({error:"Reply unavailable."},{status:502});
+    const reply=groundedMessage(parsed?.message ?? (!parsed ? raw : undefined),userText);
+    if (reply===null) return Response.json({type:"silent"});
+    if (!reply) {
+      console.warn("text_failure",JSON.stringify({route:"erika",reason:"invalid_output"}));
+      return Response.json({error:"Erika’s reply couldn’t be shown. Your message is saved.",code:"invalid_output"},{status:502});
+    }
 
     if (typeof parsed?.plan?.invitation === "string") {
       const alex=transcript.filter(turn=>turn.role==="user").map(turn=>turn.content);
@@ -223,7 +228,10 @@ Return JSON only:
       message: reply,
     });
   } catch (error) {
-    if (error instanceof TextBudgetUnavailable) return Response.json({error:"Text allowance unavailable."},{status:409});
+    if (error instanceof TextBudgetUnavailable) {
+      console.warn("text_failure",JSON.stringify({route:"erika",reason:"budget_or_duplicate"}));
+      return Response.json({error:"A reply couldn’t start because the text allowance is unavailable or this message was already processed.",code:"budget_or_duplicate"},{status:409});
+    }
     console.error("CHAT ROUTE ERROR:", error);
     return Response.json(
       {
