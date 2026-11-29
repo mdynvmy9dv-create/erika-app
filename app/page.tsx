@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ListenToReply, VoiceDraft } from "./voice-tools";
+import {ContactAvatar,TypingDots} from "./thread-ui";
+import Link from "next/link";
 
 type Message =
   | {
@@ -22,6 +24,8 @@ type Message =
 type Activity = "idle" | "typing" | "photo";
 
 export default function Home() {
+  const [photo,setPhoto] = useState("");
+  const [playback,setPlayback] = useState<number>();
   const [messages, setMessages] = useState<Message[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
 
@@ -305,7 +309,9 @@ export default function Home() {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            prompt: photoPrompt,
+            prompt: chatData.photo_request ? chatData.photo_prompt : photoPrompt,
+            photoRequest: chatData.photo_request,
+            requestId: crypto.randomUUID(),
           }),
         });
 
@@ -635,130 +641,47 @@ export default function Home() {
   // --------------------------------------------------
 
   return (
-    <main className="min-h-[100dvh] bg-black text-white flex flex-col">
-      {/* HEADER */}
-      <header className="sticky top-0 z-10 bg-black/90 backdrop-blur-xl border-b border-white/10 px-4 py-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="h-11 w-11 rounded-full bg-white/10 flex items-center justify-center font-semibold">
-              E
-            </div>
-
-            <div>
-              <h1 className="font-semibold">Erika</h1>
-              <a href="/admin" className="text-xs text-white/60">Model settings</a>
-              <a href="/photos" className="ml-3 text-xs text-white/60">Photos</a>
-              <a href="/history" className="ml-3 text-xs text-white/60">History</a>
-              <a href="/threads" className="ml-3 text-xs text-white/60">Conversations</a>
-              <div className="flex items-center gap-1.5">
-                <span className="h-2 w-2 rounded-full bg-green-500" />
-                <p className="text-xs text-white/50">
-                  {activity === "typing"
-                    ? "typing..."
-                    : activity === "photo"
-                    ? "taking a photo..."
-                    : "online"}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <button
-            onClick={startVoice}
-            className="rounded-full bg-white/10 px-4 py-2 text-sm font-medium"
-          >
-            Call
-          </button>
-        </div>
+    <main className="chat-shell">
+      <header className="chat-header grid grid-cols-[1fr_auto_1fr] items-center">
+        <Link href="/threads" className="justify-self-start text-blue-600 dark:text-blue-400">‹ Messages</Link>
+        <div className="flex flex-col items-center gap-1"><ContactAvatar name="Erika"/><h1 className="text-xs font-semibold">Erika</h1></div>
+        <button onClick={startVoice} className="justify-self-end rounded-full px-3 py-2 text-sm text-blue-600 dark:text-blue-400">Call</button>
       </header>
-
-      {/* MESSAGES */}
-      <section className="flex-1 overflow-y-auto px-4 py-6 space-y-4">
-        {messages.map((message, index) => {
-          if (message.type === "image") {
-            return (
-              <div key={index} className="flex justify-start">
-                <img
-                  src={message.image}
-                  alt="Erika"
-                  className="max-w-[88%] rounded-3xl object-cover"
-                />
-              </div>
-            );
-          }
-
-          const voiceMessage = message.source === "voice";
-
-          return (
-            <div
-              key={index}
-              className={
-                message.role === "user"
-                  ? "flex justify-end"
-                  : "flex justify-start"
-              }
-            >
-              <div
-                className={
-                  message.role === "user"
-                    ? "max-w-[82%] rounded-3xl rounded-br-lg bg-blue-600 px-4 py-3"
-                    : "max-w-[82%] rounded-3xl rounded-bl-lg bg-white/10 px-4 py-3"
-                }
-              >
-                <p>{message.text}</p>
-                {message.role === "assistant" && message.text.trim() && message.text.length <= 1000 && <ListenToReply text={message.text} />}
-                {voiceMessage && (
-                  <p className="mt-1 text-[10px] text-white/35">voice</p>
-                )}
-              </div>
-            </div>
-          );
-        })}
-
-        {activity !== "idle" && (
-          <div className="flex justify-start">
-            <div className="rounded-3xl rounded-bl-lg bg-white/10 px-4 py-3 text-white/50">
-              {activity === "photo" ? "Taking a photo..." : "•••"}
-            </div>
-          </div>
-        )}
-
-        <div ref={messagesEndRef} />
-      </section>
-
-      {availabilityNote && <p role="status" className="px-4 py-2 text-sm text-neutral-400">{availabilityNote}</p>}
-      {/* MESSAGE BOX */}
-      <footer
-        className="sticky bottom-0 bg-black/90 backdrop-blur-xl border-t border-white/10 px-3 pt-3"
-        style={{
-          paddingBottom: "max(12px, env(safe-area-inset-bottom))",
-        }}
-      >
-        <div className="mb-2"><VoiceDraft onTranscript={text => setInput(current => current ? current + " " + text : text)} /></div>
-        <div className="flex items-end gap-2">
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                sendMessage();
-              }
-            }}
-            rows={1}
-            placeholder="Message Erika..."
-            className="max-h-32 min-h-[46px] flex-1 resize-none rounded-3xl bg-white/10 px-4 py-3 outline-none"
-          />
-
-          <button
-            onClick={sendMessage}
-            disabled={activity !== "idle" || !input.trim()}
-            className="h-12 rounded-full bg-white px-5 font-semibold text-black disabled:opacity-30"
-          >
-            Send
+      <section className="chat-scroll space-y-2" aria-label="Conversation with Erika">
+        {messages.map((message, index)=>message.type==="image" ?
+          <button key={index} type="button" aria-label="Open photo" className="block overflow-hidden rounded-2xl" onClick={()=>setPhoto(message.image)}>
+            <img src={message.image} alt="Photo from Erika" className="max-h-60 w-40 object-cover"/>
           </button>
-        </div>
-      </footer>
+          : <article key={index} className="flex flex-col">
+            <p className={"chat-bubble "+(message.role==="user" ? "chat-outgoing" : "chat-incoming")}
+              onContextMenu={message.role==="assistant" && message.text.trim() && message.text.length<=1000 ? event=>{event.preventDefault();setPlayback(index);} : undefined}
+              tabIndex={message.role==="assistant" && message.text.length<=1000 ? 0 : undefined}
+              onKeyDown={event=>{if (message.role==="assistant" && (event.key==="ContextMenu" || (event.shiftKey && event.key==="F10"))) {event.preventDefault();setPlayback(index);}}}>
+              {message.text}
+            </p>
+            {playback===index && <div className="mt-1 flex w-fit items-start gap-2 rounded-xl border border-neutral-500/30 px-3 pb-2">
+              <ListenToReply text={message.text}/>
+              <button type="button" aria-label="Close playback actions" className="mt-2 text-sm" onClick={()=>setPlayback(undefined)}>×</button>
+            </div>}
+          </article>)}
+        {activity==="typing" && <TypingDots name="Erika"/>}
+        {activity==="photo" && <p className="chat-bubble chat-incoming" role="status">Taking a photo…</p>}
+        <div ref={messagesEndRef}/>
+      </section>
+      {photo && <div role="dialog" aria-modal="true" aria-label="Photo from Erika" className="fixed inset-0 z-50 grid place-items-center bg-black p-4"
+        onKeyDown={event=>{if (event.key==="Escape") setPhoto("");}}>
+        <img src={photo} alt="Photo from Erika" className="max-h-full max-w-full object-contain"/>
+        <button autoFocus onClick={()=>setPhoto("")} className="absolute right-4 top-[max(1rem,env(safe-area-inset-top))] rounded-full bg-neutral-800 px-4 py-2 text-white">Done</button>
+      </div>}
+      {availabilityNote && <p role="status" className="px-4 py-1 text-sm opacity-70">{availabilityNote}</p>}
+      <form className="chat-composer" onSubmit={event=>{event.preventDefault();void sendMessage();}}>
+        <Link href="/photos" aria-label="Photo gallery" className="shrink-0 rounded-full px-2 text-xl text-blue-600 dark:text-blue-400">+</Link>
+        <textarea aria-label="Message" value={input} onChange={event=>setInput(event.target.value)}
+          onKeyDown={event=>{if (event.key==="Enter" && !event.shiftKey && !event.nativeEvent.isComposing){event.preventDefault();void sendMessage();}}}
+          rows={1} placeholder="Message" className="max-h-32 min-w-0 flex-1 resize-none rounded-full border border-neutral-500/40 px-4 py-2"/>
+        <VoiceDraft compact onTranscript={text=>setInput(current=>current ? current+" "+text : text)}/>
+        <button aria-label="Send" disabled={activity!=="idle" || !input.trim()} className="size-9 shrink-0 rounded-full bg-blue-600 text-xl text-white disabled:opacity-40">↑</button>
+      </form>
     </main>
   );
 }

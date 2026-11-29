@@ -36,3 +36,10 @@ export async function worldId(key:string) {
   const encoded=Array.from(digest.slice(0,16),byte=>byte.toString(16).padStart(2,"0")).join("");
   return [encoded.slice(0,8),encoded.slice(8,12),encoded.slice(12,16),encoded.slice(16,20),encoded.slice(20)].join("-");
 }
+
+export async function saveConversationPlan(entry:WorldEntry) {
+  const [stored] = await companionDb<WorldEntry[]>("erika_world_current?id=eq."+entry.id+"&limit=1");
+  if (!stored) return appendWorld(entry);
+  if (stored.source !== entry.source || stored.state !== "proposed" || entry.state !== "confirmed") return;
+  return appendWorld({...entry,revision:stored.revision});
+}

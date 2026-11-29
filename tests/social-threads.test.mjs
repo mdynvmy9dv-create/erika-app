@@ -19,6 +19,6 @@ test("multi-day direct and group history preserve who was present", () => {
     for (const value of excluded) assert.ok(!prompt.includes(value));
   }
   assert.equal(pickSocialSpeaker("group","@Bella, are you free?","Erika"),"Bella");
-  assert.equal(pickSocialSpeaker("group","Any ideas?","Bella"),"Mia");
+  assert.equal(pickSocialSpeaker("group","Any ideas?","Bella",["Erika","Bella","Mia"],()=>0.4),"Bella");
   assert.equal(pickSocialSpeaker("mia","Bella, are you free?"),"Mia");
 });

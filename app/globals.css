@@ -24,3 +24,49 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+.chat-shell {
+  --bubble: #ececf1;
+  margin-inline: auto;
+  max-width: 44rem;
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  .chat-shell { --bubble: #27272a; }
+}
+.chat-header {
+  padding: max(0.65rem, env(safe-area-inset-top)) 1rem 0.65rem;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+.chat-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0.9rem; }
+.chat-composer {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.75rem max(0.5rem, env(safe-area-inset-bottom));
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+.chat-composer input, .chat-composer textarea { font-size: 16px; }
+.contact-avatar {
+  display: inline-grid; place-items: center; flex: none; width: 2.55rem; height: 2.55rem;
+  border-radius: 50%; overflow: hidden; background: #575e82; color: white; font-weight: 600;
+}
+.contact-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center 26%; }
+.chat-bubble {
+  width: fit-content; max-width: min(80%, 32rem); padding: 0.47rem 0.75rem;
+  border-radius: 1.05rem; font-size: 16px; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.chat-incoming { background: var(--bubble); border-bottom-left-radius: 0.38rem; }
+.chat-outgoing { background: #0866d4; color: white; border-bottom-right-radius: 0.38rem; margin-left: auto; }
+.typing-dots { display: flex; gap: 4px; padding-block: 0.8rem; }
+.typing-dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.35; }
+@media (prefers-reduced-motion: no-preference) {
+  .typing-dots i { animation: chat-pulse 1s ease-in-out infinite alternate; }
+  .typing-dots i:nth-child(2) { animation-delay: .15s; }
+  .typing-dots i:nth-child(3) { animation-delay: .3s; }
+}
+@keyframes chat-pulse { to { opacity: 0.75; transform: translateY(-2px); } }

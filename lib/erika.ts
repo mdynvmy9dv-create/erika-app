@@ -149,7 +149,8 @@ export function compilePhotoPromptFromState(state: ErikaState, outfit = clothing
 }
 
 export function looksLikePhotoRequest(text: string) {
-  return /(photo|pic|picture|selfie|send me|show me|let me see)/i.test(text);
+  return /\b(?:photo|pic|picture|selfie)s?\b/i.test(text) &&
+    /\b(?:send|show|take|snap|see|want|can|could|please|another)\b|^\s*(?:photo|pic|picture|selfie)s?[?.!]?\s*$/i.test(text);
 }
 
 function guessSlot(name: string): WardrobeItem["slot"] {

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
-export function VoiceDraft({ onTranscript }: { onTranscript: (text: string) => void }) {
+export function VoiceDraft({ onTranscript, compact = false }: { onTranscript: (text: string) => void; compact?: boolean }) {
   const recorder = useRef<MediaRecorder | null>(null);
   const microphone = useRef<MediaStream | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -62,9 +62,10 @@ export function VoiceDraft({ onTranscript }: { onTranscript: (text: string) => v
 
   return <div>
     <button type="button" onClick={status === "recording" ? () => recorder.current?.stop() : begin}
+      aria-label={status === "recording" ? "Stop recording" : "Dictate"}
       disabled={status === "starting" || status === "transcribing"}
       className="rounded-full bg-white/10 px-3 py-2 text-sm disabled:opacity-60">
-      {status === "recording" ? "Stop recording" : status === "transcribing" ? "Transcribing…" : "Dictate"}
+      {status === "recording" ? "Stop recording" : status === "transcribing" ? "Transcribing…" : compact ? <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/></svg> : "Dictate"}
     </button>
     {error && <p role="status" className="text-xs text-red-300">{error}</p>}
   </div>;

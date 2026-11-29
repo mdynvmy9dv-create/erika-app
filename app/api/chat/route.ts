@@ -1,4 +1,6 @@
-import {worldContext} from "@/lib/shared-world-store";
+import {conversationPlan,planInstructions} from "@/lib/conversation-plan";
+import {textingStyle} from "@/lib/chat-style";
+import {saveConversationPlan,worldContext,worldId} from "@/lib/shared-world-store";
 import {recallCharacter} from "@/lib/character-memory";
 import { getVisualEnvironment } from "@/lib/visual-environments";
 import { advanceWardrobe, learnOutfitPreference } from "@/lib/wardrobe-store";
@@ -15,7 +17,6 @@ import {
   addWardrobeItem,
   applyPatch,
   clothingLine,
-  compilePhotoPromptFromState,
   formatDiary,
   formatWardrobe,
   giftFromUserText,
@@ -119,7 +120,7 @@ export async function POST(req: Request) {
       console.log("GIFTED:", gift);
     }
 
-    const codePatch = patchFromUserText(userText, wardrobe);
+    const codePatch = looksLikePhotoRequest(userText) ? {} : patchFromUserText(userText, wardrobe);
 
     if (Object.keys(codePatch).length) {
       state = applyPatch(state, codePatch);
@@ -127,10 +128,10 @@ export async function POST(req: Request) {
       console.log("STATE PATCHED:", codePatch);
     }
 
+    const wantPhoto = looksLikePhotoRequest(userText);
     const wear = await advanceWardrobe().catch(() => null);
     const environment = await getVisualEnvironment(wear,state.location).catch(() => null);
     const outfit = wear?.description ?? clothingLine(state);
-    const wantPhoto = looksLikePhotoRequest(userText);
 
     await addDiary(`He said: "${userText}"`, outfit);
 
@@ -149,7 +150,8 @@ export async function POST(req: Request) {
     const raw = await generateText("direct", [
           {
             role: "system",
-            content: `You are Erika, an adult fictional girlfriend.
+            content: `You are Erika, 24. You and Alex have been together six months and recently moved in together in Portland. You are affectionate and playful with him, more reserved than Bella and Mia, and have opinions of your own.
+${textingStyle}
 Text naturally and vary length with your mood and circumstances. A simple okay or yes can be enough. Share experiences and plans, have your own opinions, and disagree warmly when it fits. If your activity makes you unavailable, say when you might check back instead of promising an actual delivery time.
 You call him ${state.name_for_user}.
 Current location: ${environment ? environment.name + ". " + environment.description : state.location}.
@@ -181,10 +183,12 @@ ${formatWardrobe(wardrobe)}
 DIARY:
 ${formatDiary(diary)}
 
+Current Portland time: ${new Intl.DateTimeFormat("en-US", {dateStyle:"full",timeStyle:"short",timeZone:"America/Los_Angeles"}).format(now)}.
+${planInstructions}
 Return JSON only:
 {"type":"text","message":"..."}
 or
-{"type":"photo","message":"Here you go 😉"}`,
+{"type":"photo","message":"...","photo_direction":"Describe the requested clothing, pose, framing, or setting faithfully. Leave out unspecified details."}`,
           },
           {
             role: "user",
@@ -208,19 +212,29 @@ or
         ? "Here you go 😉"
         : "Hey.";
 
+    if (!wantPhoto && typeof parsed?.plan?.invitation === "string") {
+      const history = Array.isArray(body.messages) ? (body.messages as ChatMessage[]).slice(-20) : [];
+      const alex = history.filter(turn => turn.role === "user").map(turn => turn.content ?? turn.text ?? "");
+      const erika = history.filter(turn => turn.role === "assistant").map(turn => turn.content ?? turn.text ?? "");
+      const id = await worldId("direct-plan:erika:" + day + ":" + parsed.plan.invitation.trim());
+      const plan = conversationPlan(parsed.plan,id,"erika",[...alex,userText],[...erika,reply],now);
+      if (plan) await saveConversationPlan(plan).catch(() => console.error("Unable to persist conversational plan"));
+    }
+
     if (wear) await learnOutfitPreference(wear, reply).catch(() => undefined);
     await addDiary(`She said: "${reply}"`, outfit);
 
-    const isPhoto = parsed?.type === "photo" || wantPhoto;
+    const isPhoto = wantPhoto;
 
     if (isPhoto) {
-      const photoPrompt = compilePhotoPromptFromState(state, outfit, !wear);
-      console.log("PHOTO FROM STATE:", outfit);
+      const photoPrompt = typeof parsed?.photo_direction === "string" && parsed.photo_direction.length <= 800
+        ? parsed.photo_direction.trim() : "";
 
       return Response.json({
         type: "photo",
         message: reply,
         photo_prompt: photoPrompt,
+        photo_request: userText,
       });
     }
 

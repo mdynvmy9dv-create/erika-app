@@ -3,7 +3,7 @@ import {companionDb,companionRpc} from "@/lib/companion-storage";
 import type {PhotoConfig} from "@/lib/erika-photo";
 import { getVisualEnvironment } from "@/lib/visual-environments";
 import { advanceWardrobe } from "@/lib/wardrobe-store";
-import { currentPhotoScene } from "@/lib/photo-scene";
+import { currentPhotoScene, requestedPhotoScene } from "@/lib/photo-scene";
 import { activePhotoConfig } from "@/lib/photo-model-config";
 import { downloadPhoto } from "@/lib/photo-download";
 import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
@@ -147,7 +147,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "Photo storage is not configured" }, { status: 503 });
     }
 
-    let body: { prompt?: unknown; photo_prompt?: unknown; photoPrompt?: unknown; character?:unknown; requestId?:unknown } | null;
+    let body: { prompt?: unknown; photoRequest?:unknown; photo_prompt?: unknown; photoPrompt?: unknown; character?:unknown; requestId?:unknown } | null;
     try {
       const text = await request.text();
       body = text ? JSON.parse(text) : null;
@@ -187,11 +187,24 @@ export async function POST(request: Request) {
     const outfit = await advanceWardrobe().catch(() => null);
     const environment = await getVisualEnvironment(outfit, state.location).catch(() => null);
     const prompt =
-      typeof rawPrompt === "string" && rawPrompt.trim()
+      typeof body?.photoRequest === "string" && body.photoRequest.trim()
+        ? requestedPhotoScene(body.photoRequest.trim().slice(0,1600), typeof rawPrompt === "string" ? rawPrompt.trim().slice(0,800) : "", outfit, environment)
+        : typeof rawPrompt === "string" && rawPrompt.trim()
         ? currentPhotoScene(rawPrompt.trim(), outfit, environment)
         : currentPhotoScene(compilePhotoPromptFromState(state, outfit?.description, !outfit && !environment), outfit, environment);
 
-    const imageUrl = await generateCharacterPhoto(prompt,await activePhotoConfig());
+    const config = await activePhotoConfig();
+    if (process.env.VERCEL_ENV === "preview") {
+      const id = body?.requestId;
+      if (typeof id !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) {
+        return Response.json({error:"A photo request ID is required."},{status:400});
+      }
+      const [settings] = await companionDb<{photo_reservation_cents:number}[]>("erika_delivery_settings?id=eq.1&select=photo_reservation_cents");
+      if (!settings || !await companionRpc<boolean>("erika_reserve_budget",{event_id:"erika-solo:"+id,amount:settings.photo_reservation_cents})) {
+        return Response.json({error:"This request was already used or the staging budget is exhausted."},{status:409});
+      }
+    }
+    const imageUrl = await generateCharacterPhoto(prompt,config);
     const stored = await saveImage(imageUrl);
 
     state.last_photo_url = stored.url;

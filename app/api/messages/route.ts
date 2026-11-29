@@ -27,7 +27,7 @@ export async function GET(request: Request) {
 
     const proactiveOnly = new URL(request.url).searchParams.get("source") === "life";
     const response = await fetch(
-      `${supabaseUrl}/rest/v1/messages?select=id,created_at,role,type,text,image,source,conversation_id,metadata&conversation_id=eq.main&order=created_at.desc,id.desc&limit=${proactiveOnly ? "12&source=eq.life" : "250"}`,
+      `${supabaseUrl}/rest/v1/messages?select=id,created_at,role,type,text,image,source,conversation_id,metadata&conversation_id=eq.main&order=created_at.desc,id.desc&limit=${proactiveOnly ? "12&source=eq.life" : new URL(request.url).searchParams.get("preview")==="1" ? "1" : "250"}`,
       {
         headers: supabaseHeaders(),
         cache: "no-store",
