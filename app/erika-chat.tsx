@@ -48,6 +48,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
   const [older,setOlder]=useState<string|undefined>(()=>readChatSnapshot<string>("erika:cursor"));
   const [paging,setPaging]=useState(false);
   const preserveScroll=useRef(false);
+  const textAttempt=useRef<{text:string;id:string}|null>(null);
   const photoAttempt=useRef<{request:string;id:string}|null>(null);
   const [messages,setMessages]=useState<Message[]>(()=>readChatSnapshot<Message[]>("erika:recent") ?? []);
   const [historyLoaded,setHistoryLoaded]=useState(()=>!!readChatSnapshot<Message[]>("erika:recent"));
@@ -170,7 +171,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
     metadata: Record<string, any> = {}
   ) {
     try {
-      await fetch("/api/messages", {
+      const response=await fetch("/api/messages", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -185,8 +186,10 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
           metadata,
         }),
       });
+      return response.ok;
     } catch (error) {
       console.error("Could not save message:", error);
+      return false;
     }
   }
 
@@ -214,6 +217,8 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       } finally {setActivity("idle");}
       return;
     }
+    const textRequest=textAttempt.current?.text===cleaned ? textAttempt.current : {text:cleaned,id:crypto.randomUUID()};
+    textAttempt.current=textRequest;
     const userMessage: Message = {
       role: "user",
       type: "text",
@@ -228,25 +233,24 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
     setInput("");
     setActivity("typing");
 
-    await saveMessage(userMessage);
-
+    const saved=await saveMessage(userMessage,{client_request_id:textRequest.id});
+    if (!saved) {
+      setMessages(rows=>rows.filter(row=>row!==userMessage));
+      setInput(cleaned);
+      setAvailabilityNote("Message couldn’t be saved. Tap Send to retry.");
+      setActivity("idle");
+      return;
+    }
+    textAttempt.current=null;
     try {
-      const textHistory = newMessages
-        .filter((message) => message.type === "text")
-        .slice(-40)
-        .map((message) => ({
-          role: message.role,
-          content: message.type === "text" ? message.text : "",
-        }));
-
       const chatResponse = await fetch("/api/chat", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          messages: textHistory,
-          requestId:crypto.randomUUID(),
+          message:cleaned,
+          requestId:textRequest.id,
         }),
       });
 
@@ -277,7 +281,9 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
         };
 
         setMessages((current) => [...current, assistantMessage]);
-        await saveMessage(assistantMessage);
+        if (!await saveMessage(assistantMessage,{client_request_id:textRequest.id})) {
+          setAvailabilityNote("Erika’s reply is visible here but couldn’t be saved.");
+        }
         return;
       }
 

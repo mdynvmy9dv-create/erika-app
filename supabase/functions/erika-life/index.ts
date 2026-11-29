@@ -76,6 +76,7 @@ Deno.serve(async request => {
       });
     }
     if (command?.check === "text_review" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") return runStagingTextReview(command.scenario);
+    if (command?.check === "mia_portrait_candidates" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") return Response.json(await auditMiaPortraitHistory(true));
     if (command?.check === "mia_portrait_audit") return Response.json(await auditMiaPortraitHistory());
     if (command?.check === "mia_portrait") return Response.json({status:await reuseApprovedMiaPortrait()});
     if (command?.check === "queue") {

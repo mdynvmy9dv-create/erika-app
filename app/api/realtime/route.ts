@@ -1,53 +1,11 @@
 import {worldContext} from "@/lib/shared-world-store";
 import {recallCharacter} from "@/lib/character-memory";
 import {readErikaScene} from "@/lib/character-scene";
-import {displayableChatText} from "@/lib/chat-text";
+import {formatMainTranscript,readMainTranscript} from "@/lib/main-conversation";
 import { companionDb } from "@/lib/companion-storage";
 import { readProfile } from "@/lib/companion-profile";
 import { recentLife, erikaLifeContext } from "@/lib/life-engine";
-import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
 import { requireOwner } from "../../../lib/owner-auth";
-
-const supabaseUrl = process.env.SUPABASE_URL;
-const supabaseKey = supabaseServerKey();
-
-async function loadRecentConversation() {
-  if (!supabaseUrl || !supabaseKey) {
-    return "";
-  }
-
-  const response = await fetch(
-    `${supabaseUrl}/rest/v1/messages?select=role,type,text,source&conversation_id=eq.main&type=eq.text&order=created_at.desc,id.desc&limit=16`,
-    {
-      headers: {
-        ...supabaseAuthHeaders(supabaseKey!),
-      },
-      cache: "no-store",
-    }
-  );
-
-  if (!response.ok) {
-    console.error("Voice history load error", response.status);
-
-    return "";
-  }
-
-  const rows = await response.json();
-
-  return rows
-    .reverse()
-    .filter(
-      (message: any) =>
-        message.type === "text" &&
-        typeof message.text === "string" &&
-        (message.role==="assistant" ? displayableChatText(message.text) : message.text.trim())
-    )
-    .map(
-      (message: any) =>
-        `${message.role === "user" ? "User" : "Erika"}: ${message.text}`
-    )
-    .join("\n");
-}
 
 export async function POST(request: Request) {
   const denied = requireOwner(request);
@@ -58,7 +16,7 @@ export async function POST(request: Request) {
     if (!key) return Response.json({ error: "Voice provider is not configured." }, { status: 503 });
 
     const [recentConversation,profile,life,imported,scene,recollections,world] = await Promise.all([
-      loadRecentConversation(), readProfile(),
+      readMainTranscript().then(turns=>formatMainTranscript(turns)).catch(()=>""),readProfile(),
       process.env.ERIKA_LIFE_ENABLED === "true" ? recentLife() : [],
       companionDb<{memory:string}[]>("erika_imported_memories?select=memory&limit=6").catch(() => []),
       readErikaScene(),recallCharacter("erika","").catch(()=>[]),worldContext(["erika","alex"]).catch(()=>[]),

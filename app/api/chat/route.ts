@@ -1,3 +1,4 @@
+import {formatMainTranscript,readMainTranscript} from "@/lib/main-conversation";
 import {scheduledTextReservation,supportedStagingText} from "@/lib/grok-staging";
 import {displayableChatText} from "@/lib/chat-text";
 import {gymOutfitChangeRequested} from "@/lib/photo-request-intent";
@@ -68,25 +69,6 @@ function getUserText(body: any): string {
   return "";
 }
 
-function getConversationContext(body: any): string {
-  if (!Array.isArray(body?.messages)) return "";
-
-  return body.messages
-    .slice(-12)
-    .map((m: ChatMessage) => {
-      const role = m?.role === "assistant" ? "Erika" : "User";
-      const text =
-        typeof m?.content === "string"
-          ? m.content
-          : typeof m?.text === "string"
-          ? m.text
-          : "";
-      return text ? `${role}: ${text.slice(0,420)}` : "";
-    })
-    .filter(Boolean)
-    .join("\n");
-}
-
 function cleanJson(text: string) {
   return text
     .replace(/^```json\s*/i, "")
@@ -110,7 +92,7 @@ export async function POST(req: Request) {
     if (looksLikePhotoRequest(userText)) return Response.json({type:"photo",photo_request:userText});
 
     const isPlanOrRecall=/\b(?:plan|remember|promis\w*|yesterday|earlier|tomorrow|hike|calendar|cancel|reschedul\w*|wear|closet)\b/i.test(userText);
-    const [initialState, diaryRows, initialWardrobe, profile, life, imported, recollections, world, routes] = await Promise.all([
+    const [initialState, diaryRows, initialWardrobe, profile, life, imported, recollections, world, routes, transcript] = await Promise.all([
       loadOrResetState(),
       isPlanOrRecall ? loadDiary(8) : [],
       loadWardrobe(),
@@ -120,6 +102,7 @@ export async function POST(req: Request) {
       recallCharacter("erika",userText).catch(()=>[]),
       worldContext(["erika","alex"]).catch(()=>[]),
       selections(),
+      readMainTranscript().catch(()=>[]),
     ]);
     const diary=diaryRows.filter(entry=>displayableChatText(entry.summary.replace(/^She said: "/,"")));
     let state=initialState;
@@ -150,7 +133,7 @@ export async function POST(req: Request) {
 
     await addDiary(`He said: "${userText}"`, outfit);
 
-    const conversationContext = getConversationContext(body);
+    const conversationContext = formatMainTranscript(transcript.slice(-12));
     const now = new Date();
     const { day, active } = lifeWindow(now);
     const scene = life.find(event => event.day === day && event.task === "background");
@@ -226,9 +209,8 @@ Return JSON only:
     if (!reply) return Response.json({error:"Reply unavailable."},{status:502});
 
     if (typeof parsed?.plan?.invitation === "string") {
-      const history = Array.isArray(body.messages) ? (body.messages as ChatMessage[]).slice(-20) : [];
-      const alex = history.filter(turn => turn.role === "user").map(turn => turn.content ?? turn.text ?? "");
-      const erika = history.filter(turn => turn.role === "assistant").map(turn => turn.content ?? turn.text ?? "");
+      const alex=transcript.filter(turn=>turn.role==="user").map(turn=>turn.content);
+      const erika=transcript.filter(turn=>turn.role==="assistant").map(turn=>turn.content);
       const id = await worldId("direct-plan:erika:" + day + ":" + parsed.plan.invitation.trim());
       const plan = conversationPlan(parsed.plan,id,"erika",[...alex,userText],[...erika,reply],now);
       if (plan) await saveConversationPlan(plan).catch(() => console.error("Unable to persist conversational plan"));

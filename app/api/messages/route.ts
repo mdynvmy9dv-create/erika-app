@@ -1,3 +1,4 @@
+import {companionDb,companionRpc} from "@/lib/companion-storage";
 import {recentRequestedPhotos} from "@/lib/requested-photos";
 import {inboxRows} from "@/lib/inbox";
 import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
@@ -110,6 +111,23 @@ export async function POST(req: Request) {
         { error: "role and type are required" },
         { status: 400 }
       );
+    }
+
+    const requestId=metadata?.client_request_id;
+    if (requestId!==undefined && (typeof requestId!=="string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(requestId) ||
+        !["user","assistant"].includes(role) || type!=="text" || source!=="text" || (conversation_id && conversation_id!=="main") ||
+        typeof text!=="string" || !text.trim())) {
+      return Response.json({error:"Invalid text request."},{status:400});
+    }
+    if (requestId) {
+      const key="direct-"+role+":"+requestId;
+      const inserted=await companionRpc<boolean>("erika_append_message",{
+        body:text,media:null,sent_at:new Date().toISOString(),import_key:key,message_role:role,origin:"text",
+      });
+      const [saved]=await companionDb<{id:number;role:string;text:string;created_at:string}[]>(
+        "messages?conversation_id=eq.main&metadata->>erika_source_id=eq."+encodeURIComponent(key)+"&select=id,role,text,created_at&limit=1");
+      if (!saved || saved.role!==role || saved.text!==text) return Response.json({error:"Message ID already in use."},{status:409});
+      return Response.json({message:saved},{status:inserted ? 201 : 200});
     }
 
     const record = {
