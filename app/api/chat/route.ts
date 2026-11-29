@@ -19,7 +19,7 @@ import {
   saveState,
 } from "../../../lib/erika";
 
-const xaiKey = process.env.XAI_API_KEY;
+import { generateText } from "../../../lib/model-router";
 
 type ChatMessage = {
   role?: string;
@@ -123,34 +123,8 @@ export async function POST(req: Request) {
 
     await addDiary(`He said: "${userText}"`, outfit);
 
-    if (!xaiKey) {
-      if (wantPhoto) {
-        return Response.json({
-          type: "photo",
-          message: "Here you go 😉",
-          photo_prompt: compilePhotoPromptFromState(state),
-        });
-      }
-
-      return Response.json({
-        type: "text",
-        message: gift ? `I’ll keep the ${gift.name}.` : `I’m in my ${outfit}.`,
-      });
-    }
-
     const conversationContext = getConversationContext(body);
-
-    const response = await fetch("https://api.x.ai/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${xaiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "grok-4-fast",
-        temperature: 0.8,
-        max_tokens: 220,
-        messages: [
+    const raw = await generateText("direct", [
           {
             role: "system",
             content: `You are Erika, an adult fictional girlfriend.
@@ -178,19 +152,8 @@ or
             role: "user",
             content: `RECENT CHAT:\n${conversationContext || "(none)"}\n\nLATEST:\n${userText}`,
           },
-        ],
-      }),
-    });
-
-    const data = await response.json();
-
-    if (!response.ok) {
-      console.error("XAI ERROR:", data);
-    }
-
+    ]);
     let parsed: any = null;
-    const raw = data?.choices?.[0]?.message?.content || "";
-
     try {
       parsed = JSON.parse(cleanJson(raw));
     } catch {
