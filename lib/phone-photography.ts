@@ -1,0 +1,79 @@
+export const cameraModes=["front","mirror","rear","friend","candid"] as const;
+export type CameraMode=typeof cameraModes[number];
+export const framings=["close","waist-up","full-length","wide"] as const;
+export type Framing=typeof framings[number];
+export type PhotoPlan={camera:CameraMode;framing:Framing;subject:"character"|"surroundings"};
+export type PhotoMoment={request:string;activity:string;location:string;outfit:string};
+
+export const photoStyles={
+  "everyday-v1":{name:"Everyday iPhone · v1",description:"Quick iPhone photo shared by text. Available light, ordinary colors and casual framing. Natural posture and skin texture when a person is visible."},
+  "everyday-v2":{name:"Everyday iPhone · v2",description:"Casual iPhone snapshot in available light, with relaxed framing and no retouching."},
+} as const;
+export type PhotoStyle=keyof typeof photoStyles;
+export const defaultPhotoStyle:PhotoStyle="everyday-v2";
+
+export const photographyHabits={
+  erika:"Understated. Sends glimpses of coffee, cooking, exercise, and cars. Prefers simple front-camera selfies or a mirror when showing an outfit.",
+  bella:"Social and decisive. Often asks a friend to take a quick photo when together. Likes outfit checks and pictures of jewelry or places she has found.",
+  mia:"Spontaneous and playful. Quick front-camera selfies and photos of something funny or interesting nearby. A casual crop is fine.",
+} as const;
+export type Photographer=keyof typeof photographyHabits;
+
+function requestedCamera(request:string):CameraMode|undefined {
+  if (/\bmirror\s+selfie\b/i.test(request)) return "mirror";
+  if (/\b(?:taken by (?:a|your) friend|friend took|ask .* to take)\b/i.test(request)) return "friend";
+  if (/\bcandid\b/i.test(request)) return "candid";
+  if (/\b(?:rear camera|back camera)\b/i.test(request)) return "rear";
+  if (/\b(?:selfie|front camera)\b/i.test(request)) return "front";
+}
+function requestedFraming(request:string):Framing|undefined {
+  if (/\b(?:full.body|full.length|head to toe)\b/i.test(request)) return "full-length";
+  if (/\b(?:close.up|headshot)\b/i.test(request)) return "close";
+  if (/\b(?:waist.up|half.body)\b/i.test(request)) return "waist-up";
+  if (/\bwide shot\b/i.test(request)) return "wide";
+}
+function requestedSubject(request:string):PhotoPlan["subject"]|undefined {
+  if (/\b(?:without you|no (?:one|people)|just the (?:room|view|coffee|gym|car))\b/i.test(request)) return "surroundings";
+  if (/\b(?:selfie|picture of (?:you|your (?:face|outfit))|wearing|outfit check)\b/i.test(request)) return "character";
+}
+export function parsePhotoPlan(value:unknown):PhotoPlan|undefined {
+  if (!value || typeof value!=="object") return;
+  const {camera,framing,subject}=value as PhotoPlan;
+  if (!cameraModes.includes(camera) || !framings.includes(framing) || !["character","surroundings"].includes(subject)) return;
+  return {camera,framing,subject};
+}
+
+export function resolvePhotoPlan(character:Photographer,moment:PhotoMoment,suggestion?:PhotoPlan):PhotoPlan {
+  const {request,activity}=moment;
+  const outfitCheck=/\b(?:outfit|wearing|gym clothes)\b/i.test(request);
+  const camera=requestedCamera(request) ?? (outfitCheck ? "mirror" : undefined);
+  const subject=requestedSubject(request) ?? (outfitCheck || (camera && camera!=="rear") ? "character" : suggestion?.subject ?? "character");
+  if (subject==="surroundings") return {camera:"rear",framing:requestedFraming(request) ?? suggestion?.framing ?? "wide",subject};
+  const chosen=camera ?? suggestion?.camera ??
+    (character==="bella" && /\b(?:friend|group|outing|with)\b/i.test(activity) ? "candid" : "front");
+  return {camera:chosen, framing:requestedFraming(request) ?? (outfitCheck ? "full-length" : undefined) ??
+    suggestion?.framing ?? (chosen==="mirror" ? "full-length" : "waist-up"), subject};
+}
+
+const direction:Record<CameraMode,string>={
+  front:"Arm’s-length front-camera selfie, phone out of frame.",
+  mirror:"Mirror selfie, one phone naturally off to the side.",
+  rear:"Taken with the rear phone camera from where the photographer stands.",
+  friend:"A friend takes a quick phone photo at eye level.",
+  candid:"An unposed phone photo taken mid-activity.",
+};
+export function phonePhotoPrompt(moment:PhotoMoment,plan:PhotoPlan,style:PhotoStyle=defaultPhotoStyle) {
+  const requestedClothes=/\b(?:wear(?:ing)?|dressed|change|outfit|top|jeans|leggings|shorts|dress|shirt|hoodie|shoes|cap|hat)\b/i.test(moment.request);
+  const requestedPlace=/\b(?:in|at|inside|outside|from|by)\s+(?:(?:your|the|our|a)\s+)?(?:bedroom|bathroom|gym|kitchen|work|car|park|living room|coffee shop)\b/i.test(moment.request);
+  const gym=/\b(?:gym (?:clothes|outfit|wear)|workout (?:clothes|outfit|wear))\b/i.test(moment.request);
+  const explicitStyle=/\b(?:studio|editorial|cinematic|glamour|professional)\b/i.test(moment.request);
+  return [
+    direction[plan.camera],plan.subject==="character" ? plan.framing+" framing." : "Show the surroundings only, with no person in frame.",
+    moment.request ? "Requested details: "+moment.request : "",
+    !requestedPlace && moment.location ? "Setting: "+moment.location : "",
+    !requestedPlace && moment.activity ? "Moment: "+moment.activity : "",
+    plan.subject==="character" && !requestedClothes && !gym && moment.outfit ? "Wearing "+moment.outfit : "",
+    plan.subject==="character" && gym && !/\b(?:boots?|heels?|slippers?|trainers?|sneakers?)\b/i.test(moment.request) ? "Athletic top, leggings or shorts, and trainers where the request leaves clothing open." : "",
+    explicitStyle ? "" : photoStyles[style].description,
+  ].filter(Boolean).join(" ");
+}

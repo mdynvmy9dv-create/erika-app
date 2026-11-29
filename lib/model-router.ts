@@ -1,4 +1,5 @@
-import {stagingGrok} from "./grok-staging.ts";
+import {companionRpc} from "./companion-storage.ts";
+import {grok43Reservation,scheduledTextReservation,stagingGrok,supportedStagingText} from "./grok-staging.ts";
 import process from "node:process";
 import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server.ts";
 export const tasks = ["direct", "background", "social", "memory"] as const;
@@ -60,7 +61,8 @@ export async function checkGrokCredential() {
 }
 
 // Every workflow supplies app-owned context and receives plain text.
-export async function generateTextWithUsage(task: ModelTask, messages: Turn[], maxTokens = 220, timeoutMs = 60000, allowed?: Selection) {
+export class TextBudgetUnavailable extends Error {}
+export async function generateTextWithUsage(task: ModelTask, messages: Turn[], maxTokens = 220, timeoutMs = 60000, allowed?: Selection, eventId?:string) {
   const selection = (await selections())[task];
   if (allowed && (allowed.provider !== selection.provider || allowed.model !== selection.model)) {
     throw Error("Selected model is outside the scheduler budget");
@@ -72,6 +74,14 @@ export async function generateTextWithUsage(task: ModelTask, messages: Turn[], m
   if (grok && (new TextEncoder().encode(JSON.stringify(messages)).byteLength>13000 || maxTokens>500)) {
     throw Error("Text request exceeds the approved Grok context envelope.");
   }
+  const estimated=grok && eventId ? grok43Reservation(messages,maxTokens) : undefined;
+  if (eventId) {
+    if (!supportedStagingText(selection)) throw new TextBudgetUnavailable();
+    const reserved=estimated===undefined
+      ? await companionRpc<boolean>("erika_reserve_budget",{event_id:eventId,amount:scheduledTextReservation(selection)})
+      : await companionRpc<boolean>("erika_reserve_text",{event_id:eventId,amount_ticks:estimated});
+    if (!reserved) throw new TextBudgetUnavailable();
+  }
   const start=Date.now();
   const response = await fetch(provider.base.replace(/\/$/, "") + "/chat/completions", {
     method:"POST", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(timeoutMs),
@@ -80,6 +90,12 @@ export async function generateTextWithUsage(task: ModelTask, messages: Turn[], m
   });
   if (!response.ok) throw Error("The selected language model returned HTTP " + response.status);
   const payload=await response.json();
+  const actual=payload.usage?.cost_in_usd_ticks;
+  if (eventId && estimated!==undefined && Number.isSafeInteger(actual) && actual>=0) {
+    if (actual>estimated) console.error("Grok text usage exceeded its reserved estimate");
+    await companionRpc<boolean>("erika_settle_text",{event_id:eventId,actual_ticks:actual})
+      .catch(()=>console.warn("Could not settle Grok text usage; the reservation remains held"));
+  }
   const content=payload.choices?.[0]?.message?.content;
   if (typeof content !== "string" || !content.trim()) throw Error("The selected model returned no text");
   const number=(value:unknown)=>typeof value==="number" && Number.isFinite(value) && value>=0 ? value : null;
@@ -90,6 +106,6 @@ export async function generateTextWithUsage(task: ModelTask, messages: Turn[], m
   }};
 }
 
-export async function generateText(task:ModelTask,messages:Turn[],maxTokens=220,timeoutMs=60000,allowed?:Selection) {
-  return (await generateTextWithUsage(task,messages,maxTokens,timeoutMs,allowed)).content;
+export async function generateText(task:ModelTask,messages:Turn[],maxTokens=220,timeoutMs=60000,allowed?:Selection,eventId?:string) {
+  return (await generateTextWithUsage(task,messages,maxTokens,timeoutMs,allowed,eventId)).content;
 }

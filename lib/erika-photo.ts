@@ -36,14 +36,14 @@ export function parsePhotoConfig(value: unknown): PhotoConfig | undefined {
   return { model, version, trigger:trigger.trim(), parameters:Object.fromEntries(entries), label:label.trim() };
 }
 
-export function erikaPhotoPrediction(prompt: string, config: PhotoConfig = originalPhotoConfig) {
+export function erikaPhotoPrediction(prompt: string, config: PhotoConfig = originalPhotoConfig, cameraComposed=false, includesCharacter=true) {
   const escaped = config.trigger.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const modelPrompt = config.trigger.toUpperCase() === originalPhotoConfig.trigger
     ? prompt : prompt.replace(/\bERIKAFINAL\b,?\s*/gi, "").trim();
-  const composed = config.trigger.toUpperCase() === "ERIKAV2" ? photoCameraDirection(modelPrompt) + " " + modelPrompt : modelPrompt;
+  const composed = !cameraComposed && config.trigger.toUpperCase() === "ERIKAV2" ? photoCameraDirection(modelPrompt) + " " + modelPrompt : modelPrompt;
   const hasTrigger = new RegExp("(^|\\W)" + escaped + "(?=$|\\W)", "i").test(modelPrompt);
   return {
     version: config.version,
-    input: { ...config.parameters, prompt: hasTrigger ? composed : `${config.trigger}, ${composed}` },
+    input: { ...config.parameters, prompt: hasTrigger || !includesCharacter ? composed : `${config.trigger}, ${composed}` },
   };
 }

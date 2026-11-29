@@ -1,5 +1,6 @@
 "use client";
 import Image from "next/image";
+import PhotoStyleComparison from "./photo-style-comparison";
 import MiaPortraits from "./mia-portraits";
 import {miaPortraitName} from "@/lib/appearance-gallery";
 import {useEffect,useState} from "react";
@@ -132,6 +133,7 @@ export default function AppearanceStudio() {
     {references.length>0 && <details><summary>Saved private references</summary>
       <ul>{references.map(item=><li key={item.filename}><a className="underline" href={"/api/photos/"+item.filename}>{item.label}</a></li>)}</ul>
     </details>}
+    <PhotoStyleComparison character={character} settings={settings}/>
     {result && <pre role="status" className="whitespace-pre-wrap break-words rounded bg-neutral-900 p-3 text-xs">{result}</pre>}
     <div className="grid grid-cols-2 gap-3">
       {[

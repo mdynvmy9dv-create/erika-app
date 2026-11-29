@@ -1,5 +1,5 @@
 import {readErikaScene,readSocialScene} from "@/lib/character-scene";
-import {requestedPhotoScene} from "@/lib/photo-scene";
+import {phonePhotoPrompt,resolvePhotoPlan,type PhotoMoment} from "@/lib/phone-photography";
 import {gymOutfitChangeRequested,looksLikePhotoRequest} from "@/lib/photo-request-intent";
 import {activeCharacterPhoto} from "@/lib/character-photo-identity";
 import {companionDb,companionRpc} from "@/lib/companion-storage";
@@ -23,18 +23,18 @@ export async function POST(request:Request) {
     if (previous) return previous.request_text===message ? Response.json(previous)
       : Response.json({error:"Photo request ID is already in use."},{status:409});
     if (!await activeCharacterPhoto(thread)) return Response.json({error:"This character’s photo model is unavailable."},{status:409});
-    let prompt:string;
+    let moment:PhotoMoment;
     if (thread==="erika") {
-      const {outfit,environment}=await readErikaScene(new Date(),gymOutfitChangeRequested(message));
-      prompt=requestedPhotoScene(message,"",outfit,environment);
+      const {outfit,environment,activity}=await readErikaScene(new Date(),gymOutfitChangeRequested(message));
+      moment={request:message,activity,location:environment ? environment.name+". "+environment.description : "",outfit:outfit?.description ?? ""};
     } else {
-      const name=thread==="bella" ? "Bella" : "Mia";
-      const context=await readSocialScene(name);
-      prompt=`A casual phone photograph of ${name}. Explicit request takes priority: ${message}\nFor details the request leaves open, use this context: ${context.activity}, ${context.environment?.description ?? context.location}, wearing ${context.outfit}. Natural posture and everyday framing.`;
+      const context=await readSocialScene(thread==="bella" ? "Bella" : "Mia");
+      moment={request:message,activity:context.activity,location:context.environment?.description ?? context.location,outfit:context.outfit};
     }
+    const prompt=phonePhotoPrompt(moment,resolvePhotoPlan(thread,moment));
     const [row]=await companionDb<RequestedPhoto[]>(requestedPhotoTable+"?on_conflict=id&select="+requestedPhotoFields,{
       method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},
-      body:JSON.stringify({id,thread,request_text:message,prompt}),
+      body:JSON.stringify({id,thread,request_text:message,prompt,capture_context:moment}),
     });
     if (row) return Response.json(row,{status:202});
     const [existing]=await companionDb<RequestedPhoto[]>(lookup);

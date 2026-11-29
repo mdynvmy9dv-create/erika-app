@@ -23,6 +23,9 @@ export async function PUT(request: Request) {
       ? (await companionDb<unknown[]>("erika_photo_model_configs?id=eq."+selected+"&select=*"))[0]
       : data;
     const config = parsePhotoConfig(historical);
+    if (config?.parameters.disable_safety_checker === true) {
+      return Response.json({error:"The provider safety checker must remain enabled."},{status:400});
+    }
     if (!config) return Response.json({error:"Enter a model, version, trigger word, label, and valid scalar parameters."},{status:400});
     const key = process.env.REPLICATE_API_TOKEN;
     if (!key) return Response.json({error:"Replicate is unavailable in this environment."},{status:503});

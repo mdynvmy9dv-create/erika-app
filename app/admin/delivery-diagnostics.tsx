@@ -6,7 +6,7 @@ type Snapshot={
   routes:Record<string,{provider:string;model:string}>;
   photos:{id:string;thread:string;status:string;failure_code:string|null;created_at:string}[];
   text:{thread:string;status:string;created_at:string;reply_due_at:string|null}[];
-  allowance:number|null;reserved:number;reviewReserved:number;xaiConfigured:boolean;pushRegistered:boolean|null;
+  allowance:number|null;reserved:number;reviewReserved:number;billedText:number;xaiConfigured:boolean;pushRegistered:boolean|null;
 };
 const explanation:Record<string,string>={
   storage:"The image rendered but could not be saved. Retry the existing result in the chat.",
@@ -41,8 +41,8 @@ export default function DeliveryDiagnostics() {
     {!error && !data && <p role="status">Loading delivery diagnostics…</p>}
     {data && <>
       <div className="settings-group p-3">
-        <p>Reserved this month {dollars(data.reserved)}{data.allowance!==null ? " of "+dollars(data.allowance) : ""}. Review reservations {dollars(data.reviewReserved)}.</p>
-        <p className="text-[var(--hint)]">Reservations track the app allowance. Provider invoices record billed usage.</p>
+        <p>Used or held this month {dollars(data.reserved)}{data.allowance!==null ? " of "+dollars(data.allowance) : ""}. Text review {dollars(data.reviewReserved)}.</p>
+        <p className="text-[var(--hint)]">Confirmed Grok charges this month {"$"+(data.billedText/100).toFixed(4)}. Unconfirmed requests keep their hold.</p>
         <p className="mt-2">Push {data.pushRegistered===null ? "status unavailable" : data.pushRegistered ? "device registered" : "no device registered"}</p>
         <p className="capitalize">{Object.entries(data.routes).map(([task,route])=>task+" · "+route.model).join(" · ")}</p>
       </div>

@@ -82,7 +82,7 @@ function parseEvent(phase:Phase,reply:string):EventData{
   }
   throw Error("Model returned invalid event");
 }
-export async function advanceLife(now=new Date(), allowed?: Selection | Partial<Record<Phase,Selection>>, reserve?: (day:string,task:Phase,lease:string)=>Promise<boolean>){
+export async function advanceLife(now=new Date(), allowed?: Selection | Partial<Record<Phase,Selection>>){
   const { day, active } = lifeWindow(now);
   if (!active) return {day,status:"quiet_hours"};
   const db=database();
@@ -112,7 +112,6 @@ export async function advanceLife(now=new Date(), allowed?: Selection | Partial<
     const claimedPath = path+"&status=eq.running&created_at=eq."+encodeURIComponent(lease.created_at);
     let content:EventData;
     try {
-      if (reserve && !await reserve(day,phase,lease.created_at)) throw Error("Monthly worker allowance exhausted");
       const [history, profile, imported] = await Promise.all([
         recentLife(), phase === "social" ? null : readProfile(),
         phase === "social" ? [] : rows<{memory:string}>("/erika_imported_memories?select=memory&order=created_at.asc&limit=16"),
@@ -162,7 +161,8 @@ export async function advanceLife(now=new Date(), allowed?: Selection | Partial<
       if (encoder.encode(system + payload).byteLength > lifeBudget.contextBytes) throw Error("Life context exceeds budget");
       const reply = await generateText(phase, [
         {role:"system",content:system},{role:"user",content:payload},
-      ], lifeBudget.outputTokens, lifeBudget.timeoutMs, allowed && "provider" in allowed ? allowed : allowed?.[phase]);
+      ], lifeBudget.outputTokens, lifeBudget.timeoutMs, allowed && "provider" in allowed ? allowed : allowed?.[phase],
+      allowed ? day+":"+phase+":"+lease.created_at : undefined);
       content=parseEvent(phase,reply);
       if (phase === "background" && "activity" in content) {
         content.routines = socialRoutines(day);

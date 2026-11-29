@@ -1,5 +1,6 @@
+import {auditPhotoInputs} from "./photo-audit.ts";
 import {runStagingTextReview} from "../../../lib/staging-text-review.ts";
-import {scheduledTextReservation,supportedStagingText} from "../../../lib/grok-staging.ts";
+import {supportedStagingText} from "../../../lib/grok-staging.ts";
 import {auditMiaPortraitHistory,reuseApprovedMiaPortrait} from "./mia-portrait.ts";
 import {drainRequestedPhotos} from "./requested-photos.ts";
 import {drainSocialReplies} from "../../../lib/social-reply-worker.ts";
@@ -36,6 +37,10 @@ Deno.serve(async request => {
     if (command?.check === "setup_push") {
       const ready = await setupPushKeys();
       return Response.json({status:ready ? "push_ready" : "push_setup_failed"},{status:ready ? 200 : 503});
+    }
+    if (command?.check==="photo_inputs" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
+      const token=Deno.env.get("REPLICATE_API_TOKEN");
+      return token ? Response.json(await auditPhotoInputs(token),{headers:{"Cache-Control":"private, no-store"}}) : new Response(null,{status:503});
     }
     if (command?.check === "photo_provider" || command?.check === "bella_candidate") {
       const token = Deno.env.get("REPLICATE_API_TOKEN")?.trim();
@@ -75,6 +80,18 @@ Deno.serve(async request => {
         status: provider.ok ? 200 : 503,
       });
     }
+    if (command?.check==="text_review_batch" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
+      const {scenarios}=command;
+      if (!Array.isArray(scenarios) || !scenarios.length || scenarios.length>6) return new Response(null,{status:400});
+      const results=[];
+      for (let i=0;i<scenarios.length;i+=3) {
+        results.push(...await Promise.all(scenarios.slice(i,i+3).map(async scenario=>{
+          const response=await runStagingTextReview(scenario);
+          return {scenario,statusCode:response.status,result:await response.json().catch(()=>null)};
+        })));
+      }
+      return Response.json(results,{headers:{"Cache-Control":"private, no-store"}});
+    }
     if (command?.check === "text_review" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") return runStagingTextReview(command.scenario);
     if (command?.check === "mia_portrait_candidates" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") return Response.json(await auditMiaPortraitHistory(true));
     if (command?.check === "mia_portrait_audit") return Response.json(await auditMiaPortraitHistory());
@@ -101,10 +118,7 @@ Deno.serve(async request => {
       return Response.json({ status: "model_budget_required" }, { status: 409 });
     }
     const deferred = resolveDeferredReply(now,routes.background).catch(() => "unavailable");
-    const result = await advanceLife(now, routes,
-      (day,task,lease) => companionRpc<boolean>("erika_reserve_budget", {
-        event_id:day+":"+task+":"+lease,amount:scheduledTextReservation(routes[task]),
-      }));
+    const result = await advanceLife(now, routes);
     if (!command?.check && result.status==="done" && lifeWindow(now).active) {
       await deliverLife(result.day).catch(()=>console.warn("Daily delivery unavailable"));
       await deliverCharacterOutreach(now).catch(()=>console.warn("Character outreach unavailable"));

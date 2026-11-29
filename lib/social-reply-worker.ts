@@ -1,10 +1,9 @@
-import {scheduledTextReservation,supportedStagingText} from "./grok-staging.ts";
 import {worldContext} from "./shared-world-store.ts";
 import {groupAudience} from "./shared-world.ts";
 import {recentCharacterOutreach} from "./social-outreach.ts";
 import {memoriesFromExplicitFact,memoriesFromTurn,recallCharacter,recordCharacterMemories,type MemoryCharacter} from "./character-memory.ts";
 import {portlandTime} from "./life-schedule.ts";
-import {companionDb,companionRpc} from "./companion-storage.ts";
+import {companionDb} from "./companion-storage.ts";
 import {generateText,selections} from "./model-router.ts";
 import {parseSocialReply,socialReplyContext,type SocialThread,type SocialTurn} from "./social-threads.ts";
 
@@ -28,10 +27,6 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
   const owner=path+"&reply_working_at=eq."+encodeURIComponent(lease);
   try {
     const selected=(await selections()).direct;
-    if (!supportedStagingText(selected) ||
-        !await companionRpc<boolean>("erika_reserve_budget",{event_id:"social-thread:"+row.id,amount:scheduledTextReservation(selected)})) {
-      throw Error("No approved budget for this reply.");
-    }
     const {speaker,thread,message}=claimed;
     const [history,remembered,outreach,world]=await Promise.all([
       recentSocialTurns(thread),
@@ -42,7 +37,7 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
     const {day,hour}=portlandTime(now);
     const context=socialReplyContext(thread,speaker,history.filter(item=>item.created_at<=row.created_at),message,
       day,remembered,outreach.slice(0,3),world,hour);
-    const {reply,memory}=parseSocialReply(await generateText("direct",context,220,22000,selected),message);
+    const {reply,memory}=parseSocialReply(await generateText("direct",context,220,22000,selected,"social-thread:"+row.id),message);
     const [saved]=await companionDb<SocialTurn[]>(owner,{
       method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({reply,status:reply===null ? "silent" : "done"}),
     });

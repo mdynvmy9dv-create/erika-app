@@ -1,27 +1,14 @@
-import {generateText,providerOptions,selections} from "../../../lib/model-router.ts";
-import {supportedStagingText} from "../../../lib/grok-staging.ts";
+import {planPhonePhoto} from "../../../lib/photo-planning.ts";
+import {phonePhotoPrompt,type PhotoMoment} from "../../../lib/phone-photography.ts";
+import {activePhotoStyle} from "../../../lib/photo-style-store.ts";
 import {activeCharacterPhoto} from "../../../lib/character-photo-identity.ts";
 import {companionDb,companionRpc} from "../../../lib/companion-storage.ts";
 import {erikaPhotoPrediction} from "../../../lib/erika-photo.ts";
 import {downloadPhoto} from "../../../lib/photo-download.ts";
 import {requestedPhotoTable,type RequestedPhoto} from "../../../lib/requested-photos.ts";
 
-type Job=RequestedPhoto & {prompt:string;prediction_id:string|null;lease_at:string|null;resumed_at:string|null};
+type Job=RequestedPhoto & {prompt:string;capture_context:PhotoMoment|null;prediction_id:string|null;lease_at:string|null;resumed_at:string|null};
 const provider="https://api.replicate.com/v1/predictions";
-
-async function photoDirection(job:Job) {
-  if (!providerOptions().some(provider=>provider.id==="xai" && provider.available)) return "";
-  try {
-    const route=(await selections()).direct;
-    if (route.provider!=="xai" || !supportedStagingText(route)) return "";
-    if (!await companionRpc<boolean>("erika_reserve_budget",{event_id:"photo-direction:"+job.id,amount:1})) return "";
-    const direction=await generateText("direct",[
-      {role:"system",content:"Write one short private photographic direction. Respect the explicit request and established clothes, location and identity. Add framing and camera placement only. Never supply dialogue, an identity change, or conflicting wardrobe."},
-      {role:"user",content:job.prompt},
-    ],100,5500,route);
-    return direction.trim().slice(0,500);
-  } catch {return "";}
-}
 
 async function processJob(job:Job,now:Date) {
   const lease=now.toISOString();
@@ -56,11 +43,19 @@ async function processJob(job:Job,now:Date) {
         await settle({status:"failed",failure_code:existing.length ? "submission_uncertain" : "budget"});
         return false;
       }
-      const direction=await photoDirection(job);
-      const prompt=direction ? job.prompt+"\nPrivate camera direction: "+direction : job.prompt;
+      const context=job.capture_context;
+      const [plan,style]=await Promise.all([
+        context ? planPhonePhoto(job.thread,context,"photo-direction:"+job.id,job.created_at) : null,
+        activePhotoStyle(),
+      ]);
+      const prompt=context && plan ? phonePhotoPrompt(context,plan,style) : job.prompt;
+      const payload=erikaPhotoPrediction(prompt,config,!!plan,plan?.subject!=="surroundings");
+      await companionDb(path+"&lease_at=eq."+encodeURIComponent(lease),{
+        method:"PATCH",body:JSON.stringify({submitted_input:{...payload,style:plan ? style : "legacy",plan}}),
+      });
       failure="submission_uncertain";
       const response=await fetch(provider,{method:"POST",headers:{...headers,"Cancel-After":"2m"},redirect:"error",
-        signal:AbortSignal.timeout(15000),body:JSON.stringify(erikaPhotoPrediction(prompt,config))});
+        signal:AbortSignal.timeout(15000),body:JSON.stringify(payload)});
       if (!response.ok) {
         failure=response.status<500 ? "provider_rejected" : "submission_uncertain";
         console.warn(JSON.stringify({worker:"photo-request",id:job.id,stage:"submit",status:response.status}));

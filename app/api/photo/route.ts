@@ -1,3 +1,5 @@
+import {activePhotoStyle} from "@/lib/photo-style-store";
+import {phonePhotoPrompt,resolvePhotoPlan} from "@/lib/phone-photography";
 import {activeCharacterPhoto} from "@/lib/character-photo-identity";
 import {companionDb,companionRpc} from "@/lib/companion-storage";
 import type {PhotoConfig} from "@/lib/erika-photo";
@@ -69,14 +71,14 @@ async function waitForPrediction(prediction: Prediction) {
   return current;
 }
 
-async function generateCharacterPhoto(prompt:string, config:PhotoConfig) {
+async function generateCharacterPhoto(prompt:string, config:PhotoConfig, composed=false, includesCharacter=true) {
   const response = await fetch(PREDICTIONS_URL, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${REPLICATE_API_TOKEN}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify(erikaPhotoPrediction(prompt, config)),
+    body: JSON.stringify(erikaPhotoPrediction(prompt, config,composed,includesCharacter)),
   });
 
   if (!response.ok) {
@@ -204,7 +206,12 @@ export async function POST(request: Request) {
         return Response.json({error:"This request was already used or the staging budget is exhausted."},{status:409});
       }
     }
-    const imageUrl = await generateCharacterPhoto(prompt,config);
+    const usePhoneStyle=process.env.VERCEL_ENV==="preview" && (typeof body?.photoRequest==="string" || rawPrompt==="");
+    const finalMoment={request:typeof body?.photoRequest==="string" ? body.photoRequest.trim().slice(0,1600) : "",
+      activity:outfit?.reason ?? "",location:environment?.description ?? state.location,outfit:outfit?.description ?? ""};
+    const plan=resolvePhotoPlan("erika",finalMoment);
+    const imageUrl = await generateCharacterPhoto(usePhoneStyle ? phonePhotoPrompt(finalMoment,plan,await activePhotoStyle()) : prompt,
+      config,usePhoneStyle,!usePhoneStyle || plan.subject==="character");
     const stored = await saveImage(imageUrl);
 
     state.last_photo_url = stored.url;

@@ -1,5 +1,5 @@
 import {formatMainTranscript,readMainTranscript} from "@/lib/main-conversation";
-import {scheduledTextReservation,supportedStagingText} from "@/lib/grok-staging";
+import {supportedStagingText} from "@/lib/grok-staging";
 import {displayableChatText} from "@/lib/chat-text";
 import {gymOutfitChangeRequested} from "@/lib/photo-request-intent";
 import {conversationPlan,planInstructions} from "@/lib/conversation-plan";
@@ -10,7 +10,7 @@ import {readErikaScene} from "@/lib/character-scene";
 import { learnOutfitPreference } from "@/lib/wardrobe-store";
 import { queueReply } from "@/lib/deferred-reply";
 import { lifeWindow } from "@/lib/life-schedule";
-import { companionDb,companionRpc } from "@/lib/companion-storage";
+import { companionDb } from "@/lib/companion-storage";
 import { readProfile } from "@/lib/companion-profile";
 import { requireOwner } from "../../../lib/owner-auth";
 
@@ -33,7 +33,7 @@ import {
 } from "../../../lib/erika";
 
 import { recentLife, erikaLifeContext } from "../../../lib/life-engine";
-import { generateText,selections } from "../../../lib/model-router";
+import { generateText,selections,TextBudgetUnavailable } from "../../../lib/model-router";
 
 type ChatMessage = {
   role?: string;
@@ -142,14 +142,13 @@ export async function POST(req: Request) {
       return Response.json({type:"deferred",message:"Erika is tied up at the moment. She’ll reply when she’s free."},{status:202});
     }
     const route=routes.direct;
+    let budgetId:string|undefined;
     if (route.provider==="xai") {
       const id=body.requestId;
       if (!supportedStagingText(route) || typeof id!=="string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) {
         return Response.json({error:"Text route is unavailable."},{status:409});
       }
-      if (!await companionRpc<boolean>("erika_reserve_budget",{event_id:"grok-direct:"+id,amount:scheduledTextReservation(route)})) {
-        return Response.json({error:"Text allowance unavailable."},{status:409});
-      }
+      budgetId="grok-direct:"+id;
     }
     const raw = await generateText("direct", [
           {
@@ -196,7 +195,7 @@ Return JSON only:
             role: "user",
             content: `RECENT CHAT:\n${conversationContext || "(none)"}\n\nLATEST:\n${userText}`,
           },
-    ],220,22000,route);
+    ],220,22000,route,budgetId);
     let parsed: any = null;
     try {
       parsed = JSON.parse(cleanJson(raw));
@@ -224,6 +223,7 @@ Return JSON only:
       message: reply,
     });
   } catch (error) {
+    if (error instanceof TextBudgetUnavailable) return Response.json({error:"Text allowance unavailable."},{status:409});
     console.error("CHAT ROUTE ERROR:", error);
     return Response.json(
       {

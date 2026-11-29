@@ -1,6 +1,8 @@
+import {planPhonePhoto} from "../../../lib/photo-planning.ts";
+import {phonePhotoPrompt} from "../../../lib/phone-photography.ts";
+import {activePhotoStyle} from "../../../lib/photo-style-store.ts";
 import {getVisualEnvironment} from "../../../lib/visual-environments.ts";
 import {resolveOutfit} from "../../../lib/wardrobe-store.ts";
-import {currentPhotoScene} from "../../../lib/photo-scene.ts";
 import {downloadPhoto} from "../../../lib/photo-download.ts";
 import {activePhotoConfig} from "../../../lib/photo-model-config.ts";
 import webpush from "npm:web-push@3.6.7";
@@ -88,8 +90,10 @@ async function photo(day:string, state:State, settings:Settings, moment:string) 
         return false;
       }
       const environment = await getVisualEnvironment(outfit).catch(() => null);
-      const prompt = currentPhotoScene("Photorealistic spontaneous selfie, fully clothed day-in-the-life snapshot, natural lighting. " + moment, outfit, environment);
-      const started=await fetch(predictions,{method:"POST",headers:{...headers,"Cancel-After":"1m"},redirect:"error",signal:AbortSignal.timeout(15000),body:JSON.stringify(erikaPhotoPrediction(prompt, await activePhotoConfig()))});
+      const context={request:"",activity:moment,location:environment?.description ?? "",outfit:outfit?.description ?? ""};
+      const [plan,style]=await Promise.all([planPhonePhoto("erika",context,"photo-direction:daily:"+day),activePhotoStyle()]);
+      const prompt=phonePhotoPrompt(context,plan,style);
+      const started=await fetch(predictions,{method:"POST",headers:{...headers,"Cancel-After":"1m"},redirect:"error",signal:AbortSignal.timeout(15000),body:JSON.stringify(erikaPhotoPrediction(prompt, await activePhotoConfig(),true,plan.subject==="character"))});
       if(!started.ok)throw Error("Photo prediction failed");
       const prediction=await started.json();
       if(typeof prediction.id!=="string")throw Error("Photo prediction ID missing");
