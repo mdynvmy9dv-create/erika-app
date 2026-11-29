@@ -1,5 +1,5 @@
 import { resolveDeferredReply } from "../../../lib/deferred-reply.ts";
-import { ERIKA_PHOTO_VERSION } from "../../../lib/erika-photo.ts";
+import { activePhotoConfig } from "../../../lib/photo-model-config.ts";
 import {deliverLife,setupPushKeys} from "./delivery.ts";
 import {companionRpc} from "../../../lib/companion-storage.ts";
 import { selections } from "../../../lib/model-router.ts";
@@ -36,14 +36,15 @@ Deno.serve(async request => {
       if (!/^r8_[A-Za-z0-9]+$/.test(token)) return Response.json({status:"photo_token_format"},{status:503});
       const headers = { Authorization: "Bearer " + token };
       const base = "https://api.replicate.com/v1";
-      const modelPath = "/models/mdynvmy9dv-create/erikafinal";
+      const config = await activePhotoConfig();
+      const modelPath = "/models/" + config.model;
       const probe = (path: string) => fetch(base + path, {
         headers, redirect:"error", signal:AbortSignal.timeout(10000),
       });
       const [account, model, version] = await Promise.all([
-        probe("/account"), probe(modelPath), probe(modelPath + "/versions/" + ERIKA_PHOTO_VERSION),
+        probe("/account"), probe(modelPath), probe(modelPath + "/versions/" + config.version),
       ]);
-      const accountMatches = account.ok && (await account.json()).username === "mdynvmy9dv-create";
+      const accountMatches = account.ok && (await account.json()).username === config.model.split("/")[0];
       const modelInfo = model.ok ? await model.json() : null;
       const available = version.ok ? null : await probe(modelPath + "/versions");
       const candidates = available?.ok ? (await available.json()).results ?? [] : [];

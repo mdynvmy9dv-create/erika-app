@@ -1,11 +1,47 @@
 export const ERIKA_PHOTO_VERSION = "4bad9e6b5d56fafc94e485713e811282ac2102a3f5df5da22fa95c3099daf236";
 
-export function erikaPhotoPrediction(prompt: string) {
-  const trigger = "ERIKAFINAL";
-  const modelPrompt = /\bERIKAFINAL\b/.test(prompt) ? prompt : `${trigger}, ${prompt}`;
+type Parameter = string | number | boolean | null;
+export type PhotoConfig = {
+  model: string;
+  version: string;
+  trigger: string;
+  parameters: Record<string, Parameter>;
+  label: string;
+};
+export type PhotoRevision = PhotoConfig & { id: number; created_at: string };
 
+export const originalPhotoConfig: PhotoConfig = {
+  model: "mdynvmy9dv-create/erikafinal",
+  version: ERIKA_PHOTO_VERSION,
+  trigger: "ERIKAFINAL",
+  parameters: {},
+  label: "Original pin (archived)",
+};
+
+export function parsePhotoConfig(value: unknown): PhotoConfig | undefined {
+  if (!value || typeof value !== "object") return;
+  const { model, version, trigger, parameters, label } = value as Partial<PhotoConfig>;
+  if (typeof model !== "string" || model.length > 160 || !/^[\w-]+\/[\w-]+$/.test(model) ||
+      typeof version !== "string" || !/^[a-f0-9]{64}$/.test(version) ||
+      typeof trigger !== "string" || !trigger.trim() || trigger.length > 80 || /[\r\n]/.test(trigger) ||
+      typeof label !== "string" || !label.trim() || label.length > 120 ||
+      !parameters || typeof parameters !== "object" || Array.isArray(parameters)) return;
+  const entries = Object.entries(parameters);
+  if (entries.length > 24 || entries.some(([name, input]) =>
+    !/^[a-z][a-z0-9_]{0,47}$/.test(name) || ["prompt","__proto__","constructor","prototype"].includes(name) ||
+    !(input === null || typeof input === "boolean" || (typeof input === "number" && Number.isFinite(input)) ||
+      (typeof input === "string" && input.length <= 300 && !/https?:\/\//i.test(input)))
+  )) return;
+  return { model, version, trigger:trigger.trim(), parameters:Object.fromEntries(entries), label:label.trim() };
+}
+
+export function erikaPhotoPrediction(prompt: string, config: PhotoConfig = originalPhotoConfig) {
+  const escaped = config.trigger.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const modelPrompt = config.trigger.toUpperCase() === originalPhotoConfig.trigger
+    ? prompt : prompt.replace(/\bERIKAFINAL\b,?\s*/gi, "").trim();
+  const hasTrigger = new RegExp("(^|\\W)" + escaped + "(?=$|\\W)", "i").test(modelPrompt);
   return {
-    version: ERIKA_PHOTO_VERSION,
-    input: { prompt: modelPrompt },
+    version: config.version,
+    input: { ...config.parameters, prompt: hasTrigger ? modelPrompt : `${config.trigger}, ${modelPrompt}` },
   };
 }

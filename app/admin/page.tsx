@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import LifeActivity from "./life-activity";
+import PhotoModel from "./photo-model";
 import CompanionDelivery from "./companion-delivery";
 import PushSettings from "./push-settings";
 import CompanionProfileSettings from "./companion-profile";
@@ -36,6 +37,7 @@ export default function Admin(){
     {settings ? Object.entries(settings.routes).map(([task,route])=><ModelSetting key={task} task={task} initial={route} providers={settings.providers}/>) : <p role="status">{error || "Loading model settings…"}</p>}
     <CompanionProfileSettings />
     <LifeActivity />
+    <PhotoModel />
     <CompanionDelivery />
     <PushSettings />
   </div></main>;

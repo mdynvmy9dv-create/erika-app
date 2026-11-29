@@ -1,18 +1,20 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
-import { erikaPhotoPrediction, ERIKA_PHOTO_VERSION } from "../lib/erika-photo.ts";
+import { erikaPhotoPrediction } from "../lib/erika-photo.ts";
 import { downloadPhoto } from "../lib/photo-download.ts";
+import { activePhotoConfig } from "../lib/photo-model-config.ts";
 
 assert.equal(process.env.VERCEL_ENV, "preview");
 const project = new URL(process.env.SUPABASE_URL).origin;
 assert.equal(project, "https://mvkpgxqpcwsrdiqywohk.supabase.co");
 const token = process.env.REPLICATE_API_TOKEN?.trim();
-assert.match(token ?? "", /^r8_[A-Za-z0-9]+$/, "Save just the Replicate token value");
+assert.ok(token && /^r8_[A-Za-z0-9]+$/.test(token), "Save just the Replicate token value");
 assert.ok(process.env.SUPABASE_SECRET_KEY?.startsWith("sb_secret_"));
 const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
 const provider = "https://api.replicate.com/v1";
-const version = await fetch(provider + "/models/mdynvmy9dv-create/erikafinal/versions/" + ERIKA_PHOTO_VERSION, {
+const config = await activePhotoConfig();
+assert.equal(config.version,"61918d470edd391fed22c37a25de3698919239a9e9e13609549881ec932d4d00","Only the approved temporary revision may run this smoke test");
+const version = await fetch(provider + "/models/" + config.model + "/versions/" + config.version, {
   headers, redirect: "error", signal: AbortSignal.timeout(15000),
 });
 console.log("PINNED REPLICATE VERSION HTTP", version.status);
@@ -23,9 +25,17 @@ const bucket = await fetch(storage + "/bucket/erika-photos", { headers:key });
 assert.equal(bucket.status, 200);
 assert.equal((await bucket.json()).public, false);
 
+for (const ext of ["jpg","png","webp"]) {
+  const name = "erika-staging-review-" + config.version.slice(0,8) + "." + ext;
+  const existing = await fetch(storage + "/object/authenticated/erika-photos/" + name,{method:"HEAD",headers:key});
+  if (existing.ok) {
+    console.log("PRIVATE REVIEW PHOTO ALREADY EXISTS /api/photos/" + name);
+    process.exit(0);
+  }
+}
 const start = await fetch(provider + "/predictions", {
   method: "POST", headers: { ...headers, Prefer: "wait=25", "Cancel-After": "2m" },
-  body: JSON.stringify(erikaPhotoPrediction("Photorealistic casual portrait of Erika in a dark crew-neck sweater, sitting next to a cafe window, soft daylight, fully clothed, natural candid photography.")),
+  body: JSON.stringify(erikaPhotoPrediction("Photorealistic casual portrait of Erika in a dark crew-neck sweater, sitting next to a cafe window, soft daylight, fully clothed, natural candid photography.",config)),
   redirect: "error", signal: AbortSignal.timeout(35000),
 });
 console.log("REPLICATE PREDICTION HTTP", start.status);
@@ -43,20 +53,14 @@ assert.equal(prediction.status, "succeeded", "Replicate did not complete the tes
 const output = Array.isArray(prediction.output) ? prediction.output[0] : prediction.output;
 const {bytes,contentType,extension} = await downloadPhoto(output);
 console.log("LIVE PINNED REPLICATE PHOTO PASS");
-const filename = "erika-staging-provider-check-" + randomUUID() + "." + extension;
+const filename = "erika-staging-review-" + config.version.slice(0,8) + "." + extension;
 const upload = await fetch(storage + "/object/erika-photos/" + filename, {
   method: "POST", headers: {...key,"Content-Type":contentType,"x-upsert":"false"}, body:new Uint8Array(bytes),
 });
 assert.ok(upload.ok, "Private staging storage rejected the test image");
-try {
-  const stored = await fetch(storage + "/object/authenticated/erika-photos/" + filename,{headers:key});
-  assert.equal(stored.status,200);
-  assert.deepEqual(Buffer.from(await stored.arrayBuffer()), bytes);
-  assert.equal((await fetch(storage + "/object/public/erika-photos/" + filename)).ok,false);
-  console.log("GENERATED PHOTO PRIVATE STORAGE PASS");
-} finally {
-  const cleanup=await fetch(storage + "/object/erika-photos", {
-    method:"DELETE",headers:{...key,"Content-Type":"application/json"},body:JSON.stringify({prefixes:[filename]}),
-  });
-  assert.ok(cleanup.ok, "Staging test image cleanup failed");
-}
+const stored = await fetch(storage + "/object/authenticated/erika-photos/" + filename,{headers:key});
+assert.equal(stored.status,200);
+assert.deepEqual(Buffer.from(await stored.arrayBuffer()), bytes);
+assert.equal((await fetch(storage + "/object/public/erika-photos/" + filename)).ok,false);
+console.log("GENERATED PHOTO PRIVATE STORAGE PASS");
+console.log("PRIVATE REVIEW PHOTO /api/photos/" + filename);

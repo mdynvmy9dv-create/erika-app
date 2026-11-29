@@ -64,6 +64,7 @@ test("proactive delivery retries without duplicate texts or photo predictions", 
  const exports={};
  new Function("require","exports","Deno",code)(name=>{
    if(name.includes("companion-storage"))return storage;
+   if(name.includes("photo-model-config"))return {activePhotoConfig:async()=>({})};
    if(name.includes("erika-photo"))return {erikaPhotoPrediction:prompt=>({input:{prompt}})};
    if(name.includes("push-endpoint"))return {validPushEndpoint};
    return {};

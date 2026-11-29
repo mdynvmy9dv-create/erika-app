@@ -1,3 +1,4 @@
+import { activePhotoConfig } from "@/lib/photo-model-config";
 import { downloadPhoto } from "@/lib/photo-download";
 import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
 import { photoBucket, photoPath } from "../../../lib/photo-access";
@@ -69,7 +70,7 @@ async function generateErikaPhoto(prompt: string) {
       Authorization: `Bearer ${REPLICATE_API_TOKEN}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify(erikaPhotoPrediction(prompt)),
+    body: JSON.stringify(erikaPhotoPrediction(prompt, await activePhotoConfig())),
   });
 
   if (!response.ok) {
