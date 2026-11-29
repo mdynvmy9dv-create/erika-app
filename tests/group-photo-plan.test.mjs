@@ -16,3 +16,20 @@ test("group plan isolates approved identities for two or three subjects without 
   assert.throws(()=>planGroupPhoto([erika,bella,{...mia,identity:null}],"Studio"),/mia has no approved identity/);
   assert.throws(()=>planGroupPhoto([erika,person("bella","1")],"Studio"),/different identity version/);
 });
+
+test("Mia’s requested settings keep a distinct trigger and omit fixed seed or extra LoRA",async()=>{
+  const {erikaPhotoPrediction,parsePhotoConfig}=await import("../lib/erika-photo.ts");
+  const config=parsePhotoConfig({
+    model:"owner/mia-v1",version:"d".repeat(64),trigger:"MIAV1",label:"Mia",parameters:{
+      model:"dev",lora_scale:1,guidance_scale:3.5,num_inference_steps:28,aspect_ratio:"9:16",
+      megapixels:"1",num_outputs:1,output_format:"jpg",output_quality:80,prompt_strength:0.8,go_fast:false,disable_safety_checker:false,
+    },
+  });
+  assert.ok(config);
+  const prediction=erikaPhotoPrediction("Candid solo portrait",config);
+  assert.match(prediction.input.prompt,/^MIAV1,/);
+  assert.equal(prediction.input.output_format,"jpg");
+  assert.equal(prediction.input.megapixels,"1");
+  assert.equal(prediction.input.disable_safety_checker,false);
+  assert.ok(!("seed" in prediction.input) && !("extra_lora" in prediction.input));
+});

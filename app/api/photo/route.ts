@@ -162,20 +162,20 @@ export async function POST(request: Request) {
       "";
 
     const character = body?.character ?? "erika";
-    if (character !== "erika" && character !== "bella") {
+    if (character !== "erika" && character !== "bella" && character !== "mia") {
       return Response.json({error:"Only supported solo identities can be used here."},{status:400});
     }
-    if (character === "bella") {
+    if (character !== "erika") {
       if (process.env.VERCEL_ENV !== "preview") return new Response(null,{status:404});
       const id = body?.requestId;
       if (typeof id !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) ||
         typeof rawPrompt !== "string" || !rawPrompt.trim() || rawPrompt.length>2000) {
-        return Response.json({error:"Use an explicit Bella solo prompt and request ID."},{status:400});
+        return Response.json({error:"Use an explicit solo prompt and request ID."},{status:400});
       }
-      const config = await activeCharacterPhoto("bella");
-      if (!config) return Response.json({error:"Bella’s solo identity is unavailable."},{status:409});
+      const config = await activeCharacterPhoto(character);
+      if (!config) return Response.json({error:"The solo identity is unavailable."},{status:409});
       const [settings] = await companionDb<{photo_reservation_cents:number}[]>("erika_delivery_settings?id=eq.1&select=photo_reservation_cents");
-      if (!settings || !await companionRpc<boolean>("erika_reserve_budget",{event_id:"bella-solo:"+id,amount:settings.photo_reservation_cents})) {
+      if (!settings || !await companionRpc<boolean>("erika_reserve_budget",{event_id:character+"-solo:"+id,amount:settings.photo_reservation_cents})) {
         return Response.json({error:"This request was already used or the staging budget is exhausted."},{status:409});
       }
       const output = await generateCharacterPhoto(rawPrompt.trim(),config);

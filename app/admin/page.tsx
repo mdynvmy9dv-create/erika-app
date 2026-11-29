@@ -4,6 +4,7 @@ import LifeActivity from "./life-activity";
 import KindroidArchive from "./kindroid-archive";
 import VisualWorld from "./visual-world";
 import WorldCalendar from "./world-calendar";
+import MemoryReview from "./memory-review";
 import AppearanceStudio from "./appearance-studio";
 import WardrobeSettings from "./wardrobe-settings";
 import PhotoModel from "./photo-model";
@@ -46,6 +47,7 @@ export default function Admin(){
     <PhotoModel />
     <VisualWorld />
     <WorldCalendar />
+    <MemoryReview />
     <AppearanceStudio />
     <WardrobeSettings />
     <CompanionDelivery />

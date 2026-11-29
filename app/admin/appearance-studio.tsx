@@ -57,15 +57,15 @@ export default function AppearanceStudio() {
     } catch(error) {setResult(error instanceof Error ? error.message : "Could not save reference.");}
     finally {setBusy(false);}
   }
-  async function previewBellaOutreach() {
+  async function previewDailyPhoto(character:"bella"|"mia") {
     setBusy(true);
     setResult("");
     try {
       const response=await fetch("/api/admin/appearance",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({mode:"bella-spontaneous-preview"})});
+        body:JSON.stringify({mode:character+"-spontaneous-preview"})});
       const data=await response.json();
       setResult(response.ok ? JSON.stringify(data,null,2) : data.error);
-    } catch {setResult("Bella’s preview is unavailable.");}
+    } catch {setResult("Daily photo preview is unavailable.");}
     finally {setBusy(false);}
   }
   async function previewGroup() {
@@ -84,7 +84,7 @@ export default function AppearanceStudio() {
     <a className="block text-blue-400 underline" href="/admin/appearance-gallery">Open private review gallery</a>
     <form className="grid gap-2" onSubmit={event=>{event.preventDefault();void preview();}}>
       <label>Character <select className="bg-neutral-800 p-2" value={character} onChange={event=>setCharacter(event.target.value)}>
-        <option value="erika">Erika V2</option><option value="bella">Bella solo</option>
+        <option value="erika">Erika V2</option><option value="bella">Bella solo</option><option value="mia">Mia V1</option>
       </select></label>
       <label>Prompt<textarea required className="block w-full rounded bg-neutral-800 p-2" maxLength={2000} rows={3}
         value={prompt} onChange={event=>setPrompt(event.target.value)}/></label>
@@ -107,7 +107,8 @@ export default function AppearanceStudio() {
         <button type="button" className="rounded border px-3 py-2" disabled={busy || !prompt.trim()} onClick={()=>void previewGroup()}>Plan group photo</button>
       </div>
     </form>
-    <button type="button" className="rounded border px-3 py-2" disabled={busy} onClick={()=>void previewBellaOutreach()}>Preview Bella’s daily photo request</button>
+    <button type="button" className="rounded border px-3 py-2" disabled={busy} onClick={()=>void previewDailyPhoto("bella")}>Preview Bella’s daily photo request</button>{" "}
+    <button type="button" className="rounded border px-3 py-2" disabled={busy} onClick={()=>void previewDailyPhoto("mia")}>Preview Mia’s daily photo request</button>
     <label className="block">Reference image preview
       <input type="file" accept="image/jpeg,image/png,image/webp" className="mt-1 block max-w-full" onChange={event=>{
         const image=event.target.files?.[0];
