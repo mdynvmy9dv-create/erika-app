@@ -1,3 +1,4 @@
+import {memoriesFromTurn,recallCharacter,recordCharacterMemories,type MemoryCharacter} from "@/lib/character-memory";
 import {lifeWindow} from "@/lib/life-schedule";
 import {companionDb,companionRpc} from "@/lib/companion-storage";
 import {generateText,selections} from "@/lib/model-router";
@@ -44,6 +45,7 @@ export async function POST(request:Request) {
     if (!claimed) {
       const [existing] = await companionDb<SocialTurn[]>(rowPath+"&select=*");
       if (!existing || existing.message!==message) return Response.json({error:"Message ID is already in use."},{status:409,headers});
+      if (existing.status==="done") await recordCharacterMemories(memoriesFromTurn(existing)).catch(()=>undefined);
       return Response.json(existing,{status:existing.status==="pending" ? 202 : 200,headers});
     }
     try {
@@ -52,12 +54,14 @@ export async function POST(request:Request) {
       if (!await companionRpc<boolean>("erika_reserve_budget",{event_id:"social-thread:"+id,amount:1})) {
         throw Error("Staging allowance exhausted");
       }
-      const context = socialReplyContext(thread,speaker,history,message,lifeWindow(new Date()).day);
+      const remembered = await recallCharacter(speaker.toLowerCase() as MemoryCharacter,message,thread==="group").catch(()=>[]);
+      const context = socialReplyContext(thread,speaker,history,message,lifeWindow(new Date()).day,remembered);
       const reply = (await generateText("direct",context,180,22000,budgetedRoute)).trim().slice(0,1600);
       const [saved] = await companionDb<SocialTurn[]>(rowPath+"&status=eq.pending",{
         method:"PATCH",headers:{Prefer:"return=representation"},body:JSON.stringify({reply,status:"done"}),
       });
       if (!saved) throw Error("Turn claim expired");
+      await recordCharacterMemories(memoriesFromTurn(saved)).catch(()=>undefined);
       return Response.json(saved,{headers});
     } catch {
       await companionDb(rowPath+"&status=eq.pending",{method:"PATCH",body:JSON.stringify({status:"failed"})});

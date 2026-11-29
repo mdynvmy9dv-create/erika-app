@@ -42,6 +42,7 @@ test("three simulated days carry context forward and replays spend no calls", as
     if (url.pathname.endsWith("/erika_model_routes")) return Response.json(tasks.map(task=>({task,provider:"openai",model:"gpt-4o-mini"})));
     if (url.pathname.endsWith("/erika_profile")) return Response.json([]);
     if (url.pathname.endsWith("/erika_imported_memories")) return Response.json([{memory:"Erika and Alex enjoy low-key weekends."}]);
+    if (url.pathname.endsWith("/erika_character_memories")) return init.method==="POST" ? new Response(null,{status:204}) : Response.json([]);
     if (url.pathname.endsWith("/messages")) return Response.json([]);
     const day = url.searchParams.get("day")?.slice(3);
     const task = url.searchParams.get("task");

@@ -1,3 +1,4 @@
+import {memoriesFromExperience,memoriesFromSharedExchange,recallCharacter,recordCharacterMemories} from "./character-memory.ts";
 import {readCloset,recentOutfits} from "./wardrobe-store.ts";
 import { occasions, type Wear } from "./wardrobe.ts";
 import { readProfile } from "./companion-profile.ts";
@@ -134,6 +135,7 @@ export async function advanceLife(now=new Date(), allowed?: Selection, reserve?:
           at:changed_at,reason:outfit.reason,clothing:outfit.description.slice(0,180),
         })),650),
       })).catch(() => undefined);
+      const recollections = phase==="social" ? [] : await recallCharacter("erika",day).catch(()=>[]);
       const context = phase === "social" ? {
         day,
         characters: socialCharacters,
@@ -142,6 +144,7 @@ export async function advanceLife(now=new Date(), allowed?: Selection, reserve?:
         day,
         profile,
         wardrobe,
+        recollections: bounded(recollections,550),
         activities: bounded(erikaLifeContext(history).filter(event => event.task === "background"), 1500),
         social: bounded(history.filter(event => event.task === "social"), 2700),
         memories: bounded(history.filter(event => event.task === "memory"), 1400),
@@ -165,6 +168,17 @@ export async function advanceLife(now=new Date(), allowed?: Selection, reserve?:
     }
     const saved=await fetch(claimedPath,{method:"PATCH",headers:{...db.headers,Prefer:"return=representation"},body:JSON.stringify({status:"done",content})});
     if(!saved.ok || !(await saved.json()).length) throw Error("Could not save life event");
+    if (phase === "background" && "activity" in content) {
+      const routines = socialRoutines(day);
+      await recordCharacterMemories([
+        ...memoriesFromExperience("erika",day,"Scheduled activity: "+content.activity),
+        ...memoriesFromExperience("bella",day,"Scheduled activity: "+routines.Bella.activity+" at "+routines.Bella.location),
+        ...memoriesFromExperience("mia",day,"Scheduled activity: "+routines.Mia.activity+" at "+routines.Mia.location),
+      ]).catch(()=>undefined);
+    }
+    if (phase === "social" && "turns" in content) {
+      await recordCharacterMemories(memoriesFromSharedExchange(day,content.turns)).catch(()=>undefined);
+    }
   }
   return {day,status:"done"};
 }

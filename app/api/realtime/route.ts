@@ -1,3 +1,4 @@
+import {recallCharacter} from "@/lib/character-memory";
 import { advanceWardrobe } from "@/lib/wardrobe-store";
 import { companionDb } from "@/lib/companion-storage";
 import { readProfile } from "@/lib/companion-profile";
@@ -61,6 +62,7 @@ export async function POST(request: Request) {
     ]);
 
     const outfit = await advanceWardrobe().catch(() => null);
+    const recollections = await recallCharacter("erika","").catch(()=>[]);
     const instructions = `
 You are Erika, a warm, natural, conversational adult AI companion.
 
@@ -76,6 +78,9 @@ ${JSON.stringify(profile)}
 
 Recent life events and memories:
 ${JSON.stringify(erikaLifeContext(life.slice(-10)))}
+
+Personal recollections:
+${JSON.stringify(recollections)}
 
 Imported memories:
 ${JSON.stringify(imported).slice(0, 3500)}

@@ -1,3 +1,4 @@
+import {recallCharacter} from "@/lib/character-memory";
 import { getVisualEnvironment } from "@/lib/visual-environments";
 import { advanceWardrobe, learnOutfitPreference } from "@/lib/wardrobe-store";
 import { queueReply } from "@/lib/deferred-reply";
@@ -142,6 +143,7 @@ export async function POST(req: Request) {
       return Response.json({type:"deferred",message:"Erika is tied up at the moment. She’ll reply when she’s free."},{status:202});
     }
     const imported = await companionDb<{memory:string}[]>("erika_imported_memories?select=memory&order=created_at.desc&limit=8").catch(() => []);
+    const recollections = await recallCharacter("erika",userText).catch(()=>[]);
     const raw = await generateText("direct", [
           {
             role: "system",
@@ -161,6 +163,9 @@ ${JSON.stringify(profile)}
 
 RECENT LIFE AND MEMORIES:
 ${JSON.stringify(erikaLifeContext(life))}
+
+PERSONAL RECOLLECTIONS:
+${JSON.stringify(recollections)}
 
 IMPORTED KINDROID MEMORIES:
 ${JSON.stringify(imported.map(row => row.memory.slice(0, 1200)))}

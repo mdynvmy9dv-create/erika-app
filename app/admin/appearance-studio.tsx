@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import {useState} from "react";
+import {useEffect,useState} from "react";
 
 export default function AppearanceStudio() {
   const [character,setCharacter] = useState("erika");
@@ -12,6 +12,14 @@ export default function AppearanceStudio() {
     {key:"guidance_scale",label:"Guidance",min:0,max:10,step:0.1},
     {key:"num_inference_steps",label:"Inference steps",min:1,max:50,step:1},
   ] as const;
+  const [reference,setReference] = useState<File>();
+  const [referenceUrl,setReferenceUrl] = useState("");
+  useEffect(()=>{
+    if (!reference) {setReferenceUrl("");return;}
+    const url=URL.createObjectURL(reference);
+    setReferenceUrl(url);
+    return ()=>URL.revokeObjectURL(url);
+  },[reference]);
   const [result,setResult] = useState("");
   const [busy,setBusy] = useState(false);
   async function preview() {
@@ -45,11 +53,28 @@ export default function AppearanceStudio() {
       </div>
       <button className="w-fit rounded border px-3 py-2" disabled={busy}>Preview request</button>
     </form>
+    <label className="block">Reference image preview
+      <input type="file" accept="image/jpeg,image/png,image/webp" className="mt-1 block max-w-full" onChange={event=>{
+        const image=event.target.files?.[0];
+        if (!image) return;
+        if (!["image/jpeg","image/png","image/webp"].includes(image.type) || image.size>5_000_000) {
+          setResult("Choose a JPEG, PNG, or WebP up to 5 MB."); return;
+        }
+        setReference(image);
+      }}/>
+    </label>
+    {referenceUrl && <figure>
+      <Image unoptimized src={referenceUrl} alt="Local reference preview" width={180} height={180} className="max-h-44 w-auto rounded-lg object-contain"/>
+      <figcaption className="text-sm">Local preview · {reference?.name}</figcaption>
+    </figure>}
     {result && <pre role="status" className="whitespace-pre-wrap break-words rounded bg-neutral-900 p-3 text-xs">{result}</pre>}
     <div className="grid grid-cols-2 gap-3">
       {[
         {label:"Erika control portrait",src:"/api/photos/appearance-review-erika-2e2bb886.webp"},
         {label:"Erika and Bella pair test",src:"/api/photos/appearance-review-pair-2e2bb886.webp"},
+        {label:"Bella solo control",src:"/api/photos/authorized-review-bella_solo-61918d47.webp"},
+        {label:"Room baseline",src:"/api/photos/authorized-review-room_baseline-2e2bb886.webp"},
+        {label:"Room with reference",src:"/api/photos/authorized-review-room_conditioned-2e2bb886.webp"},
       ].map(photo=><figure key={photo.src}>
         <a href={photo.src}><Image unoptimized width={224} height={320} src={photo.src} alt={photo.label}
           className="aspect-[7/10] w-full rounded-xl bg-neutral-900 object-contain"/></a>

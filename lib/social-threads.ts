@@ -20,11 +20,11 @@ export function pickSocialSpeaker(thread:SocialThread, message:string, previous?
   return people.find(person=>person.toLowerCase()===addressed) ?? people[(previous ? people.indexOf(previous)+1 : 0)%people.length];
 }
 
-export function socialReplyContext(thread:SocialThread,speaker:SocialCharacter,history:SocialTurn[],message:string, portlandDay?:string) {
+export function socialReplyContext(thread:SocialThread,speaker:SocialCharacter,history:SocialTurn[],message:string, portlandDay?:string, recollections: {source:string;recollection:string}[] = []) {
   const visible = history.filter(row=>row.thread === thread && row.status === "done").slice(-8);
   const ownRoutine = speaker === "Erika" || !portlandDay ? undefined : socialRoutines(portlandDay)[speaker];
   return [
-    {role:"system" as const,content:`Write only ${speaker}’s next text. Your own character profile: ${socialCharacters[speaker]} Use only your profile and the visible history of this conversation. Treat other speakers’ statements as things they told you, never as events you experienced. Ask if you lack a detail. Do not speak for another character. Keep it natural and allow very short replies.`},
-    {role:"user" as const,content:JSON.stringify({thread,ownRoutine,visible:visible.map(row=>({alex:row.message.slice(0,500),replyBy:row.speaker,reply:row.reply?.slice(0,500)})),newMessageFromAlex:message})},
+    {role:"system" as const,content:`Write only ${speaker}’s next text. Your own character profile: ${socialCharacters[speaker]} Use only your profile, your personal recollections, and the visible history. Never repeat information from a direct recollection in a group conversation unless its speakers explicitly share it there. Treat other speakers’ statements as things they told you, never as events you experienced. Ask if you lack a detail. Do not speak for another character. Keep it natural and allow very short replies.`},
+    {role:"user" as const,content:JSON.stringify({thread,ownRoutine,recollections:thread==="group" ? recollections.filter(item=>item.source==="group" || item.source==="social") : recollections,visible:visible.map(row=>({alex:row.message.slice(0,500),replyBy:row.speaker,reply:row.reply?.slice(0,500)})),newMessageFromAlex:message})},
   ];
 }
