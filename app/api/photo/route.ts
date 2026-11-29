@@ -1,5 +1,5 @@
 import { advanceWardrobe } from "@/lib/wardrobe-store";
-import { wardrobePhotoPrompt } from "@/lib/wardrobe";
+import { currentPhotoScene } from "@/lib/photo-scene";
 import { activePhotoConfig } from "@/lib/photo-model-config";
 import { downloadPhoto } from "@/lib/photo-download";
 import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
@@ -161,8 +161,8 @@ export async function POST(request: Request) {
     const outfit = await advanceWardrobe().catch(() => null);
     const prompt =
       typeof rawPrompt === "string" && rawPrompt.trim()
-        ? wardrobePhotoPrompt(rawPrompt.trim(), outfit)
-        : compilePhotoPromptFromState(state, outfit?.description);
+        ? currentPhotoScene(rawPrompt.trim(), outfit)
+        : currentPhotoScene(compilePhotoPromptFromState(state, outfit?.description, !outfit), outfit);
 
     const imageUrl = await generateErikaPhoto(prompt);
     const stored = await saveImage(imageUrl);

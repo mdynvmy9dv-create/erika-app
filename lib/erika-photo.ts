@@ -1,3 +1,4 @@
+import {photoCameraDirection} from "./photo-scene.ts";
 export const ERIKA_PHOTO_VERSION = "4bad9e6b5d56fafc94e485713e811282ac2102a3f5df5da22fa95c3099daf236";
 
 type Parameter = string | number | boolean | null;
@@ -39,9 +40,10 @@ export function erikaPhotoPrediction(prompt: string, config: PhotoConfig = origi
   const escaped = config.trigger.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const modelPrompt = config.trigger.toUpperCase() === originalPhotoConfig.trigger
     ? prompt : prompt.replace(/\bERIKAFINAL\b,?\s*/gi, "").trim();
+  const composed = config.trigger.toUpperCase() === "ERIKAV2" ? photoCameraDirection(modelPrompt) + " " + modelPrompt : modelPrompt;
   const hasTrigger = new RegExp("(^|\\W)" + escaped + "(?=$|\\W)", "i").test(modelPrompt);
   return {
     version: config.version,
-    input: { ...config.parameters, prompt: hasTrigger ? modelPrompt : `${config.trigger}, ${modelPrompt}` },
+    input: { ...config.parameters, prompt: hasTrigger ? composed : `${config.trigger}, ${composed}` },
   };
 }

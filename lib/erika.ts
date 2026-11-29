@@ -138,13 +138,13 @@ export function clothingLine(state: ErikaState) {
   return parts.join(" and ");
 }
 
-export function compilePhotoPromptFromState(state: ErikaState, outfit = clothingLine(state)) {
+export function compilePhotoPromptFromState(state: ErikaState, outfit = clothingLine(state), includeDefaultRoom = true) {
   return [
     ERIKA.identity,
     "single person, no second woman",
     state.pose || "standing facing the camera",
     `wearing ${outfit}`,
-    ERIKA.room,
+    ...(includeDefaultRoom ? [ERIKA.room] : []),
   ].join(", ");
 }
 

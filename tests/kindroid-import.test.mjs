@@ -66,7 +66,7 @@ test("proactive delivery retries without duplicate texts or photo predictions", 
    if(name.includes("companion-storage"))return storage;
    if(name.includes("photo-download"))return {downloadPhoto:async()=>({bytes:new Uint8Array([137,80,78,71]),contentType:"image/png",extension:"png"})};
    if(name.includes("wardrobe-store"))return {resolveOutfit:async()=>({occasion:"casual",description:"White tee"})};
-   if(name.includes("wardrobe.ts"))return {wardrobePhotoPrompt:(prompt,outfit)=>prompt+" "+outfit.description};
+   if(name.includes("photo-scene"))return {currentPhotoScene:(prompt,outfit)=>prompt+" "+outfit.description};
    if(name.includes("photo-model-config"))return {activePhotoConfig:async()=>({})};
    if(name.includes("erika-photo"))return {erikaPhotoPrediction:prompt=>({input:{prompt}})};
    if(name.includes("push-endpoint"))return {validPushEndpoint};

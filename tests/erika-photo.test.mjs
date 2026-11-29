@@ -25,3 +25,16 @@ test("dashboard configuration switches trigger and parameters without inheriting
   assert.equal(erikaPhotoPrediction("ERA.NEW, other angle",config).input.prompt,"ERA.NEW, other angle");
   assert.equal(parsePhotoConfig({...config,parameters:{prompt:"override"}}),undefined);
 });
+
+test("ERIKAV2 prioritizes mirror and phone direction while using the selected scene", async () => {
+  const {currentPhotoScene} = await import("../lib/photo-scene.ts");
+  const config = {model:"owner/appone",version:"b".repeat(64),trigger:"ERIKAV2",label:"V2",parameters:{lora_scale:1,aspect_ratio:"9:16"}};
+  const scene = currentPhotoScene("Mirror selfie after training.",{
+    day:"2026-11-29",occasion:"gym",items:["shirt"],description:"Approved gray T-shirt",reason:"Scheduled gym session",
+  });
+  const result = erikaPhotoPrediction(scene,config);
+  assert.match(result.input.prompt,/^ERIKAV2, Vertical 9:16 mirror selfie.*phone held near shoulder height/);
+  assert.match(result.input.prompt,/Inside Erika’s gym/);
+  assert.match(result.input.prompt,/Approved gray T-shirt/);
+  assert.equal(Object.hasOwn(result.input,"seed"),false);
+});

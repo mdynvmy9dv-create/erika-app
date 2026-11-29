@@ -201,7 +201,7 @@ or
     const isPhoto = parsed?.type === "photo" || wantPhoto;
 
     if (isPhoto) {
-      const photoPrompt = compilePhotoPromptFromState(state, outfit);
+      const photoPrompt = compilePhotoPromptFromState(state, outfit, !wear);
       console.log("PHOTO FROM STATE:", outfit);
 
       return Response.json({
