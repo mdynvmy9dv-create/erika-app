@@ -82,3 +82,13 @@ export async function learnOutfitPreference(wear: Wear, reply: string) {
 export async function recentOutfits() {
   return companionDb<{changed_at:string;outfit:Wear}[]>("erika_outfit_history?select=changed_at,outfit&order=revision.desc&limit=40");
 }
+
+
+export async function requestedGymOutfit(now=new Date()) {
+  const {day}=clothingActivity(now);
+  const current=(await readCloset())?.current_outfit;
+  if (current?.day===day && current.occasion==="gym" && !/\b(?:boots?|heels?|slippers?)\b/i.test(current.description)) return current;
+  const weather=await portlandOutfitWeather(now);
+  const wear=await resolveOutfit(day,"gym",weather,true) ?? (weather ? await resolveOutfit(day,"gym","",true) : null);
+  return wear?.occasion==="gym" ? wear : null;
+}

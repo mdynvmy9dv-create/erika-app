@@ -216,7 +216,6 @@ export async function POST(request: Request) {
       imageUrl: stored.url,
       metadata: {
         backend: "state",
-        outfit: prompt,
         storageFile: stored.fileName,
       },
     });

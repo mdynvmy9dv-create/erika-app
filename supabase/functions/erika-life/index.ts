@@ -1,3 +1,4 @@
+import {reuseApprovedMiaPortrait} from "./mia-portrait.ts";
 import {drainRequestedPhotos} from "./requested-photos.ts";
 import {drainSocialReplies} from "../../../lib/social-reply-worker.ts";
 import {lifeWindow} from "../../../lib/life-schedule.ts";
@@ -75,6 +76,7 @@ Deno.serve(async request => {
         status: provider.ok ? 200 : 503,
       });
     }
+    if (command?.check === "mia_portrait") return Response.json({status:await reuseApprovedMiaPortrait()});
     if (command?.check === "queue") {
       const now=new Date();
       const [replies]=await Promise.all([drainSocialReplies(now),drainRequestedPhotos(now).catch(()=>undefined)]);

@@ -18,7 +18,7 @@ export default function Photos() {
         const {messages} = await direct.json();
         const others = social?.ok ? (await social.json()).photos : [];
         const delivered:Photo[] = others.map((row:{id:string;thread:string;image_path:string;delivered_at:string})=>({
-          id:row.id,image:row.image_path,created_at:row.delivered_at,character:row.thread==="bella" ? "Bella" : "Mia",
+          id:row.id,image:row.image_path,created_at:row.delivered_at,character:row.thread==="bella" ? "Bella" : row.thread==="mia" ? "Mia" : "Erika",
         }));
         setPhotos([...messages,...delivered].filter((message:Photo)=>
           typeof message.image==="string" && /^\/api\/photos\/[a-zA-Z0-9_.%-]+$/.test(message.image)

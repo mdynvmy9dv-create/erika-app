@@ -37,3 +37,9 @@ test("the 2 PM hike is not confirmed by quoting the affirmative half of a refusa
   assert.equal(response?.state,"proposed");
   assert.equal(response?.rsvps.alex,undefined);
 });
+
+test("gym prompts specify trainers even in a specific leggings request",()=>{
+  const prompt=requestedPhotoScene("Send me a gym clothes pic in blue leggings","",{description:"Plush boots",occasion:"casual"});
+  assert.match(prompt,/athletic trainers/);
+  assert.doesNotMatch(prompt,/Continuity outfit/);
+});

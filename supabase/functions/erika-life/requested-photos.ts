@@ -4,7 +4,7 @@ import {erikaPhotoPrediction} from "../../../lib/erika-photo.ts";
 import {downloadPhoto} from "../../../lib/photo-download.ts";
 import {requestedPhotoTable,type RequestedPhoto} from "../../../lib/requested-photos.ts";
 
-type Job=RequestedPhoto & {prompt:string;prediction_id:string|null;lease_at:string|null};
+type Job=RequestedPhoto & {prompt:string;prediction_id:string|null;lease_at:string|null;resumed_at:string|null};
 const provider="https://api.replicate.com/v1/predictions";
 
 async function processJob(job:Job,now:Date) {
@@ -20,22 +20,34 @@ async function processJob(job:Job,now:Date) {
   const settle=(change:object)=>companionDb(path+"&lease_at=eq."+encodeURIComponent(lease),{
     method:"PATCH",body:JSON.stringify({...change,lease_at:null}),
   });
+  let failure=job.prediction_id ? "storage" : "unavailable";
   try {
     const token=Deno.env.get("REPLICATE_API_TOKEN");
-    if (!token || job.status==="starting" || now.getTime()-Date.parse(job.created_at)>20*60000) {
-      await settle({status:"failed"});
+    if (!token || job.status==="starting" || now.getTime()-Date.parse(job.resumed_at ?? job.created_at)>20*60000) {
+      await settle({status:"failed",failure_code:job.status==="starting" ? "submission_uncertain" : !token ? failure : "expired"});
       return false;
     }
     const headers={Authorization:"Bearer "+token,"Content-Type":"application/json"};
     if (job.status==="queued") {
       const [config,[settings]]=await Promise.all([activeCharacterPhoto(job.thread),
         companionDb<{photo_reservation_cents:number}[]>("erika_delivery_settings?id=eq.1&select=photo_reservation_cents")]);
-      if (!config || !settings || !await companionRpc<boolean>("erika_reserve_budget",{
+      if (!config || !settings) throw Error("Photo unavailable.");
+      const reserved=await companionRpc<boolean>("erika_reserve_budget",{
         event_id:"requested-photo:"+job.id,amount:settings.photo_reservation_cents,
-      })) throw Error("Photo unavailable or budget exhausted.");
+      });
+      if (!reserved) {
+        const existing=await companionDb<unknown[]>("erika_usage_reservations?event_key=eq.requested-photo:"+job.id+"&select=cents&limit=1");
+        await settle({status:"failed",failure_code:existing.length ? "submission_uncertain" : "budget"});
+        return false;
+      }
+      failure="submission_uncertain";
       const response=await fetch(provider,{method:"POST",headers:{...headers,"Cancel-After":"2m"},redirect:"error",
         signal:AbortSignal.timeout(15000),body:JSON.stringify(erikaPhotoPrediction(job.prompt,config))});
-      if (!response.ok) throw Error("Photo provider rejected the request.");
+      if (!response.ok) {
+        failure=response.status<500 ? "provider_rejected" : "submission_uncertain";
+        console.warn(JSON.stringify({worker:"photo-request",id:job.id,stage:"submit",status:response.status}));
+        throw Error("Photo provider rejected the request.");
+      }
       const prediction=await response.json();
       if (typeof prediction.id!=="string" || !/^[a-z0-9]+$/i.test(prediction.id)) throw Error("Photo prediction missing.");
       await settle({status:"pending",prediction_id:prediction.id});
@@ -46,12 +58,12 @@ async function processJob(job:Job,now:Date) {
       headers,redirect:"error",signal:AbortSignal.timeout(10000),
     });
     if (!response.ok) {
-      if (response.status===404) throw Error("Photo prediction expired.");
+      if (response.status===404) {failure="expired";throw Error("Photo prediction expired.");}
       await settle({});
       return false;
     }
     const prediction=await response.json();
-    if (["failed","canceled"].includes(prediction.status)) throw Error("Photo generation failed.");
+    if (["failed","canceled"].includes(prediction.status)) {failure="provider_failed";throw Error("Photo generation failed.");}
     if (prediction.status!=="succeeded") {await settle({});return false;}
     const result=Array.isArray(prediction.output) ? prediction.output[0] : prediction.output;
     const {bytes,contentType,extension}=await downloadPhoto(result);
@@ -65,7 +77,8 @@ async function processJob(job:Job,now:Date) {
     await settle({status:"done",image_path:"/api/photos/"+name,delivered_at:new Date().toISOString()});
     return true;
   } catch {
-    await settle({status:"failed"});
+    console.warn(JSON.stringify({worker:"photo-request",id:job.id,stage:failure}));
+    await settle({status:"failed",failure_code:failure});
     return false;
   }
 }

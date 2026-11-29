@@ -1,3 +1,4 @@
+import {displayableChatText} from "./chat-text.ts";
 import {textingStyle} from "./chat-style.ts";
 import type {CharacterOutreach} from "./social-outreach.ts";
 import {socialRoutines} from "./social-routines.ts";
@@ -40,14 +41,17 @@ export function socialReplyContext(thread:SocialThread,speaker:SocialCharacter,h
 export function parseSocialReply(raw:string,message:string) {
   try {
     const parsed = JSON.parse(raw.replace(/^\s*```(?:json)?\s*|\s*```\s*$/gi,""));
-    if (typeof parsed?.reply !== "string" || !parsed.reply.trim()) throw Error("Missing reply.");
+    const reply=displayableChatText(parsed?.reply);
+    if (!reply) throw Error("Missing reply.");
     const evidence = parsed.memory?.evidence;
     const summary = parsed.memory?.summary;
     const memory = typeof summary==="string" && summary.trim().length>0 && summary.length<=240 &&
       typeof evidence==="string" && evidence.trim().length>=10 && evidence.length<=500 && message.includes(evidence)
       ? {summary:summary.trim(),evidence} : undefined;
-    return {reply:parsed.reply.trim().slice(0,1600),memory};
+    return {reply:reply.slice(0,1600),memory};
   } catch {
-    return {reply:raw.trim().slice(0,1600),memory:undefined};
+    const reply=displayableChatText(raw);
+    if (!reply) throw Error("No conversational reply.");
+    return {reply:reply.slice(0,1600),memory:undefined};
   }
 }

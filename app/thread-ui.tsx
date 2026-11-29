@@ -6,6 +6,7 @@ import {appearanceReviewPhotos} from "@/lib/appearance-gallery";
 const portraits:Record<string,string> = {
   Bella:appearanceReviewPhotos[0].name,
   Erika:appearanceReviewPhotos[1].name,
+  Mia:"contact-mia-approved.jpg",
 };
 
 export function ContactAvatar({name}:{name:string}) {

@@ -50,7 +50,9 @@ function complete(items: Item[]) {
 
 export function chooseOutfit(closet: Closet, day: string, occasion: Occasion, weather: string, current: Wear | null, change = false): Wear | null {
   if (current?.day === day && !change) return current;
-  const possible = closet.items.filter(item => item.approved && item.occasions.includes(occasion) &&
+  const possible = closet.items.filter(item =>
+    !(occasion==="gym" && item.slot==="shoes" && /\b(?:boots?|heels?|stilettos?|slippers?|platforms?)\b/i.test(item.name+" "+item.style)) &&
+    item.approved && item.occasions.includes(occasion) &&
     (!weather || !item.weather.length || item.weather.includes(weather)));
   const options = new Map(possible.map(item => [item.id, item]));
   const pick = (slot: Item["slot"], salt: number) => {

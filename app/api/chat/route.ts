@@ -1,9 +1,11 @@
+import {displayableChatText} from "@/lib/chat-text";
+import {gymOutfitChangeRequested} from "@/lib/photo-request-intent";
 import {conversationPlan,planInstructions} from "@/lib/conversation-plan";
 import {textingStyle} from "@/lib/chat-style";
 import {saveConversationPlan,worldContext,worldId} from "@/lib/shared-world-store";
 import {recallCharacter} from "@/lib/character-memory";
 import { getVisualEnvironment } from "@/lib/visual-environments";
-import { advanceWardrobe, learnOutfitPreference } from "@/lib/wardrobe-store";
+import { advanceWardrobe, learnOutfitPreference,requestedGymOutfit } from "@/lib/wardrobe-store";
 import { queueReply } from "@/lib/deferred-reply";
 import { lifeWindow } from "@/lib/life-schedule";
 import { companionDb } from "@/lib/companion-storage";
@@ -104,8 +106,10 @@ export async function POST(req: Request) {
       return Response.json({ error: "Message is required" }, { status: 400 });
     }
 
+    if (looksLikePhotoRequest(userText)) return Response.json({type:"photo",photo_request:userText});
+
     let state = await loadOrResetState();
-    const diary = await loadDiary(12);
+    const diary = (await loadDiary(12)).filter(entry=>displayableChatText(entry.summary.replace(/^She said: "/,"")));
     let wardrobe = await loadWardrobe();
 
     const gift = giftFromUserText(userText);
@@ -120,7 +124,7 @@ export async function POST(req: Request) {
       console.log("GIFTED:", gift);
     }
 
-    const codePatch = looksLikePhotoRequest(userText) ? {} : patchFromUserText(userText, wardrobe);
+    const codePatch = patchFromUserText(userText, wardrobe);
 
     if (Object.keys(codePatch).length) {
       state = applyPatch(state, codePatch);
@@ -128,8 +132,7 @@ export async function POST(req: Request) {
       console.log("STATE PATCHED:", codePatch);
     }
 
-    const wantPhoto = looksLikePhotoRequest(userText);
-    const wear = await advanceWardrobe().catch(() => null);
+    const wear = await (gymOutfitChangeRequested(userText) ? requestedGymOutfit() : advanceWardrobe()).catch(() => null);
     const environment = await getVisualEnvironment(wear,state.location).catch(() => null);
     const outfit = wear?.description ?? clothingLine(state);
 
@@ -140,7 +143,7 @@ export async function POST(req: Request) {
     const now = new Date();
     const { day, active } = lifeWindow(now);
     const scene = life.find(event => event.day === day && event.task === "background");
-    if (active && !wantPhoto && scene && "busy" in scene.content && scene.content.busy &&
+    if (active && !gymOutfitChangeRequested(userText) && scene && "busy" in scene.content && scene.content.busy &&
         await queueReply(day, userText, now).catch(() => false)) {
       return Response.json({type:"deferred",message:"Erika is tied up at the moment. She’ll reply when she’s free."},{status:202});
     }
@@ -186,9 +189,7 @@ ${formatDiary(diary)}
 Current Portland time: ${new Intl.DateTimeFormat("en-US", {dateStyle:"full",timeStyle:"short",timeZone:"America/Los_Angeles"}).format(now)}.
 ${planInstructions}
 Return JSON only:
-{"type":"text","message":"..."}
-or
-{"type":"photo","message":"...","photo_direction":"Describe the requested clothing, pose, framing, or setting faithfully. Leave out unspecified details."}`,
+{"type":"text","message":"..."}`,
           },
           {
             role: "user",
@@ -199,20 +200,13 @@ or
     try {
       parsed = JSON.parse(cleanJson(raw));
     } catch {
-      parsed = {
-        type: wantPhoto ? "photo" : "text",
-        message: raw || "Hey.",
-      };
+      parsed = null;
     }
 
-    const reply =
-      typeof parsed?.message === "string" && parsed.message.trim()
-        ? parsed.message.trim()
-        : wantPhoto
-        ? "Here you go 😉"
-        : "Hey.";
+    const reply=displayableChatText(parsed?.message);
+    if (!reply) return Response.json({error:"Reply unavailable."},{status:502});
 
-    if (!wantPhoto && typeof parsed?.plan?.invitation === "string") {
+    if (typeof parsed?.plan?.invitation === "string") {
       const history = Array.isArray(body.messages) ? (body.messages as ChatMessage[]).slice(-20) : [];
       const alex = history.filter(turn => turn.role === "user").map(turn => turn.content ?? turn.text ?? "");
       const erika = history.filter(turn => turn.role === "assistant").map(turn => turn.content ?? turn.text ?? "");
@@ -223,20 +217,6 @@ or
 
     if (wear) await learnOutfitPreference(wear, reply).catch(() => undefined);
     await addDiary(`She said: "${reply}"`, outfit);
-
-    const isPhoto = wantPhoto;
-
-    if (isPhoto) {
-      const photoPrompt = typeof parsed?.photo_direction === "string" && parsed.photo_direction.length <= 800
-        ? parsed.photo_direction.trim() : "";
-
-      return Response.json({
-        type: "photo",
-        message: reply,
-        photo_prompt: photoPrompt,
-        photo_request: userText,
-      });
-    }
 
     return Response.json({
       type: "text",

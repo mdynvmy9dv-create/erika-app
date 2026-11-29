@@ -6,5 +6,5 @@ export const appearanceReviewPhotos = [
 ] as const;
 
 export function isAppearanceReview(name:string) {
-  return appearanceReviewPhotos.some(photo=>photo.name===name);
+  return name==="contact-mia-approved.jpg" || appearanceReviewPhotos.some(photo=>photo.name===name);
 }

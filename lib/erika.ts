@@ -148,10 +148,7 @@ export function compilePhotoPromptFromState(state: ErikaState, outfit = clothing
   ].join(", ");
 }
 
-export function looksLikePhotoRequest(text: string) {
-  return /\b(?:photo|pic|picture|selfie)s?\b/i.test(text) &&
-    /\b(?:send|show|take|snap|see|want|can|could|please|another)\b|^\s*(?:photo|pic|picture|selfie)s?[?.!]?\s*$/i.test(text);
-}
+export {looksLikePhotoRequest} from "./photo-request-intent.ts";
 
 function guessSlot(name: string): WardrobeItem["slot"] {
   const t = name.toLowerCase();

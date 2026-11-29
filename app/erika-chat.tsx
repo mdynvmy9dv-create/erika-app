@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { ListenToReply, VoiceDraft } from "./voice-tools";
 import {ContactAvatar,PhotoViewer,TypingDots} from "./thread-ui";
 import Link from "next/link";
+import {RequestedPhotoStatus,submitPhoto} from "./requested-photo-ui";
+import {displayableChatText} from "@/lib/chat-text";
+import {looksLikePhotoRequest} from "@/lib/photo-request-intent";
+import type {RequestedPhoto} from "@/lib/requested-photos";
 import {updateInbox} from "./inbox-client";
 import {MessengerIcon,MessengerTabs,ScreenHeader} from "./messenger-ui";
 
@@ -15,6 +19,7 @@ type Message =
       source?: "text" | "voice" | "life" | "kindroid";
       deliveryId?: string;
       createdAt?: string;
+      request?: RequestedPhoto;
     }
   | {
       role: "assistant";
@@ -38,6 +43,8 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
   },[]);
   const [photo,setPhoto] = useState("");
   const [playback,setPlayback] = useState<number>();
+  const [photoJobs,setPhotoJobs]=useState<RequestedPhoto[]>([]);
+  const photoAttempt=useRef<{request:string;id:string}|null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
 
@@ -91,6 +98,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
                 message.type === "text" &&
                 (message.role === "user" || message.role === "assistant")
               ) {
+                if (message.role==="assistant" && !displayableChatText(message.text)) return null;
                 return {
                   role: message.role,
                   createdAt:message.created_at,
@@ -176,6 +184,24 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
     };
   }, [historyLoaded, activity, voiceActive, voiceConnecting]);
 
+  useEffect(()=>{
+    if (callsOnly) return;
+    const controller=new AbortController();
+    async function poll() {
+      if (document.visibilityState!=="visible") return;
+      try {
+        const response=await fetch("/api/threads/photo?thread=erika",{cache:"no-store",signal:controller.signal});
+        if (!response.ok) return;
+        const {photos}=await response.json();
+        if (!controller.signal.aborted) setPhotoJobs(photos);
+      } catch {}
+    }
+    void poll();
+    const timer=setInterval(()=>void poll(),2500);
+    document.addEventListener("visibilitychange",poll);
+    return ()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",poll);};
+  },[callsOnly]);
+
   // --------------------------------------------------
   // SAVE MESSAGE
   // --------------------------------------------------
@@ -214,6 +240,21 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
 
     if (!cleaned || activity !== "idle") return;
 
+    if (looksLikePhotoRequest(cleaned)) {
+      const attempt=photoAttempt.current?.request===cleaned ? photoAttempt.current : {request:cleaned,id:crypto.randomUUID()};
+      photoAttempt.current=attempt;
+      setActivity("photo");
+      setAvailabilityNote("");
+      try {
+        const job=await submitPhoto(attempt.id,"erika",cleaned);
+        setPhotoJobs(current=>[job,...current.filter(row=>row.id!==job.id)]);
+        setInput("");
+        photoAttempt.current=null;
+      } catch {
+        setAvailabilityNote("Photo request couldn’t be saved. Tap Send to retry.");
+      } finally {setActivity("idle");}
+      return;
+    }
     const userMessage: Message = {
       role: "user",
       type: "text",
@@ -277,87 +318,9 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
         return;
       }
 
-      // -------------------------
-      // PHOTO
-      // -------------------------
-
-      if (chatData.type === "photo") {
-        if (chatData.message) {
-          const beforePhotoMessage: Message = {
-            role: "assistant",
-            type: "text",
-            text: chatData.message,
-            source: "text",
-          };
-
-          setMessages((current) => [...current, beforePhotoMessage]);
-          await saveMessage(beforePhotoMessage);
-        }
-
-        setActivity("photo");
-
-        // More defensive prompt extraction
-        let photoPrompt =
-          chatData.photo_prompt ||
-          chatData.photoPrompt ||
-          cleaned;
-
-        photoPrompt = (photoPrompt || "").toString().trim();
-
-        if (!photoPrompt) {
-          console.error("No photo prompt available", chatData);
-          throw new Error("No photo prompt received from chat");
-        }
-
-        const photoResponse = await fetch("/api/photo", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            prompt: chatData.photo_request ? chatData.photo_prompt : photoPrompt,
-            photoRequest: chatData.photo_request,
-            requestId: crypto.randomUUID(),
-          }),
-        });
-
-        const photoData = await photoResponse.json();
-
-        const returnedImage = photoData.image ?? photoData.imageUrl;
-
-        if (!photoResponse.ok || !returnedImage) {
-          throw new Error(photoData.error || "Photo generation failed");
-        }
-
-        const imageMessage: Message = {
-          role: "assistant",
-          type: "image",
-          image: returnedImage,
-          source: "photo",
-        };
-
-        setMessages((current) => [...current, imageMessage]);
-
-        await saveMessage(imageMessage, photoData.metadata || {
-          prompt: photoPrompt,
-        });
-
-        return;
-      }
-
-      throw new Error("Unknown response type");
-    } catch (error) {
-      console.error(error);
-
-      setMessages((current) => [
-        ...current,
-        {
-          role: "assistant",
-          type: "text",
-          text: "I had trouble connecting. Try again.",
-          source: "text",
-        },
-      ]);
+      throw new Error("Unexpected chat reply");
+    } catch {
+      setAvailabilityNote("Reply unavailable. Try sending again.");
     } finally {
       setActivity("idle");
     }
@@ -643,6 +606,11 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
   // NORMAL CHAT SCREEN
   // --------------------------------------------------
 
+  const timeline:Message[]=[...messages,...photoJobs.flatMap((job):Message[]=>[
+    {role:"user",type:"text",text:job.request_text,request:job,createdAt:job.created_at},
+    ...(job.image_path && job.delivered_at ? [{role:"assistant" as const,type:"image" as const,image:job.image_path,createdAt:job.delivered_at}] : []),
+  ])].sort((a,b)=>(a.createdAt ?? "9999").localeCompare(b.createdAt ?? "9999"));
+
   return (
     <main className="chat-shell">
       <header className="screen-header">
@@ -651,9 +619,9 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
         <button onClick={startVoice} aria-label="Call Erika" className="icon-control"><MessengerIcon name="call"/></button>
       </header>
       <section className="chat-scroll space-y-2" aria-label="Conversation with Erika">
-        {messages.map((message, index)=>{
+        {timeline.map((message, index)=>{
           const day = message.createdAt && localDay(message.createdAt);
-          const previous = messages[index-1]?.createdAt;
+          const previous = timeline[index-1]?.createdAt;
           const showDay = day && (!previous || localDay(previous)!==day);
           return <div key={index}>
           {showDay && <p className="message-day">{day}</p>}
@@ -668,6 +636,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
               onKeyDown={event=>{if (message.role==="assistant" && message.text.trim() && message.text.length<=1000 && (event.key==="Enter" || event.key==="ContextMenu" || (event.shiftKey && event.key==="F10"))) {event.preventDefault();setPlayback(index);}}}>
               {message.text}
             </p>
+            {message.request && <RequestedPhotoStatus job={message.request}/>}
             {playback===index && <div className="mt-1 flex w-fit items-start gap-2 rounded-xl border border-neutral-500/30 px-3 pb-2">
               <ListenToReply text={message.text}/>
               <button type="button" aria-label="Close playback actions" className="mt-2 text-sm" onClick={()=>setPlayback(undefined)}>×</button>
@@ -679,7 +648,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
           </div>;
         })}
         {activity==="typing" && <TypingDots name="Erika"/>}
-        {activity==="photo" && <p className="chat-bubble chat-incoming" role="status">Taking a photo…</p>}
+        {activity==="photo" && <p className="text-right text-xs text-[var(--hint)]" role="status">Saving photo request…</p>}
         <div ref={messagesEndRef}/>
       </section>
       {photo && <PhotoViewer src={photo} close={()=>setPhoto("")}/>}

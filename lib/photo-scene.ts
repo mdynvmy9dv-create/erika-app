@@ -1,3 +1,4 @@
+import {gymOutfitRequested} from "./photo-request-intent.ts";
 import type { VisualEnvironment } from "./visual-environments.ts";
 import type { Wear } from "./wardrobe.ts";
 
@@ -27,7 +28,7 @@ export function photoCameraDirection(scene:string) {
 }
 
 export function requestedPhotoScene(request:string, direction:string, outfit:Wear | null, environment?:VisualEnvironment | null) {
-  const gymClothes = /\b(?:gym|workout|exercise|training)\s+(?:clothes|gear|outfit|wear)\b/i.test(request);
+  const gymClothes = gymOutfitRequested(request);
   const changesClothing = gymClothes || /\b(?:wear(?:ing)?|dressed|change|outfit|top|jeans|leggings|shorts|dress|shirt|hoodie|shoes|cap|hat)\b/i.test(request);
   const changesLocation = /\b(?:in|at|inside|outside|from|by)\s+(?:(?:your|the|our|a)\s+)?(?:bedroom|bathroom|gym|kitchen|work|car|park|living room|coffee shop)\b/i.test(request);
   return [
@@ -35,6 +36,9 @@ export function requestedPhotoScene(request:string, direction:string, outfit:Wea
     direction ? "Photographic direction: " + direction : "",
     gymClothes && !/\b(?:leggings|shorts|sports bra|tank|shirt)\b/i.test(request)
       ? "Wear an athletic top, workout leggings or shorts, and trainers. Skip street clothes and accessories unless explicitly requested."
+      : "",
+    (gymClothes || outfit?.occasion==="gym") && !/\b(?:boots?|heels?|slippers?)\b/i.test(request)
+      ? "Use athletic trainers, without boots, heels, plush cuffs or accessories from an earlier outfit."
       : "",
     !changesClothing && outfit ? "Continuity outfit: " + outfit.description : "",
     !changesLocation && environment ? "Established setting: " + environment.name + ". " + environment.description : "",
