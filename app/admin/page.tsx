@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import LifeActivity from "./life-activity";
 type Route = {provider:string; model:string};
 type Settings = {routes:Record<string, Route>; providers:{id:string; available:boolean}[]};
 const labels:Record<string,string> = {direct:"Direct conversations",background:"Background activities",social:"Social conversations",memory:"Memory processing",openai:"OpenAI",xai:"xAI",hosted:"Custom hosted",self_hosted:"Self-hosted"};
@@ -30,5 +31,6 @@ export default function Admin(){
   useEffect(()=>{fetch("/api/admin/models",{cache:"no-store"}).then(async r=>{if(!r.ok)throw Error();setSettings(await r.json());}).catch(()=>setError("Model settings could not be loaded."));},[]);
   return <main className="min-h-screen bg-black text-white px-6 py-8"><div className="mx-auto max-w-xl"><a href="/">Back to chat</a><h1 className="text-3xl font-semibold mt-6">Model settings</h1>
     {settings ? Object.entries(settings.routes).map(([task,route])=><ModelSetting key={task} task={task} initial={route} providers={settings.providers}/>) : <p role="status">{error || "Loading model settings…"}</p>}
+    <LifeActivity />
   </div></main>;
 }

@@ -6,7 +6,7 @@ type Scene = { activity:string; mood:string; energy:string; nextPlan:string };
 type Exchange = { topic:string; turns:{speaker:string; text:string}[]; outcome:string };
 type Memory = { fact:string|null; participants:string[] };
 type EventData = Scene | Exchange | Memory;
-type Event = {day:string; task:Phase; content:EventData};
+export type LifeEvent = {day:string; task:Phase; content:EventData};
 const phases:Phase[] = ["background","social","memory"];
 const canon = "Erika lives in Portland. Mia is her adult stepsister. Bella is her best friend. Erika enjoys fitness and wants to coach. Preserve established events. Keep ordinary days ordinary.";
 const instructions:Record<Phase,string> = {
@@ -25,11 +25,11 @@ async function rows<T>(path:string):Promise<T[]>{
   if(!response.ok) throw Error("Could not read companion context");
   return response.json();
 }
-export async function recentLife():Promise<Event[]> {
+export async function recentLife():Promise<LifeEvent[]> {
   const completed = "/erika_life_events?select=day,task,content&status=eq.done&order=day.desc,created_at.desc";
   const [activity, memories] = await Promise.all([
-    rows<Event>(completed + "&task=neq.memory&limit=14"),
-    rows<Event>(completed + "&task=eq.memory&limit=30"),
+    rows<LifeEvent>(completed + "&task=neq.memory&limit=14"),
+    rows<LifeEvent>(completed + "&task=eq.memory&limit=30"),
   ]);
   return [...activity.reverse(), ...memories.reverse().filter(event => "fact" in event.content && event.content.fact !== null)];
 }
