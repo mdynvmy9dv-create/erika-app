@@ -34,12 +34,26 @@ Deno.serve(async request => {
       const token = Deno.env.get("REPLICATE_API_TOKEN")?.trim();
       if (!token) return Response.json({status:"photo_credentials_required"},{status:503});
       if (!/^r8_[A-Za-z0-9]+$/.test(token)) return Response.json({status:"photo_token_format"},{status:503});
-      const provider = await fetch("https://api.replicate.com/v1/models/mdynvmy9dv-create/erikafinal/versions/" + ERIKA_PHOTO_VERSION, {
-        headers: { Authorization: "Bearer " + token }, redirect: "error", signal: AbortSignal.timeout(10000),
+      const headers = { Authorization: "Bearer " + token };
+      const base = "https://api.replicate.com/v1";
+      const modelPath = "/models/mdynvmy9dv-create/erikafinal";
+      const probe = (path: string) => fetch(base + path, {
+        headers, redirect:"error", signal:AbortSignal.timeout(10000),
       });
-      return Response.json({ status: provider.ok ? "photo_provider_ok" : "photo_provider_error", providerStatus: provider.status }, {
-        status: provider.ok ? 200 : 503,
-      });
+      const [account, model, version] = await Promise.all([
+        probe("/account"), probe(modelPath), probe(modelPath + "/versions/" + ERIKA_PHOTO_VERSION),
+      ]);
+      const accountMatches = account.ok && (await account.json()).username === "mdynvmy9dv-create";
+      const modelInfo = model.ok ? await model.json() : null;
+      const available = version.ok ? null : await probe(modelPath + "/versions");
+      const candidates = available?.ok ? (await available.json()).results ?? [] : [];
+      const safeId = (id: unknown) => typeof id === "string" && /^[0-9a-f]{64}$/.test(id) ? id : null;
+      return Response.json({
+        status: version.ok ? "photo_provider_ok" : "photo_provider_error",
+        providerStatus: version.status, accountStatus: account.status, modelStatus: model.status, accountMatches,
+        latestVersion: safeId(modelInfo?.latest_version?.id),
+        availableVersions: candidates.slice(0, 12).map((v: {id:unknown}) => safeId(v.id)).filter(Boolean),
+      }, { status: version.ok ? 200 : 503 });
     }
     if (command?.check === "provider") {
       const provider = await fetch("https://api.openai.com/v1/models/gpt-4o-mini", {
