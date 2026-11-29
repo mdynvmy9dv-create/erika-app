@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { ListenToReply, VoiceDraft } from "./voice-tools";
 
 type Message =
   | {
@@ -659,6 +660,7 @@ export default function Home() {
                 }
               >
                 <p>{message.text}</p>
+                {message.role === "assistant" && message.text.trim() && message.text.length <= 1000 && <ListenToReply text={message.text} />}
                 {voiceMessage && (
                   <p className="mt-1 text-[10px] text-white/35">voice</p>
                 )}
@@ -685,6 +687,7 @@ export default function Home() {
           paddingBottom: "max(12px, env(safe-area-inset-bottom))",
         }}
       >
+        <div className="mb-2"><VoiceDraft onTranscript={text => setInput(current => current ? current + " " + text : text)} /></div>
         <div className="flex items-end gap-2">
           <textarea
             value={input}

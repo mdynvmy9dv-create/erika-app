@@ -56,6 +56,19 @@ try {
   assert.match(request.headers.get("cache-control") ?? "", /no-store/);
   assert.ok(typeof (await request.json()).value === "string");
   console.log("LIVE VOICE SESSION CREDENTIAL PASS");
+  const speech = await fetch(origin + "/api/audio/speech", {
+    method: "POST", headers, body: JSON.stringify({ text: "Erika staging audio check." }),
+  });
+  assert.equal(speech.status, 200, "Speech generation HTTP " + speech.status);
+  const clip = await speech.arrayBuffer();
+  assert.ok(clip.byteLength > 1024);
+  console.log("LIVE SPEECH PLAYBACK PASS");
+  const transcript = await fetch(origin + "/api/audio/transcribe", {
+    method: "POST", headers: { ...headers, "Content-Type": "audio/mpeg" }, body: clip,
+  });
+  assert.equal(transcript.status, 200, "Transcription HTTP " + transcript.status);
+  assert.match((await transcript.json()).text, /staging/i);
+  console.log("LIVE VOICE DICTATION PASS");
   const profile = await fetch(origin + "/api/admin/profile", { headers });
   assert.equal(profile.status, 200);
   assert.ok((await profile.json()).identity.includes("Erika"));
