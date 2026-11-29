@@ -1,4 +1,4 @@
-import {appearanceGalleryPath} from "./lib/appearance-gallery";
+import {ownerDestination} from "./lib/owner-destination";
 import { NextResponse } from "next/server";
 import { requireOwner } from "./lib/owner-auth";
 
@@ -9,7 +9,7 @@ export function proxy(request: Request) {
     const path = new URL(request.url).pathname;
     if (process.env.VERCEL_ENV === "preview" && denied.status === 401 && !path.startsWith("/api/") && !path.startsWith("/app/api/")) {
       const signIn = new URL("/sign-in", request.url);
-      if (path === appearanceGalleryPath) signIn.searchParams.set("next",appearanceGalleryPath);
+      signIn.searchParams.set("next",ownerDestination(path+new URL(request.url).search));
       const redirect = NextResponse.redirect(signIn, 303);
       redirect.headers.set("Cache-Control", "no-store");
       return redirect;
@@ -23,5 +23,5 @@ export function proxy(request: Request) {
 }
 
 export const config = {
-  matcher: ["/", "/admin/:path*", "/photos", "/history", "/threads", "/api/:path*", "/app/api/:path*"],
+  matcher: ["/", "/admin/:path*", "/photos", "/history", "/threads", "/calls", "/settings", "/contacts", "/api/:path*", "/app/api/:path*"],
 };

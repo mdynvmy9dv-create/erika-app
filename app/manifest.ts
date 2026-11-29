@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Erika",
     short_name: "Erika",
     description: "Your private companion, chat and photo journal.",
-    start_url: "/",
+    start_url: "/threads",
     scope: "/",
     display: "standalone",
     background_color: "#09090b",

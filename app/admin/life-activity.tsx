@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import type { LifeAttempt, LifeEvent } from "@/lib/life-engine";
 
-export default function LifeActivity() {
+export default function LifeActivity({diagnostics=false}:{diagnostics?:boolean}) {
   const [events, setEvents] = useState<LifeEvent[]>();
   const [attempts, setAttempts] = useState<LifeAttempt[]>([]);
   const [failed, setFailed] = useState(false);
@@ -21,11 +21,12 @@ export default function LifeActivity() {
   }, []);
 
   return <section className="mt-10">
-    <h2 className="text-2xl font-semibold">Erika’s activity</h2>
+    <h2 className="text-2xl font-semibold">{diagnostics ? "Worker runs" : "Erika’s activity"}</h2>
     {failed && <p role="status">Activity couldn’t be loaded.</p>}
     {!failed && !events && <p role="status">Loading activity…</p>}
-    {events?.length === 0 && <p>No activity yet.</p>}
-    {attempts.length > 0 && <details className="mt-3 text-sm">
+    {!diagnostics && events?.length === 0 && <p>No activity yet.</p>}
+    {diagnostics && events && !attempts.length && <p>No recent worker runs.</p>}
+    {diagnostics && attempts.length > 0 && <details className="mt-3 text-sm">
       <summary className="cursor-pointer">Recent worker runs</summary>
       <ul className="my-2 space-y-1">
         {attempts.map(run => <li key={run.day + run.task}>
@@ -33,7 +34,7 @@ export default function LifeActivity() {
         </li>)}
       </ul>
     </details>}
-    {events?.map(({ day, task, content, created_at }) => <article key={day + task} className="border-b border-neutral-700 py-4">
+    {!diagnostics && events?.map(({ day, task, content, created_at }) => <article key={day + task} className="border-b border-neutral-700 py-4">
       <p className="text-sm text-neutral-400">{created_at ? new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Los_Angeles" }).format(new Date(created_at)) : day}</p>
       {"activity" in content && <>
         <h3 className="font-semibold">{content.activity}</h3>

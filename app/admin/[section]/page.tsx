@@ -1,0 +1,43 @@
+import Link from "next/link";
+import {notFound} from "next/navigation";
+import {ScreenHeader} from "../../messenger-ui";
+import {sections} from "../sections";
+import ModelSettings from "../model-settings";
+import LifeActivity from "../life-activity";
+import KindroidArchive from "../kindroid-archive";
+import VisualWorld from "../visual-world";
+import WorldCalendar from "../world-calendar";
+import MemoryReview from "../memory-review";
+import AppearanceStudio from "../appearance-studio";
+import WardrobeSettings from "../wardrobe-settings";
+import PhotoModel from "../photo-model";
+import CompanionDelivery from "../companion-delivery";
+import PushSettings from "../push-settings";
+import CompanionProfileSettings from "../companion-profile";
+import ThemeSettings from "../theme-settings";
+
+const panels = {
+  characters:<><Link className="mb-4 block text-[var(--accent)]" href="/contacts">View contacts</Link><CompanionProfileSettings/></>,
+  calendar:<WorldCalendar/>,
+  activities:<LifeActivity/>,
+  memories:<MemoryReview/>,
+  wardrobe:<WardrobeSettings/>,
+  locations:<VisualWorld/>,
+  studio:<><Link className="mb-4 block text-[var(--accent)]" href="/admin/appearance-gallery">Open appearance test gallery</Link><AppearanceStudio/></>,
+  models:<details><summary className="cursor-pointer font-semibold">Advanced model controls</summary><ModelSettings/><PhotoModel/></details>,
+  notifications:<PushSettings/>,
+  appearance:<ThemeSettings/>,
+  usage:<CompanionDelivery mode="usage"/>,
+  import:<><KindroidArchive/><CompanionDelivery mode="import"/></>,
+  diagnostics:<LifeActivity diagnostics/>,
+};
+
+export default async function OwnerSection({params}:{params:Promise<{section:string}>}) {
+  const {section} = await params;
+  const item = sections.find(candidate=>candidate.id===section);
+  if (!item) notFound();
+  return <main className="chat-shell">
+    <ScreenHeader title={item.label} back={{href:"/admin",label:"Back to owner dashboard"}}/>
+    <div className="chat-scroll settings-pane">{panels[item.id as keyof typeof panels]}</div>
+  </main>;
+}

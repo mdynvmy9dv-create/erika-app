@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 
 type Settings = { proactive:boolean; photos:boolean; monthly_budget_cents:number; photo_reservation_cents:number };
-export default function CompanionDelivery() {
+export default function CompanionDelivery({mode}:{mode:"usage"|"import"}) {
   const [settings,setSettings]=useState<Settings>();
   const [reserved,setReserved]=useState(0);
   const [notice,setNotice]=useState("");
@@ -13,13 +13,14 @@ export default function CompanionDelivery() {
   const [importing,setImporting]=useState(false);
 
   useEffect(()=>{
+    if (mode!=="usage") return;
     fetch("/api/admin/delivery",{cache:"no-store"}).then(async response=>{
       if(!response.ok) throw Error();
       const data=await response.json();
       setSettings(data.settings);
       setReserved(data.reservedCents);
     }).catch(()=>setNotice("Couldn’t load delivery settings."));
-  },[]);
+  },[mode]);
 
   async function importFile(commit: boolean) {
     if(!file || file.size>1_500_000) { setImportNotice("Choose a JSON file under 1.5 MB."); return; }
@@ -40,7 +41,7 @@ export default function CompanionDelivery() {
     finally {setImporting(false);}
   }
   return <div className="mt-10 grid gap-8">
-    <section>
+    {mode==="usage" && <section>
       <h2 className="text-2xl font-semibold">Proactive messages and budget</h2>
       {settings && <form className="my-3 grid gap-3" onSubmit={async event=>{
         event.preventDefault();setSaving(true);
@@ -60,8 +61,8 @@ export default function CompanionDelivery() {
         <div><button disabled={saving} className="rounded bg-white px-4 py-2 text-black">Save delivery settings</button></div>
       </form>}
       <p role="status">{notice}</p>
-    </section>
-    <section>
+    </section>}
+    {mode==="import" && <section>
       <h2 className="text-2xl font-semibold">Import Kindroid history</h2>
       <p className="my-2 text-sm text-neutral-300">Use normalized JSON with messages (role, text, timestamp) and memories (text strings). Importing the same records again keeps one copy.</p>
       <input type="file" accept=".json,application/json" disabled={importing} onChange={e=>{setFile(e.target.files?.[0]);setChecked(undefined);setImportNotice("");}}/>
@@ -70,6 +71,6 @@ export default function CompanionDelivery() {
         {checked===file && checked && <button type="button" disabled={importing} onClick={()=>importFile(true)} className="rounded bg-white px-3 py-2 text-black">Import checked file</button>}
       </div>
       <p role="status">{importNotice}</p>
-    </section>
+    </section>}
   </div>;
 }

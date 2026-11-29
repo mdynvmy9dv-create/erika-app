@@ -20,3 +20,20 @@ export function TypingDots({name}:{name:string}) {
     <i/><i/><i/>
   </div>;
 }
+
+export function GroupAvatar() {
+  return <span className="group-avatar" aria-hidden="true">
+    <ContactAvatar name="Erika"/><ContactAvatar name="Bella"/><ContactAvatar name="Mia"/>
+  </span>;
+}
+
+export function PhotoViewer({src,close}:{src:string;close:()=>void}) {
+  return <div role="dialog" aria-modal="true" aria-label="Photo" className="fixed inset-0 z-50 grid grid-rows-[1fr_auto] place-items-center bg-black p-4 text-white"
+    onKeyDown={event=>{if(event.key==="Escape") close();}}>
+    <img src={src} alt="Full-size photo" className="min-h-0 max-h-full max-w-full object-contain"/>
+    <div className="flex w-full justify-center gap-5 pb-[env(safe-area-inset-bottom)]">
+      <a href={src+"?download=1"} className="rounded-full px-4 py-3 text-sm">Download</a>
+      <button autoFocus onClick={close} className="rounded-full bg-neutral-800 px-4 py-3 text-sm">Done</button>
+    </div>
+  </div>;
+}

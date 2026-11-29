@@ -1,0 +1,17 @@
+import Link from "next/link";
+import {ContactAvatar} from "../thread-ui";
+import {MessengerIcon,ScreenHeader} from "../messenger-ui";
+
+export default function SettingsPage() {
+  return <main className="chat-shell">
+    <ScreenHeader title="Settings" back={{href:"/threads",label:"Back to chats"}}/>
+    <div className="chat-scroll space-y-4">
+      <div className="flex items-center gap-3 px-3 py-4"><ContactAvatar name="Alex"/><strong>Alex</strong></div>
+      <div className="settings-group">
+        <Link className="settings-row" href="/admin/notifications"><MessengerIcon name="bell"/><span className="flex-1">Notifications</span><MessengerIcon name="next"/></Link>
+        <Link className="settings-row" href="/admin/appearance"><MessengerIcon name="appearance"/><span className="flex-1">Appearance</span><MessengerIcon name="next"/></Link>
+        <Link className="settings-row" href="/admin"><MessengerIcon name="settings"/><span className="flex-1">Owner dashboard</span><MessengerIcon name="next"/></Link>
+      </div>
+    </div>
+  </main>;
+}
