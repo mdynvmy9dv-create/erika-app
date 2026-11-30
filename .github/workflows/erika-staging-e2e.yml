@@ -17,7 +17,7 @@ concurrency:
 jobs:
   staging:
     if: github.ref == 'refs/heads/dev/erika-2' && github.repository == 'mdynvmy9dv-create/erika-app'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment: staging-e2e
     timeout-minutes: 12
     steps:
