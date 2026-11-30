@@ -1,6 +1,6 @@
 import {readErikaScene,readSocialScene} from "@/lib/character-scene";
 import {phonePhotoPrompt,resolvePhotoPlan,type PhotoMoment} from "@/lib/phone-photography";
-import {gymOutfitChangeRequested,looksLikePhotoRequest} from "@/lib/photo-request-intent";
+import {gymOutfitChangeRequested} from "@/lib/photo-request-intent";
 import {activeCharacterPhoto} from "@/lib/character-photo-identity";
 import {companionDb,companionRpc} from "@/lib/companion-storage";
 import {requireOwner} from "@/lib/owner-auth";
@@ -13,7 +13,7 @@ export async function POST(request:Request) {
   const input=await request.json().catch(()=>null);
   const {id,thread,approve}=input ?? {};
   const message=typeof input?.message==="string" ? input.message.trim() : "";
-  if (!isPhotoThread(thread) || (approve!==true && !looksLikePhotoRequest(message)) || typeof id!=="string" ||
+  if (!isPhotoThread(thread) || approve!==true || typeof id!=="string" ||
       !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) || !message || message.length>1200) {
     return Response.json({error:"Confirm a valid photo request."},{status:400});
   }

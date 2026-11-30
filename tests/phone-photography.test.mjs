@@ -37,3 +37,16 @@ test("evaluation supplies 30 distinct multi-turn fixtures per character",()=>{
   }
   assert.equal(conversationEvaluation("erika-31"),undefined);
 });
+
+test("camera fallback uses character habits and never assumes a friend is present",()=>{
+  assert.equal(resolvePhotoPlan("erika",{...moment,activity:"Gym workout"}).camera,"mirror");
+  assert.equal(resolvePhotoPlan("mia",moment).framing,"close");
+  assert.equal(resolvePhotoPlan("bella",{...moment,activity:"Lunch with friends"}).camera,"friend");
+  assert.equal(resolvePhotoPlan("bella",moment,{camera:"friend",framing:"waist-up",subject:"character"}).camera,"front");
+});
+test("a request naming the current room keeps its established surroundings",()=>{
+  const snap={...moment,request:"Selfie in your kitchen",location:"Kitchen with oak cabinets"};
+  assert.match(phonePhotoPrompt(snap,resolvePhotoPlan("erika",snap)),/oak cabinets/);
+  const moved={...snap,request:"Selfie at the park"};
+  assert.doesNotMatch(phonePhotoPrompt(moved,resolvePhotoPlan("erika",moved)),/oak cabinets|Coffee break/);
+});
