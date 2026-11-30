@@ -79,3 +79,9 @@
 - Photo timelines now keep normal queued requests quiet and display a brief notice if delivery fails. Owner diagnostics retain the technical reason. The current authoritative balance is $3.4714044 and the assessment held $0.75 for images plus $0.0012768 in settled planning. No second paid batch was run.
 
 - [Exact protected staging verification](https://github.com/mdynvmy9dv-create/erika-app/actions/runs/46505206813) passed at application commit `bc3cca7` with worker 60 active. Both delivered assessment originals decoded at 768 × 1344 and the batch was absent from personal media. All 67 Node tests and TypeScript passed. Replicate reported safety-related errors for four Erika predictions including the test. The retained errors did not identify which moderation layer made the decision. The physically verified iPhone behavior was preserved and the browser save regression passed again.
+
+### Owner-approved staging checker override
+
+- The owner approved setting `disable_safety_checker: true` for Erika, Bella and Mia on Canadian staging. All existing Replicate model pins were preserved. The read-only pinned-schema probe returned HTTP 200 and reported the checker disabled by explicit app configuration for all three. The prior configuration report describes the earlier audit snapshot.
+- Application commit `5d80bbe` permits the override in the staging model editor and comparison queue. Worker 61 accepts a prebuilt comparison with the flag only for a staging identity whose current approved configuration also has it enabled as a parameter (checker disabled). Fixed checker-enabled assessment fixtures retain their separate prerequisite. Provider-level restrictions still apply.
+- Staging rollback restores Erika configuration revision 4, removes the flag for Bella, and sets Mia back to `false`. Worker 60 is recoverable from the previous bundle by restoring the requested-photo worker source at `f00327a`. This change did not initiate a render.
