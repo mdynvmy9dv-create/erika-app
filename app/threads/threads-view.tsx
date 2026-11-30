@@ -232,7 +232,7 @@ export default function Threads({thread}:{thread?:SocialThread}) {
     ...(data?.turns.map(turn=>({at:turn.created_at,turn,note:null,job:null,delivery:false})) ?? []),
     ...(data?.outreach.map(note=>({at:note.created_at,note,turn:null,job:null,delivery:false})) ?? []),
     ...(data?.photos?.flatMap(job=>[
-      {at:job.created_at,turn:null,note:null,job,delivery:false},
+      ...(job.origin!=="spontaneous" ? [{at:job.created_at,turn:null,note:null,job,delivery:false}] : []),
       ...(job.delivered_at ? [{at:job.delivered_at,turn:null,note:null,job,delivery:true}] : []),
     ]) ?? []),
   ].sort((a,b)=>a.at.localeCompare(b.at));

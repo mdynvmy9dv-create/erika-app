@@ -14,11 +14,11 @@ export function memoriesFromTurn(turn:SocialTurn):Memory[] {
   if (turn.status!=="done" || !turn.reply) return [];
   const listeners = turn.thread==="group" ? memoryCharacters : [turn.thread];
   return listeners.map(character => sourceMemory(character,turn.thread==="group" ? "group" : "direct",turn.id,
-    `Alex said: ${turn.message.slice(0,540)}. ${turn.speaker} said: ${turn.reply?.slice(0,540)}`));
+    `${turn.initiated_by_character ? "" : "Alex said: "+turn.message.slice(0,540)+". "}${turn.speaker} said: ${turn.reply?.slice(0,540)}`));
 }
 
 export function memoriesFromExplicitFact(turn:SocialTurn,fact:{summary:string;evidence:string}) {
-  if (turn.status!=="done" || !turn.message.includes(fact.evidence)) return [];
+  if (turn.status!=="done" || turn.initiated_by_character || !turn.message.includes(fact.evidence)) return [];
   const listeners = turn.thread==="group" ? memoryCharacters : [turn.thread];
   return listeners.map(character=>({
     ...sourceMemory(character,turn.thread==="group" ? "group" : "direct",turn.id,
@@ -43,7 +43,8 @@ export async function recordCharacterMemories(entries:Memory[]) {
   });
 }
 
-const words = (value:string) => new Set(value.toLowerCase().match(/[a-z][a-z'-]{3,}/g) ?? []);
+const routineWords=new Set(["alex","said","stated","summary","topic","about","what","when","your","that","this","remember","were","have"]);
+const words = (value:string) => new Set((value.toLowerCase().match(/[a-z][a-z'-]{3,}/g) ?? []).filter(word=>!routineWords.has(word)));
 export function rankCharacterMemories(rows:Memory[],character:MemoryCharacter,query:string,limit=5) {
   const terms = words(query);
   const unique = new Map<string,{memory:Memory;score:number}>();
@@ -53,7 +54,8 @@ export function rankCharacterMemories(rows:Memory[],character:MemoryCharacter,qu
     const key = topic ? "fact:"+topic.replace(/[^a-z0-9 ]/g,"").trim() : exact;
     if (!unique.has(key)) unique.set(key,{memory,score:[...words(exact)].filter(word=>terms.has(word)).length});
   }
-  return [...unique.values()].sort((a,b)=>b.score-a.score).slice(0,limit).map(({memory})=>({
+  const broadRecall=/\b(?:remember|recall|reminisce|looking back|what happened|what did (?:we|i|you) (?:do|say))\b/i.test(query);
+  return [...unique.values()].filter(({score})=>score>0 || broadRecall).sort((a,b)=>b.score-a.score).slice(0,limit).map(({memory})=>({
     source:memory.source_type, recollection:memory.recollection.slice(0,620),
   }));
 }

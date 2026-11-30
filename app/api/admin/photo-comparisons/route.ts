@@ -4,6 +4,7 @@ import {photoThreads,requestedPhotoTable,type RequestedPhoto} from "@/lib/reques
 import {activeCharacterPhoto} from "@/lib/character-photo-identity";
 import {erikaPhotoPrediction} from "@/lib/erika-photo";
 import {phonePhotoPrompt,type PhotoMoment,type PhotoPlan} from "@/lib/phone-photography";
+import {defaultSpontaneousPolicy,isSpontaneousPolicy} from "@/lib/spontaneous-photo-policy";
 import {worldId} from "@/lib/shared-world-store";
 
 const headers={"Cache-Control":"private, no-store"};
@@ -29,9 +30,9 @@ export async function GET(request:Request) {
   if (!available()) return new Response(null,{status:404,headers});
   try {
     const [[settings],comparisons]=await Promise.all([
-      companionDb<{auto_requested_photos:boolean;photos:boolean}[]>("erika_delivery_settings?id=eq.1&select=auto_requested_photos,photos"),list(),
+      companionDb<{auto_requested_photos:boolean;photos:boolean;spontaneous_photo_policy:unknown}[]>("erika_delivery_settings?id=eq.1&select=auto_requested_photos,photos,spontaneous_photo_policy"),list(),
     ]);
-    return Response.json({comparisons,settings},{headers});
+    return Response.json({comparisons,settings:{...settings,spontaneous_photo_policy:isSpontaneousPolicy(settings?.spontaneous_photo_policy) ? settings.spontaneous_photo_policy : defaultSpontaneousPolicy}},{headers});
   } catch {return Response.json({error:"Comparisons unavailable."},{status:503,headers});}
 }
 export async function POST(request:Request) {
@@ -64,10 +65,13 @@ export async function PATCH(request:Request) {
   const denied=requireOwner(request);
   if (denied) return denied;
   if (!available()) return new Response(null,{status:404,headers});
-  const {autoRequested}=await request.json().catch(()=>({})) ?? {};
-  if (typeof autoRequested!=="boolean") return Response.json({error:"Invalid photo preference."},{status:400,headers});
+  const {autoRequested,spontaneousPolicy}=await request.json().catch(()=>({})) ?? {};
+  const update=typeof autoRequested==="boolean" && spontaneousPolicy===undefined ? {auto_requested_photos:autoRequested}
+    : autoRequested===undefined && isSpontaneousPolicy(spontaneousPolicy) ? {spontaneous_photo_policy:spontaneousPolicy,photos:false}
+    : null;
+  if (!update) return Response.json({error:"Invalid photo preference."},{status:400,headers});
   try {
-    await companionDb("erika_delivery_settings?id=eq.1",{method:"PATCH",body:JSON.stringify({auto_requested_photos:autoRequested})});
-    return Response.json({autoRequested},{headers});
+    await companionDb("erika_delivery_settings?id=eq.1",{method:"PATCH",body:JSON.stringify(update)});
+    return Response.json(update,{headers});
   } catch {return Response.json({error:"Could not save the photo preference."},{status:503,headers});}
 }

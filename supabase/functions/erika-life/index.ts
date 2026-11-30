@@ -2,6 +2,7 @@ import {auditPhotoInputs} from "./photo-audit.ts";
 import {runStagingTextReview} from "../../../lib/staging-text-review.ts";
 import {supportedStagingText} from "../../../lib/grok-staging.ts";
 import {auditMiaPortraitHistory,reuseApprovedMiaPortrait} from "./mia-portrait.ts";
+import {queueSpontaneousPhotos} from "./spontaneous-photos.ts";
 import {drainRequestedPhotos} from "./requested-photos.ts";
 import {drainSocialReplies} from "../../../lib/social-reply-worker.ts";
 import {lifeWindow} from "../../../lib/life-schedule.ts";
@@ -102,6 +103,9 @@ Deno.serve(async request => {
     if (command?.check === "queue") {
       const now=new Date();
       const [replies]=await Promise.all([drainSocialReplies(now),drainRequestedPhotos(now).catch(()=>undefined)]);
+      if (new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
+        await queueSpontaneousPhotos(now).catch(()=>console.warn("Spontaneous photo scheduling unavailable"));
+      }
       const pushes=lifeWindow(now).active ? await pushInbox(now).catch(()=>0) : 0;
       return Response.json({status:"queue_checked",replies,pushes});
     }

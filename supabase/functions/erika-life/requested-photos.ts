@@ -8,6 +8,9 @@ import {downloadPhoto} from "../../../lib/photo-download.ts";
 import {requestedPhotoTable,type RequestedPhoto} from "../../../lib/requested-photos.ts";
 
 type Job=RequestedPhoto & {prompt:string;comparison_label:string|null;submitted_input?:{version:string;input:ReturnType<typeof erikaPhotoPrediction>["input"];style?:string;plan?:unknown};capture_context:PhotoMoment|null;prediction_id:string|null;lease_at:string|null;resumed_at:string|null};
+import {isSpontaneousPolicy,spontaneousEligible} from "../../../lib/spontaneous-photo-policy.ts";
+import {portlandTime} from "../../../lib/life-schedule.ts";
+
 const provider="https://api.replicate.com/v1/predictions";
 
 async function processJob(job:Job,now:Date) {
@@ -35,19 +38,30 @@ async function processJob(job:Job,now:Date) {
       const [config,[settings]]=await Promise.all([activeCharacterPhoto(job.thread),
         companionDb<{photo_reservation_cents:number}[]>("erika_delivery_settings?id=eq.1&select=photo_reservation_cents")]);
       if (!config || !settings) throw Error("Photo unavailable.");
-      const reserved=await companionRpc<boolean>("erika_reserve_budget",{
-        event_id:"requested-photo:"+job.id,amount:settings.photo_reservation_cents,
-      });
-      if (!reserved) {
-        const existing=await companionDb<unknown[]>("erika_usage_reservations?event_key=eq.requested-photo:"+job.id+"&select=cents&limit=1");
-        await settle({status:"failed",failure_code:existing.length ? "submission_uncertain" : "budget"});
-        return false;
+      if (job.origin==="spontaneous") {
+        const [authorization]=await companionDb<{spontaneous_photo_policy:unknown;photos:boolean}[]>(
+          "erika_delivery_settings?id=eq.1&select=spontaneous_photo_policy,photos");
+        const {day,hour}=portlandTime(now);
+        const policy=authorization?.spontaneous_photo_policy;
+        if (authorization?.photos || day!==portlandTime(new Date(job.created_at)).day ||
+            !isSpontaneousPolicy(policy) || !spontaneousEligible(policy,job.thread,day,hour)) {
+          await settle({status:"failed",failure_code:"authorization"});
+          return false;
+        }
       }
       const context=job.capture_context;
       const comparison=job.comparison_label ? job.submitted_input : undefined;
       if (job.comparison_label && (!comparison || comparison.version!==config.version ||
         comparison.input.disable_safety_checker===true || comparison.input.num_outputs!==1)) {
         await settle({status:"failed",failure_code:"unavailable"});
+        return false;
+      }
+      const reserved=await companionRpc<boolean>("erika_reserve_budget",{
+        event_id:"requested-photo:"+job.id,amount:settings.photo_reservation_cents,
+      });
+      if (!reserved) {
+        const existing=await companionDb<unknown[]>("erika_usage_reservations?event_key=eq.requested-photo:"+job.id+"&select=cents&limit=1");
+        await settle({status:"failed",failure_code:existing.length ? "submission_uncertain" : "budget"});
         return false;
       }
       const [plan,style]=await Promise.all([

@@ -581,7 +581,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
   // --------------------------------------------------
 
   const timeline:Message[]=[...messages,...photoJobs.flatMap((job):Message[]=>[
-    {role:"user",type:"text",text:job.request_text,request:job,createdAt:job.created_at},
+    ...(job.origin!=="spontaneous" ? [{role:"user" as const,type:"text" as const,text:job.request_text,request:job,createdAt:job.created_at}] : []),
     ...(job.image_path && job.delivered_at ? [{role:"assistant" as const,type:"image" as const,image:job.image_path,createdAt:job.delivered_at}] : []),
   ])].sort((a,b)=>(a.createdAt ?? "9999").localeCompare(b.createdAt ?? "9999"));
 

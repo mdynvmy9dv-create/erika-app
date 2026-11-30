@@ -1,8 +1,10 @@
 "use client";
 import {useEffect,useState} from "react";
 
+import {spontaneousCharacters,type SpontaneousPolicy} from "@/lib/spontaneous-photo-policy";
+
 type Comparison={id:string;thread:string;comparison_label:string;status:string;image_path:string|null;failure_code?:string};
-type Results={comparisons:Comparison[];settings:{auto_requested_photos:boolean;photos:boolean}};
+type Results={comparisons:Comparison[];settings:{auto_requested_photos:boolean;photos:boolean;spontaneous_photo_policy:SpontaneousPolicy}};
 const api="/api/admin/photo-comparisons";
 const labels:Record<string,string>={"everyday-v1":"Everyday iPhone v1","everyday-v2":"Everyday iPhone v2"};
 
@@ -10,6 +12,7 @@ export default function PhotoComparisonResults() {
   const [data,setData]=useState<Results>();
   const [error,setError]=useState("");
   const [saving,setSaving]=useState(false);
+  const [photoPolicy,setPhotoPolicy]=useState<SpontaneousPolicy>();
   const pending=data?.comparisons.some(row=>["queued","starting","pending"].includes(row.status)) ?? false;
   async function refresh() {
     const response=await fetch(api,{cache:"no-store"});
@@ -39,6 +42,39 @@ export default function PhotoComparisonResults() {
         }}/>
         Automatically authorize photos I ask for in chat
       </label>
+      <fieldset className="space-y-2" disabled={saving}>
+        <legend className="font-medium">Spontaneous photos</legend>
+        {spontaneousCharacters.map(character=><label className="flex items-center justify-between gap-3" key={character}>
+          <span className="capitalize">{character} per week</span>
+          <select aria-label={character+" spontaneous photos per week"} value={(photoPolicy??data.settings.spontaneous_photo_policy).byCharacter[character]} onChange={event=>{
+            const count=Number(event.target.value);
+            setPhotoPolicy(previous=>{
+              const policy=previous??data.settings.spontaneous_photo_policy;
+              return {...policy,byCharacter:{...policy.byCharacter,[character]:count}};
+            });
+          }}>{[0,1,2,3].map(count=><option key={count} value={count}>{count||"Off"}</option>)}</select>
+        </label>)}
+        <p className="text-sm">Allowed hours in Portland time</p>
+        {(["startHour","endHour"] as const).map((field,index)=><label className="flex items-center justify-between gap-3" key={field}>
+          {index===0 ? "From" : "Until"}
+          <select value={(photoPolicy??data.settings.spontaneous_photo_policy)[field]} onChange={event=>{
+            const hour=Number(event.target.value);
+            setPhotoPolicy(previous=>({...(previous??data.settings.spontaneous_photo_policy),[field]:hour}));
+          }}>{Array.from({length:24},(_,hour)=><option value={hour} key={hour}>{String(hour).padStart(2,"0")}:00</option>)}</select>
+        </label>)}
+        <button type="button" className="rounded border px-2 py-1 text-sm" disabled={!photoPolicy} onClick={async ()=>{
+          if (!photoPolicy) return;
+          setError("");setSaving(true);
+          try {
+            const response=await fetch(api,{method:"PATCH",headers:{"Content-Type":"application/json"},
+              body:JSON.stringify({spontaneousPolicy:photoPolicy})});
+            if (!response.ok) throw Error();
+            setData(previous=>previous && {...previous,settings:{...previous.settings,spontaneous_photo_policy:photoPolicy,photos:false}});
+            setPhotoPolicy(undefined);
+          } catch {setError("Could not save spontaneous photo settings. Choose different start and end hours.");}
+          finally {setSaving(false);}
+        }}>Save spontaneous settings</button>
+      </fieldset>
       {data.comparisons.length===0 && <p className="text-sm">No comparison photos yet.</p>}
       {["erika","bella","mia"].map(character=>{
         const rows=data.comparisons.filter(row=>row.thread===character);
