@@ -82,7 +82,7 @@ jobs:
               print("Gallery image check skipped: no eligible existing image")
           # Use the immutable preview for this denial check so the push-triggered
           # workflow never posts to older code while the branch alias updates.
-          photo_preview = "https://erika-j070cugh2-erika-app.vercel.app"
+          photo_preview = "https://erika-dfoitxj2a-erika-app.vercel.app"
           rejected_id = str(uuid.uuid4())
           status, _, _ = request(photo_preview + "/api/threads/photo", auth,
               {"id":rejected_id,"thread":"erika","message":"Send me a selfie","approve":False})
@@ -98,7 +98,7 @@ jobs:
                   raise SystemExit(f"Private gallery thumbnail failed ({status})")
               print("Private gallery thumbnail passed")
           request_id = str(uuid.uuid4())
-          prompt = "[Staging photo guard check] Please reply with a short hello."
+          prompt = "[Staging photo guard retest] Please reply with a short hello."
           def save(role, value):
               api("/api/messages", {"role":role,"type":"text","source":"text","text":value,
                                     "metadata":{"client_request_id":request_id}})
