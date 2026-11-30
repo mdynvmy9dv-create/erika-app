@@ -80,8 +80,25 @@ jobs:
               print("Existing private gallery image and owner gate passed")
           else:
               print("Gallery image check skipped: no eligible existing image")
+          # Use the immutable preview for this denial check so the push-triggered
+          # workflow never posts to older code while the branch alias updates.
+          photo_preview = "https://erika-j070cugh2-erika-app.vercel.app"
+          rejected_id = str(uuid.uuid4())
+          status, _, _ = request(photo_preview + "/api/threads/photo", auth,
+              {"id":rejected_id,"thread":"erika","message":"Send me a selfie","approve":False})
+          if status != 400:
+              raise SystemExit(f"Unapproved photo request expected 400, got {status}")
+          status, _, data = request(photo_preview + "/api/threads/photo?thread=erika", auth)
+          if status != 200 or any(job.get("id") == rejected_id for job in json.loads(data)["photos"]):
+              raise SystemExit("Could not verify that the rejected photo request was never queued")
+          print("Unapproved photo request denied and absent from staging queue")
+          if path:
+              status, headers, _ = request(base + path + "?thumb=1", auth)
+              if status != 200 or not headers.get("Content-Type", "").startswith("image/"):
+                  raise SystemExit(f"Private gallery thumbnail failed ({status})")
+              print("Private gallery thumbnail passed")
           request_id = str(uuid.uuid4())
-          prompt = "[Staging check] Please reply with a short hello."
+          prompt = "[Staging photo guard check] Please reply with a short hello."
           def save(role, value):
               api("/api/messages", {"role":role,"type":"text","source":"text","text":value,
                                     "metadata":{"client_request_id":request_id}})
