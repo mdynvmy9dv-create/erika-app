@@ -1,0 +1,113 @@
+name: Erika Staging E2E
+
+on:
+  push:
+    branches: [dev/erika-2]
+    paths: [.github/workflows/erika-staging-e2e.yml]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+
+concurrency:
+  group: erika-staging-e2e
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    if: github.ref == 'refs/heads/dev/erika-2' && github.repository == 'mdynvmy9dv-create/erika-app'
+    runs-on: ubuntu-latest
+    environment: staging-e2e
+    timeout-minutes: 9
+    steps:
+      - name: Check protected staging and live messages
+        env:
+          OWNER_PASSWORD: ${{ secrets.ERIKA_E2E_OWNER_PASSWORD }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, time, urllib.request, urllib.error, uuid
+
+          base = "https://erika-app-git-dev-erika-2-erika-app.vercel.app"
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          http = urllib.request.build_opener(NoRedirect)
+          def request(url, headers, body=None):
+              req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(),
+                  headers={**headers, "Content-Type": "application/json"})
+              try:
+                  with http.open(req, timeout=42) as res:
+                      return res.status, res.headers, res.read(8_500_000)
+              except urllib.error.HTTPError as res:
+                  return res.code, res.headers, b""
+              except Exception:
+                  raise SystemExit("Network request failed") from None
+
+          password = os.environ.get("OWNER_PASSWORD")
+          if not password:
+              raise SystemExit("Missing GitHub staging-e2e owner secret")
+          if not os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL") or not os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN"):
+              raise SystemExit("Missing GitHub Actions OIDC permission")
+          status, _, data = request(os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"],
+              {"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
+          if status != 200:
+              raise SystemExit(f"GitHub OIDC request failed ({status})")
+          token = json.loads(data)["value"]
+          oidc = {"x-vercel-trusted-oidc-idp-token": token}
+          auth = {**oidc, "Authorization": "Basic " + base64.b64encode(("erika:" + password).encode()).decode()}
+          status, headers, _ = request(base + "/api/inbox", oidc)
+          if status != 401 or "vercel.com" in headers.get("Location", ""):
+              raise SystemExit(f"Owner-only request expected 401, got {status}")
+          def api(path, body=None):
+              status, headers, data = request(base + path, auth, body)
+              if not 200 <= status < 300 or "application/json" not in headers.get("Content-Type", ""):
+                  raise SystemExit(f"{path.split('?')[0]} failed ({status})")
+              return json.loads(data)
+          api("/api/inbox")
+          print("GitHub OIDC and Erika owner authentication passed")
+          media = api("/api/messages?type=image").get("messages", [])
+          paths = [m.get("image") for m in media if isinstance(m, dict)]
+          path = next((s for s in paths if isinstance(s, str) and s.startswith("/api/photos/") and "/" not in s[12:] and "?" not in s), None)
+          if path:
+              status, headers, _ = request(base + path, auth)
+              if status != 200 or not headers.get("Content-Type", "").startswith("image/"):
+                  raise SystemExit(f"Private gallery image failed ({status})")
+              if request(base + path, oidc)[0] != 401:
+                  raise SystemExit("Private gallery image owner gate was not enforced")
+              print("Existing private gallery image and owner gate passed")
+          else:
+              print("Gallery image check skipped: no eligible existing image")
+          request_id = str(uuid.uuid4())
+          prompt = "[Staging check] Please reply with a short hello."
+          def save(role, value):
+              api("/api/messages", {"role":role,"type":"text","source":"text","text":value,
+                                    "metadata":{"client_request_id":request_id}})
+          save("user", prompt)
+          result = api("/api/chat", {"message":prompt,"requestId":request_id})
+          if result.get("type") != "text" or not result.get("message"):
+              raise SystemExit("Erika did not return an immediate text reply")
+          save("assistant", result["message"])
+          print("Erika send, reply, and persistence passed")
+          queued = {}
+          for thread in ("bella", "mia", "group"):
+              key = str(uuid.uuid4())
+              api("/api/threads", {"thread":thread,"id":key,"message":prompt})
+              queued[thread] = key
+          deadline = time.monotonic() + 240
+          while queued and time.monotonic() < deadline:
+              for thread, key in list(queued.items()):
+                  turns = api("/api/threads?thread=" + thread)["turns"]
+                  row = next((item for item in turns if item.get("id") == key), {})
+                  if row.get("status") == "failed":
+                      raise SystemExit(f"{thread} reply failed")
+                  if row.get("status") == "done" and row.get("reply"):
+                      print(f"{thread} send, reply, and persistence passed")
+                      del queued[thread]
+              if queued:
+                  time.sleep(8)
+          if queued:
+              raise SystemExit("Replies not verified: " + ", ".join(queued))
+          PY
