@@ -3,7 +3,7 @@ name: Erika Staging E2E
 on:
   push:
     branches: [dev/erika-2]
-    paths: [.github/workflows/erika-staging-e2e.yml, scripts/verify-viewer-save.py, scripts/staging_test_policy.py]
+    paths: [.github/workflows/erika-staging-e2e.yml, scripts/verify-viewer-save.py, scripts/staging_test_policy.py, lib/phone-photography.ts]
   workflow_dispatch:
 
 permissions:

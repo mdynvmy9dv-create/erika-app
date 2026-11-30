@@ -70,6 +70,7 @@ export async function GET(request:Request) {
       return {
         purpose:isPhotoAssessment(row.comparison_label) ? "assessment" : row.comparison_label ? "comparison" : row.origin,
         assessmentCase:isPhotoAssessment(row.comparison_label) ? row.comparison_label : undefined,
+        assessmentPrompt:id && isPhotoAssessment(row.comparison_label) && prompt ? prompt : undefined,
         safetyChecker,reservedCents:reserved.get("requested-photo:"+row.id) ?? null,
         id:row.id,character:row.thread,origin:row.origin,status:row.status,createdAt:row.created_at,
         deliveredAt:row.delivered_at,image:row.image_path,failure:row.failure_code,

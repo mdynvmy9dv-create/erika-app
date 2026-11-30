@@ -102,3 +102,10 @@ test("a candid request to face the camera keeps the explicit pose without sugges
   assert.match(prompt,/Subject pose: front-facing/);
   assert.doesNotMatch(prompt,/unposed phone photo/);
 });
+
+test("full-length character framing explicitly keeps the head, feet and floor inside the frame",()=>{
+  const snap={...moment,request:"Send a full-length poolside photo in a navy bikini"};
+  const prompt=phonePhotoPrompt(snap,resolvePhotoPlan("erika",snap));
+  assert.match(prompt,/full-length framing, with the entire head and both feet inside the frame/);
+  assert.match(prompt,/ground visible below/);
+});

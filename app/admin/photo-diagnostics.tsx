@@ -32,12 +32,15 @@ export default function PhotoDiagnostics() {
   const [report,setReport]=useState<Report>();
   const [error,setError]=useState("");
   const [dimensions,setDimensions]=useState<Record<string,string>>({});
+  const [assessmentPrompts,setAssessmentPrompts]=useState<Record<string,string>>({});
   async function inspectDimensions(jobId:string) {
     setDimensions(current=>({...current,[jobId]:"Checking…"}));
     try {
       const response=await fetch("/api/admin/photo-diagnostics?job="+encodeURIComponent(jobId),{cache:"no-store"});
       if (!response.ok) throw Error();
-      const {outputDimensions}=await response.json();
+      const {outputDimensions,jobs}=await response.json();
+      const prompt=jobs?.[0]?.assessmentPrompt;
+      if (typeof prompt==="string") setAssessmentPrompts(current=>({...current,[jobId]:prompt}));
       setDimensions(current=>({...current,[jobId]:outputDimensions
         ? outputDimensions.width+" × "+outputDimensions.height+" px" : "Dimensions unavailable"}));
     } catch {
@@ -82,8 +85,12 @@ export default function PhotoDiagnostics() {
           {job.image && <div className="flex flex-wrap gap-3 text-sm">
             <a href={job.image} className="underline">Open private original</a>
             {dimensions[job.id] ? <span role="status">{dimensions[job.id]}</span>
-              : <button type="button" className="underline" onClick={()=>void inspectDimensions(job.id)}>Check original dimensions</button>}
+              : <button type="button" className="underline" onClick={()=>void inspectDimensions(job.id)}>Inspect original</button>}
           </div>}
+          {assessmentPrompts[job.id] && <details className="my-2 text-sm">
+            <summary>Submitted assessment prompt</summary>
+            <p className="mt-1 whitespace-pre-wrap break-words">{assessmentPrompts[job.id]}</p>
+          </details>}
           <ParametersTable parameters={job.parameters}/>
         </details>)}
       </details>

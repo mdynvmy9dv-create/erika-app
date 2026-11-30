@@ -88,9 +88,12 @@ export function phonePhotoPrompt(moment:PhotoMoment,plan:PhotoPlan,style:PhotoSt
   const differentPlace=Boolean(requestedPlace && !new RegExp("\\b"+requestedPlace+"\\b","i").test(moment.location));
   const gym=/\b(?:gym (?:clothes|outfit|wear)|workout (?:clothes|outfit|wear))\b/i.test(moment.request);
   const explicitStyle=/\b(?:studio|editorial|cinematic|glamour|professional)\b/i.test(moment.request);
+  const framing=plan.framing==="full-length"
+    ? "full-length framing, with the entire head and both feet inside the frame and a little ground visible below."
+    : plan.framing+" framing.";
   return [
     plan.camera==="candid" && plan.pose ? "Casual phone photograph at eye level." : direction[plan.camera],
-    plan.subject==="character" ? plan.framing+" framing." : "Show the surroundings only, with no person in frame.",
+    plan.subject==="character" ? framing : "Show the surroundings only, with no person in frame.",
     plan.pose ? "Subject pose: "+plan.pose+"." : "",
     plan.subject==="character" && plan.framing==="close" && plan.pose!=="rear-facing" && !rearDetail.test(moment.request)
       ? "Keep the visible face in clear focus, with natural features and unretouched skin texture." : "",
