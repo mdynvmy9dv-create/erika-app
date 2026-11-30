@@ -18,7 +18,7 @@ jobs:
     if: github.ref == 'refs/heads/dev/erika-2' && github.repository == 'mdynvmy9dv-create/erika-app'
     runs-on: ubuntu-latest
     environment: staging-e2e
-    timeout-minutes: 9
+    timeout-minutes: 12
     steps:
       - name: Check protected staging and live messages
         env:
@@ -68,6 +68,20 @@ jobs:
               return json.loads(data)
           api("/api/inbox")
           print("GitHub OIDC and Erika owner authentication passed")
+          comparison_base = "https://erika-qursba4gb-erika-app.vercel.app"
+          def comparison_request(body=None):
+              status, _, data = request(comparison_base + "/api/admin/photo-comparisons", auth, body)
+              if status != (202 if body else 200):
+                  raise SystemExit(f"Controlled comparison endpoint failed ({status})")
+              return json.loads(data)["comparisons"]
+          ordered = comparison_request({"comparison":"controlled-v1","approve":True})
+          expected = {(t,s) for t in ("erika","bella","mia") for s in ("everyday-v1","everyday-v2")}
+          if len(ordered) != 6 or {(r["thread"],r["comparison_label"]) for r in ordered} != expected:
+              raise SystemExit("Expected six controlled comparisons")
+          ordered_ids = {r["id"] for r in ordered}
+          if {r["id"] for r in comparison_request({"comparison":"controlled-v1","approve":True})} != ordered_ids:
+              raise SystemExit("Queue replay returned different IDs")
+          print("Six approved comparison jobs have stable request IDs")
           media = api("/api/messages?type=image").get("messages", [])
           paths = [m.get("image") for m in media if isinstance(m, dict)]
           path = next((s for s in paths if isinstance(s, str) and s.startswith("/api/photos/") and "/" not in s[12:] and "?" not in s), None)
@@ -127,4 +141,30 @@ jobs:
                   time.sleep(8)
           if queued:
               raise SystemExit("Replies not verified: " + ", ".join(queued))
+          deadline = time.monotonic() + 360
+          while True:
+              rows = [r for r in comparison_request() if r["id"] in ordered_ids]
+              if any(r["status"] == "failed" for r in rows):
+                  raise SystemExit("A controlled comparison failed")
+              if len(rows) == 6 and all(r["status"] == "done" for r in rows):
+                  break
+              if time.monotonic() >= deadline:
+                  raise SystemExit("Controlled comparisons still in progress")
+              time.sleep(10)
+          gallery_ids = {r["id"] for r in api("/api/threads/photo")["photos"]}
+          if not ordered_ids.issubset(gallery_ids):
+              raise SystemExit("A comparison is missing from the gallery")
+          for thread in ("erika","bella","mia"):
+              thread_ids = {r["id"] for r in api("/api/threads/photo?thread=" + thread)["photos"]}
+              for row in [r for r in rows if r["thread"] == thread]:
+                  path = row.get("image_path")
+                  if row["id"] not in thread_ids or not path or not path.startswith("/api/photos/") or "/" in path[12:] or "?" in path:
+                      raise SystemExit("A comparison is missing from its conversation")
+                  for suffix in ("","?thumb=1"):
+                      status, headers, _ = request(comparison_base + path + suffix, auth)
+                      if status != 200 or not headers.get("Content-Type", "").startswith("image/"):
+                          raise SystemExit(f"Comparison private image failed ({status})")
+                  if request(comparison_base + path, oidc)[0] != 401:
+                      raise SystemExit("Comparison image owner gate was not enforced")
+          print("Six comparison originals and thumbnails loaded privately through Appearance Studio, chat and gallery")
           PY
