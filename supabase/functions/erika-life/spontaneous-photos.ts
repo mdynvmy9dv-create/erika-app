@@ -26,8 +26,9 @@ export async function queueSpontaneousPhotos(now:Date) {
         "erika_life_events?day=eq."+day+"&task=eq.background&status=eq.done&select=content");
       if (!event?.content.photoMoment || event.content.busy) continue;
       const scene=await readErikaScene(now);
-      if (scene.outfit && ["swim","lounge"].includes(scene.outfit.occasion)) continue;
-      moment={request:"",activity:scene.activity,location:scene.environment?.description ?? "",outfit:scene.outfit?.description ?? ""};
+      if (scene.outfit?.occasion==="swim") continue;
+      const privateMoment=scene.outfit?.occasion==="lounge";
+      moment={request:privateMoment ? "Just the room, no people in frame." : "",activity:scene.activity,location:scene.environment?.description ?? "",outfit:scene.outfit?.description ?? ""};
     } else {
       const [share]=await companionDb<{day:string}[]>("erika_character_outreach?character_id=eq."+thread+"&day=eq."+day+"&select=day");
       if (!share) continue;
