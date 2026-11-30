@@ -1,4 +1,4 @@
-import {planPhonePhoto} from "../../../lib/photo-planning.ts";
+import {planPhonePhotoWithTrace} from "../../../lib/photo-planning.ts";
 import {phonePhotoPrompt,type PhotoMoment} from "../../../lib/phone-photography.ts";
 import {activePhotoStyle} from "../../../lib/photo-style-store.ts";
 import {activeCharacterPhoto} from "../../../lib/character-photo-identity.ts";
@@ -64,14 +64,17 @@ async function processJob(job:Job,now:Date) {
         await settle({status:"failed",failure_code:existing.length ? "submission_uncertain" : "budget"});
         return false;
       }
-      const [plan,style]=await Promise.all([
-        context && !comparison ? planPhonePhoto(job.thread,context,"photo-direction:"+job.id) : null,
+      const [capture,style]=await Promise.all([
+        context && !comparison ? planPhonePhotoWithTrace(job.thread,context,"photo-direction:"+job.id) : null,
         activePhotoStyle(),
       ]);
+      const plan=capture?.plan;
       const prompt=context && plan ? phonePhotoPrompt(context,plan,style) : job.prompt;
       const payload=comparison ? {version:comparison.version,input:comparison.input} : erikaPhotoPrediction(prompt,config,!!plan,plan?.subject!=="surroundings");
       if (!comparison) await companionDb(path+"&lease_at=eq."+encodeURIComponent(lease),{
-        method:"PATCH",body:JSON.stringify({submitted_input:{...payload,style:plan ? style : "legacy",plan}}),
+        method:"PATCH",body:JSON.stringify({submitted_input:{...payload,style:plan ? style : "legacy",plan,
+          decision:capture && {source:capture.source,suggestion:capture.suggestion},
+          identity:{model:config.model,trigger:config.trigger}}}),
       });
       failure="submission_uncertain";
       const response=await fetch(provider,{method:"POST",headers:{...headers,"Cancel-After":"2m"},redirect:"error",

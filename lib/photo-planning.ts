@@ -2,7 +2,7 @@ import {generateText,selections} from "./model-router.ts";
 import {stagingGrok} from "./grok-staging.ts";
 import {parsePhotoPlan,photographyHabits,resolvePhotoPlan,type Photographer,type PhotoMoment} from "./phone-photography.ts";
 
-export async function planPhonePhoto(character:Photographer,moment:PhotoMoment,eventId:string) {
+export async function planPhonePhotoWithTrace(character:Photographer,moment:PhotoMoment,eventId:string) {
   try {
     const route=(await selections()).direct;
     if (route.provider==="xai" && route.model===stagingGrok) {
@@ -11,8 +11,12 @@ export async function planPhonePhoto(character:Photographer,moment:PhotoMoment,e
         {role:"user",content:JSON.stringify(moment)},
       ],100,5000,route,eventId,true);
       const plan=parsePhotoPlan(JSON.parse(result.trim().replace(/^```(?:json)?\s*|\s*```$/gi,"")));
-      if (plan) return resolvePhotoPlan(character,moment,plan);
+      if (plan) return {plan:resolvePhotoPlan(character,moment,plan),suggestion:plan,source:"grok"};
     }
   } catch { /* Budget, invalid directions and provider failures use local camera selection. */ }
-  return resolvePhotoPlan(character,moment);
+  return {plan:resolvePhotoPlan(character,moment),suggestion:null,source:"local"};
+}
+
+export async function planPhonePhoto(character:Photographer,moment:PhotoMoment,eventId:string) {
+  return (await planPhonePhotoWithTrace(character,moment,eventId)).plan;
 }
