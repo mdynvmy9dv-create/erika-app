@@ -31,6 +31,19 @@ function ParametersTable({parameters,configured}:{parameters:Parameters;configur
 export default function PhotoDiagnostics() {
   const [report,setReport]=useState<Report>();
   const [error,setError]=useState("");
+  const [dimensions,setDimensions]=useState<Record<string,string>>({});
+  async function inspectDimensions(jobId:string) {
+    setDimensions(current=>({...current,[jobId]:"Checking…"}));
+    try {
+      const response=await fetch("/api/admin/photo-diagnostics?job="+encodeURIComponent(jobId),{cache:"no-store"});
+      if (!response.ok) throw Error();
+      const {outputDimensions}=await response.json();
+      setDimensions(current=>({...current,[jobId]:outputDimensions
+        ? outputDimensions.width+" × "+outputDimensions.height+" px" : "Dimensions unavailable"}));
+    } catch {
+      setDimensions(current=>({...current,[jobId]:"Dimensions unavailable"}));
+    }
+  }
   useEffect(()=>{
     const controller=new AbortController();
     fetch("/api/admin/photo-diagnostics",{signal:controller.signal,cache:"no-store"})
@@ -65,7 +78,11 @@ export default function PhotoDiagnostics() {
           {job.failure && <p className="text-sm">Failure {job.failure.replaceAll("_"," ")}</p>}
           {job.providerPredictionId && <p className="text-sm break-all">Prediction <code>{job.providerPredictionId}</code></p>}
           {job.providerResult && <p className="text-sm">Replicate {job.providerResult.status}{job.providerResult.seconds!==undefined ? " · "+job.providerResult.seconds.toFixed(2)+" s" : ""}</p>}
-          {job.image && <a href={job.image} className="underline text-sm">Open private original</a>}
+          {job.image && <div className="flex flex-wrap gap-3 text-sm">
+            <a href={job.image} className="underline">Open private original</a>
+            {dimensions[job.id] ? <span role="status">{dimensions[job.id]}</span>
+              : <button type="button" className="underline" onClick={()=>void inspectDimensions(job.id)}>Check original dimensions</button>}
+          </div>}
           <ParametersTable parameters={job.parameters}/>
         </details>)}
       </details>

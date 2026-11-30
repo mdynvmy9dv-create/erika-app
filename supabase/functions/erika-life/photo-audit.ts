@@ -47,9 +47,10 @@ export async function auditPhotoInputs(token:string) {
     if (!/^[a-z0-9]+$/i.test(job.prediction_id)) return {character:job.thread,status:"invalid"};
     const {status,data}=await get("/predictions/"+job.prediction_id);
     const error=typeof data?.error==="string" ? data.error : "";
-    const classification=/\b(?:safety checker|content moderation|nsfw content detected|safety check failed)\b/i.test(error)
+    const codes=[...new Set(error.match(/\bE[1-9][0-9]{3}\b/g) ?? [])].slice(0,4);
+    const classification=/\b(?:safety check(?:er)?|content moderation|nsfw|sensitive content|flagged as sensitive)\b/i.test(error)
       ? "provider_reported_safety" : error ? "provider_error_present" : "unavailable";
-    return {character:job.thread,status,providerStatus:data?.status??null,classification};
+    return {character:job.thread,status,providerStatus:data?.status??null,classification,codes};
   }));
   const listing=await get("/predictions");
   const predictions=Array.isArray(listing.data?.results) ? listing.data.results : [];

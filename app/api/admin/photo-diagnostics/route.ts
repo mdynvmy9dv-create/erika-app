@@ -1,3 +1,5 @@
+import sharp from "sharp";
+import {readPrivatePhoto} from "@/lib/private-photo-store";
 import {activeCharacterPhoto,photoCharacters} from "@/lib/character-photo-identity";
 import {readReplicatePhotoSchema,summarizePhotoSchema,photoParameters} from "@/lib/replicate-photo-schema";
 import {photoAssessmentLabel} from "@/lib/photo-assessment";
@@ -50,7 +52,12 @@ export async function GET(request:Request) {
       "erika_usage_reservations?select=event_key,cents&event_key=in.("+rows.map(row=>"requested-photo:"+row.id).join(",")+")"
     ).catch(()=>null) : [];
     const reserved=new Map(reservations?.map(row=>[row.event_key,row.cents]));
-    return Response.json({provider:"Replicate",models,jobs:rows.map(row=>{
+    const imageName=id && rows[0]?.image_path?.match(/^\/api\/photos\/([a-zA-Z0-9_.-]+)$/)?.[1];
+    const outputDimensions=imageName ? await readPrivatePhoto(imageName).then(async original=>{
+      const {width,height}=await sharp(original.bytes,{limitInputPixels:20_000_000}).metadata();
+      return width && height ? {width,height} : null;
+    }).catch(()=>null) : null;
+    return Response.json({provider:"Replicate",models,outputDimensions,jobs:rows.map(row=>{
       const input=row.submitted_input?.input;
       const plan=parsePhotoPlan(row.submitted_input?.plan);
       const prompt=typeof input?.prompt==="string" ? input.prompt : "";

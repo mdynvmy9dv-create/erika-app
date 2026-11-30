@@ -33,3 +33,15 @@ For the earlier 11 exact queued submissions, the original request reached the pa
 The owner diagnostics separate saved, default and effective settings, show a bounded parameter snapshot and distinguish reserved budget from invoices. Exact provider billing has not been reconciled. A private assessment batch uses synthetic swimsuit portrait prompts and the ordinary queued planner, approved model settings and common seed. Its outputs are excluded from personal chat and gallery queries. Use these originals and approved references for a blinded visual check of face, clothing, and framing before changing model or LoRA settings.
 
 Still open: trace parity for legacy direct and daily paths, a unified photo studio and image provider abstraction, isolated multi-character and room photo composition, synthetic stateful evaluations, outstanding messaging and autonomy, and isolated private-image backup recovery.
+
+## Controlled swimsuit batch
+
+| Character | Grok camera advice | Submitted composition | Provider outcome |
+| --- | --- | --- | --- |
+| Erika | Candid | Candid, waist-up, character | Accepted, then failed after 8.07 seconds |
+| Bella | Candid | Candid, waist-up, character | Succeeded and stored a private WebP original |
+| Mia | Rear camera | Candid, waist-up, character | Succeeded and stored a private JPEG original |
+
+Every payload preserved the requested navy one-piece swimsuit and omitted the synthetic saved jeans. Every job used seed 62741, Everyday iPhone v2, the approved version and its existing enabled checker configuration. This verifies prompt adherence and private delivery, with visual garment accuracy and facial fidelity still to be reviewed. Mia's conflicting camera suggestion was overridden by the explicit request. A follow-up composer correction now also extracts the imperative “face the camera” as an explicit pose and avoids combining it with an unposed activity instruction. No second paid comparison was initiated.
+
+The authoritative ledger started at $4.2226812 available and ended the batch at $3.4714044 under the $10 cap. The batch reserved $0.75 for images and recorded $0.0012768 in Grok planning charges. Replicate invoice amounts remain unverified.

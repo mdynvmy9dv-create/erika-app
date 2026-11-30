@@ -91,3 +91,14 @@ test("standing in the current room does not retain a conflicting seated activity
   assert.match(prompt,/Apartment kitchen/);
   assert.match(prompt,/White tee and jeans/);
 });
+
+test("a candid request to face the camera keeps the explicit pose without suggesting an unposed action",()=>{
+  const snap={...moment,request:"Take a candid waist-up poolside photo. Face the camera at eye level."};
+  const plan=resolvePhotoPlan("mia",snap,{camera:"rear",framing:"wide",subject:"character"});
+  assert.equal(plan.camera,"candid");
+  assert.equal(plan.pose,"front-facing");
+  assert.equal(plan.framing,"waist-up");
+  const prompt=phonePhotoPrompt(snap,plan);
+  assert.match(prompt,/Subject pose: front-facing/);
+  assert.doesNotMatch(prompt,/unposed phone photo/);
+});

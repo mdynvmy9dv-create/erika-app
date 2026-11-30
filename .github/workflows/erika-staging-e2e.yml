@@ -156,6 +156,20 @@ jobs:
           if len(rows) != 6 or any(r["status"] != "done" for r in rows):
               raise SystemExit("The six approved comparison jobs are not complete")
           gallery_ids = {r["id"] for r in api("/api/threads/photo")["photos"]}
+          assessments = [r for r in photo_report["jobs"] if r["purpose"] == "assessment"]
+          for row in assessments:
+              personal_path = "/api/messages?page=recent" if row["character"] == "erika" else "/api/threads?thread=" + row["character"]
+              if row["id"] in gallery_ids or any(p["id"] == row["id"] for p in api(personal_path)["photos"]):
+                  raise SystemExit("Assessment leaked into personal media")
+              if row["image"]:
+                  result = api("/api/admin/photo-diagnostics?job=" + row["id"])
+                  pixels = result["outputDimensions"]
+                  if not pixels or min(pixels["width"],pixels["height"]) < 1:
+                      raise SystemExit("Private assessment original dimensions were unavailable")
+                  print(f'Private {row["character"]} assessment original {pixels["width"]} x {pixels["height"]}')
+          if assessments:
+              print("Controlled photo records are isolated from personal media")
+
           for thread in ("erika","bella","mia"):
               path = "/api/messages?page=recent" if thread == "erika" else "/api/threads?thread=" + thread
               thread_ids = {r["id"] for r in api(path)["photos"]}

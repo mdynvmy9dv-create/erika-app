@@ -36,7 +36,7 @@ function requestedPose(request:string):PhotoPose|undefined {
   if (/\b(?:rear.facing|back.facing|from (?:behind|the back)|back view|facing away|back to(?: the)? camera|turn (?:around|your back))\b/i.test(request) ||
       rearDetail.test(request)) return "rear-facing";
   if (/\b(?:side profile|side view|from the side|side.on|sideways)\b/i.test(request)) return "side profile";
-  if (/\b(?:front.facing|front view|facing(?: the)? camera|from the front)\b/i.test(request)) return "front-facing";
+  if (/\b(?:front.facing|front view|(?:face|facing)(?: the)? camera|from the front)\b/i.test(request)) return "front-facing";
 }
 
 function requestedFraming(request:string):Framing|undefined {
@@ -89,7 +89,8 @@ export function phonePhotoPrompt(moment:PhotoMoment,plan:PhotoPlan,style:PhotoSt
   const gym=/\b(?:gym (?:clothes|outfit|wear)|workout (?:clothes|outfit|wear))\b/i.test(moment.request);
   const explicitStyle=/\b(?:studio|editorial|cinematic|glamour|professional)\b/i.test(moment.request);
   return [
-    direction[plan.camera],plan.subject==="character" ? plan.framing+" framing." : "Show the surroundings only, with no person in frame.",
+    plan.camera==="candid" && plan.pose ? "Casual phone photograph at eye level." : direction[plan.camera],
+    plan.subject==="character" ? plan.framing+" framing." : "Show the surroundings only, with no person in frame.",
     plan.pose ? "Subject pose: "+plan.pose+"." : "",
     plan.subject==="character" && plan.framing==="close" && plan.pose!=="rear-facing" && !rearDetail.test(moment.request)
       ? "Keep the visible face in clear focus, with natural features and unretouched skin texture." : "",
