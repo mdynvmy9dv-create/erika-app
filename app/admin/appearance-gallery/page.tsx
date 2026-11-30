@@ -3,6 +3,7 @@ import {notFound,redirect} from "next/navigation";
 import Link from "next/link";
 import {appearanceGalleryPath,appearanceReviewPhotos} from "@/lib/appearance-gallery";
 import {requireOwner} from "@/lib/owner-auth";
+import {AppearancePhotoDownload} from "./photo-download";
 import {readPrivatePhoto} from "@/lib/private-photo-store";
 
 export const dynamic = "force-dynamic";
@@ -27,8 +28,7 @@ export default async function AppearanceGallery() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img className="mx-auto max-h-[70dvh] w-full rounded-lg object-contain"
                 alt={photo.title} src={`data:${image.value.contentType};base64,${Buffer.from(image.value.bytes).toString("base64")}`}/>
-              <a className="mt-3 block rounded-xl bg-blue-600 px-4 py-2 text-center text-white"
-                href={`/api/photos/${photo.name}?download=1`}>Download</a>
+              <AppearancePhotoDownload src={`/api/photos/${photo.name}`}/>
             </> : <p role="status">This private image could not be loaded. Reload the gallery to retry.</p>}
           </li>;
         })}

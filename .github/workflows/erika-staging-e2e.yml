@@ -3,11 +3,12 @@ name: Erika Staging E2E
 on:
   push:
     branches: [dev/erika-2]
-    paths: [.github/workflows/erika-staging-e2e.yml]
+    paths: [.github/workflows/erika-staging-e2e.yml, scripts/verify-viewer-save.py]
   workflow_dispatch:
 
 permissions:
   id-token: write
+  contents: read
 
 concurrency:
   group: erika-staging-e2e
@@ -18,17 +19,26 @@ jobs:
     if: github.ref == 'refs/heads/dev/erika-2' && github.repository == 'mdynvmy9dv-create/erika-app'
     runs-on: ubuntu-latest
     environment: staging-e2e
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
+      - uses: actions/checkout@v4
+      - name: Install WebKit for viewer regression
+        run: |
+          python3 -m venv "$RUNNER_TEMP/erika-browser"
+          "$RUNNER_TEMP/erika-browser/bin/pip" -q install playwright==1.51.0
+          "$RUNNER_TEMP/erika-browser/bin/playwright" install --with-deps webkit
       - name: Check protected staging and private media
         env:
           OWNER_PASSWORD: ${{ secrets.ERIKA_E2E_OWNER_PASSWORD }}
         shell: bash
         run: |
-          python3 - <<'PY'
+          "$RUNNER_TEMP/erika-browser/bin/python" - <<'PY'
           import base64, json, os, time, urllib.request, urllib.error, urllib.parse, uuid, re
 
-          base = "https://erika-app-git-dev-erika-2-erika-app.vercel.app"
+          import sys
+          sys.path.insert(0,"scripts")
+          from importlib import import_module
+          verify_viewer_save = import_module("verify-viewer-save").verify_viewer_save
 
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, *args, **kwargs):
@@ -45,6 +55,28 @@ jobs:
                   return res.code, res.headers, b""
               except Exception:
                   raise SystemExit("Network request failed") from None
+
+          repo_api = "https://api.github.com/repos/" + os.environ["GITHUB_REPOSITORY"]
+          sha = os.environ["GITHUB_SHA"]
+          base = None
+          deadline = time.monotonic() + 180
+          while not base and time.monotonic() < deadline:
+              status, _, data = request(repo_api + "/deployments?sha=" + sha, {})
+              for deployment in json.loads(data) if status == 200 else []:
+                  if deployment["sha"] != sha or deployment["environment"] != "Preview":
+                      continue
+                  code, _, payload = request(deployment["statuses_url"], {})
+                  for item in json.loads(payload) if code == 200 else []:
+                      candidate = item.get("environment_url","")
+                      if (item["state"] == "success" and item["creator"]["login"] == "vercel[bot]"
+                          and re.fullmatch(r"https://erika-[a-z0-9]+-erika-app\.vercel\.app", candidate)):
+                          base = candidate
+                          break
+              if not base:
+                  time.sleep(8)
+          if not base:
+              raise SystemExit("The exact staging preview was not Ready")
+          print(f"Testing commit {sha} on {base}")
 
           password = os.environ.get("OWNER_PASSWORD")
           if not password:
@@ -81,6 +113,7 @@ jobs:
                        "/api/threads?thread=mia","/api/threads?thread=group"):
               if request(base + path,cookie_auth)[0] != 200:
                   raise SystemExit("Owner cookie did not authenticate a conversation")
+          verify_viewer_save(base, oidc, cookie.split(";",1)[0])
           status, headers, _ = request(base + "/auth/logout",{**cookie_auth,"Origin":base},b"")
           if status != 303 or "Max-Age=0" not in headers.get("Set-Cookie",""):
               raise SystemExit("Preview sign-out did not expire the owner cookie")

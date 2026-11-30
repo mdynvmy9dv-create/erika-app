@@ -1,6 +1,7 @@
 "use client";
 
 import {useEffect,useRef,useState,type TouchEvent} from "react";
+import {saveViewerPhoto} from "@/lib/save-viewer-photo";
 import {appearanceReviewPhotos} from "@/lib/appearance-gallery";
 
 const portraits:Record<string,string> = {
@@ -62,6 +63,8 @@ export function PhotoViewer({src,close}:{src:string;close:()=>void}) {
   const [attempt,setAttempt]=useState(0);
   const [photo,setPhoto]=useState<{file:File;url:string}>();
   const [error,setError]=useState("");
+  const saving=useRef(false);
+  const [savePending,setSavePending]=useState(false);
   const [zoom,setZoom]=useState({scale:1,x:0,y:0});
   const gesture=useRef<{x:number;y:number;distance:number;zoom:typeof zoom}|null>(null);
 
@@ -89,7 +92,7 @@ export function PhotoViewer({src,close}:{src:string;close:()=>void}) {
           url.searchParams.delete("thumb");
           url.searchParams.delete("download");
         }
-        const response=await fetch(url,{signal:controller.signal,cache:"no-store"});
+        const response=await fetch(url,{signal:controller.signal,cache:"no-store",credentials:"same-origin",redirect:"error"});
         if (!response.ok) throw Error();
         const blob=await response.blob();
         if (controller.signal.aborted) return;
@@ -140,7 +143,35 @@ export function PhotoViewer({src,close}:{src:string;close:()=>void}) {
         end.clientY-start.y>90 && Math.abs(end.clientX-start.x)<70) closeViewer();
   }
 
-  const canShare=photo && typeof navigator!=="undefined" && navigator.canShare?.({files:[photo.file]});
+  async function savePhoto() {
+    if (!photo || saving.current) return;
+    saving.current=true;
+    setSavePending(true);
+    setError("");
+    try {
+      const appleTouch=/iPhone|iPad|iPod/.test(navigator.userAgent) ||
+        (navigator.platform==="MacIntel" && navigator.maxTouchPoints>1);
+      const standalone=matchMedia("(display-mode: standalone)").matches ||
+        (navigator as Navigator & {standalone?:boolean}).standalone===true;
+      const result=await saveViewerPhoto(photo,navigator,{
+        nativeOnly:appleTouch || standalone,
+        download:(url,name)=>{
+          const link=document.createElement("a");
+          link.href=url;
+          link.download=name;
+          link.hidden=true;
+          dialog.current?.append(link);
+          try {link.click();}
+          finally {link.remove();}
+        },
+      });
+      if (result==="unavailable") setError("Couldn’t open the save menu. Try Download again.");
+    } finally {
+      saving.current=false;
+      setSavePending(false);
+    }
+  }
+
   return <dialog ref={dialog} className="photo-viewer" aria-label="Photo"
       onCancel={event=>{event.preventDefault();closeViewer();}}>
     <div className="photo-viewer-header">
@@ -154,10 +185,9 @@ export function PhotoViewer({src,close}:{src:string;close:()=>void}) {
       {error && <div role="status"><p>{error}</p>{!photo && <button type="button" onClick={()=>setAttempt(value=>value+1)}>Retry</button>}</div>}
     </div>
     <div className="photo-viewer-actions">
-      {photo && <a href={photo.url} download={photo.file.name}>Download</a>}
-      {canShare && photo && <button type="button" onClick={()=>void navigator.share({files:[photo.file]}).catch(reason=>{
-        if (reason?.name!=="AbortError") setError("Sharing is unavailable. You can download the photo.");
-      })}>Share</button>}
+      {photo && <button type="button" onClick={()=>void savePhoto()} disabled={savePending}>
+        {savePending ? "Opening save menu…" : "Download"}
+      </button>}
     </div>
   </dialog>;
 }
