@@ -1,3 +1,4 @@
+import {personalPhotoQuery} from "./photo-assessment.ts";
 import process from "node:process";
 import {companionDb} from "./companion-storage.ts";
 
@@ -16,6 +17,8 @@ export const requestedPhotoTable="erika_requested_photos";
 export const requestedPhotoFields="id,thread,request_text,status,created_at,image_path,delivered_at,failure_code";
 
 export function recentRequestedPhotos(thread:PhotoThread) {
-  const fields=process.env.SUPABASE_URL?.replace(/\/$/,"")==="https://mvkpgxqpcwsrdiqywohk.supabase.co" ? requestedPhotoFields+",origin" : requestedPhotoFields;
-  return companionDb<RequestedPhoto[]>(requestedPhotoTable+"?thread=eq."+thread+"&select="+fields+"&order=created_at.desc&limit=25");
+  const staging=process.env.SUPABASE_URL?.replace(/\/$/,"")==="https://mvkpgxqpcwsrdiqywohk.supabase.co";
+  const fields=staging ? requestedPhotoFields+",origin" : requestedPhotoFields;
+  return companionDb<RequestedPhoto[]>(requestedPhotoTable+"?thread=eq."+thread+"&select="+fields+
+    (staging ? personalPhotoQuery : "")+"&order=created_at.desc&limit=25");
 }

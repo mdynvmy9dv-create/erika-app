@@ -1,3 +1,6 @@
+import {activeCharacterPhoto,photoCharacters} from "@/lib/character-photo-identity";
+import {readReplicatePhotoSchema,summarizePhotoSchema,photoParameters} from "@/lib/replicate-photo-schema";
+import {photoAssessmentLabel} from "@/lib/photo-assessment";
 import {requireOwner} from "@/lib/owner-auth";
 import {companionDb} from "@/lib/companion-storage";
 import {requestedPhotoTable,type RequestedPhoto} from "@/lib/requested-photos";
@@ -6,6 +9,7 @@ import {parsePhotoPlan} from "@/lib/phone-photography";
 const headers={"Cache-Control":"private, no-store"};
 type Trace=RequestedPhoto & {
   prediction_id:string|null;
+  comparison_label:string|null;
   capture_context:{request?:string;outfit?:string;location?:string;activity?:string}|null;
   submitted_input:{
     version?:string;style?:string;plan?:unknown;
@@ -15,9 +19,6 @@ type Trace=RequestedPhoto & {
     providerResult?:{status:"succeeded"|"failed"|"canceled";version?:string;seconds?:number};
   }|null;
 };
-
-const fields=["lora_scale","guidance_scale","num_inference_steps","aspect_ratio","megapixels","num_outputs",
-  "output_format","output_quality","seed","disable_safety_checker"];
 
 export async function GET(request:Request) {
   const denied=requireOwner(request);
@@ -31,14 +32,37 @@ export async function GET(request:Request) {
     return Response.json({error:"Invalid photo job."},{status:400,headers});
   }
   try {
-    const rows=await companionDb<Trace[]>(requestedPhotoTable+
-      "?select=id,thread,origin,status,created_at,delivered_at,image_path,failure_code,prediction_id,capture_context,submitted_input"+
-      (id ? "&id=eq."+id+"&limit=1" : "&order=created_at.desc&limit=25"));
-    return Response.json({jobs:rows.map(row=>{
+    const token=process.env.REPLICATE_API_TOKEN;
+    const [rows,models]=await Promise.all([
+      companionDb<Trace[]>(requestedPhotoTable+
+      "?select=id,thread,origin,status,created_at,delivered_at,image_path,failure_code,prediction_id,capture_context,submitted_input,comparison_label"+
+      (id ? "&id=eq."+id+"&limit=1" : "&order=created_at.desc&limit=25")),
+      Promise.all(photoCharacters.map(async character=>{
+        const config=await activeCharacterPhoto(character);
+        if (!config) return {character,available:false as const};
+        const {model,version,trigger}=config;
+        const summary=token ? await readReplicatePhotoSchema(config,token).catch(()=>summarizePhotoSchema(config))
+          : summarizePhotoSchema(config);
+        return {character,available:true as const,model,version,trigger,...summary};
+      })),
+    ]);
+    const reservations=rows.length ? await companionDb<{event_key:string;cents:number}[]>(
+      "erika_usage_reservations?select=event_key,cents&event_key=in.("+rows.map(row=>"requested-photo:"+row.id).join(",")+")"
+    ).catch(()=>null) : [];
+    const reserved=new Map(reservations?.map(row=>[row.event_key,row.cents]));
+    return Response.json({provider:"Replicate",models,jobs:rows.map(row=>{
       const input=row.submitted_input?.input;
       const plan=parsePhotoPlan(row.submitted_input?.plan);
       const prompt=typeof input?.prompt==="string" ? input.prompt : "";
+      const model=models.find(model=>model.available && model.character===row.thread && model.version===row.submitted_input?.version);
+      const checker=model?.available ? model.checker : undefined;
+      const submittedChecker=input?.disable_safety_checker;
+      const safetyChecker=!input ? "unknown" : checker?.supported!==true ? "unknown"
+        : Object.hasOwn(input,"disable_safety_checker") ? submittedChecker===false ? "enabled" : submittedChecker===true ? "disabled" : "unknown"
+        : checker.default;
       return {
+        purpose:row.comparison_label===photoAssessmentLabel ? "assessment" : row.comparison_label ? "comparison" : row.origin,
+        safetyChecker,reservedCents:reserved.get("requested-photo:"+row.id) ?? null,
         id:row.id,character:row.thread,origin:row.origin,status:row.status,createdAt:row.created_at,
         deliveredAt:row.delivered_at,image:row.image_path,failure:row.failure_code,
         providerPredictionId:row.prediction_id,version:row.submitted_input?.version,style:row.submitted_input?.style,
@@ -47,10 +71,7 @@ export async function GET(request:Request) {
         interpretation:{source:row.submitted_input?.decision?.source,suggestion:parsePhotoPlan(row.submitted_input?.decision?.suggestion)},
         capturedScene:{location:!!row.capture_context?.location,outfit:!!row.capture_context?.outfit,activity:!!row.capture_context?.activity},
         promptLength:prompt.length || null,continuityOutfitIncluded:/\bWearing\s/.test(prompt),
-        parameters:Object.fromEntries(fields.flatMap(key=>{
-          const value=input?.[key];
-          return typeof value==="boolean" || typeof value==="number" || typeof value==="string" ? [[key,value]] : [];
-        })),
+        parameters:photoParameters(input),
       };
     })},{headers});
   } catch {

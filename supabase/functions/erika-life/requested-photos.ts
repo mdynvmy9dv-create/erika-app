@@ -1,3 +1,4 @@
+import {photoAssessmentLabel,photoAssessmentSeed} from "../../../lib/photo-assessment.ts";
 import {planPhonePhotoWithTrace} from "../../../lib/photo-planning.ts";
 import {phonePhotoPrompt,type PhotoMoment} from "../../../lib/phone-photography.ts";
 import {activePhotoStyle} from "../../../lib/photo-style-store.ts";
@@ -56,8 +57,13 @@ async function processJob(job:Job,now:Date) {
         }
       }
       const context=job.capture_context;
-      const comparison=job.comparison_label ? job.submitted_input : undefined;
-      if (job.comparison_label && (!comparison || comparison.version!==config.version ||
+      const assessment=job.comparison_label===photoAssessmentLabel;
+      const comparison=job.comparison_label && !assessment ? job.submitted_input : undefined;
+      if (assessment && (!context || config.parameters.disable_safety_checker===true)) {
+        await settle({status:"failed",failure_code:"authorization"});
+        return false;
+      }
+      if (job.comparison_label && !assessment && (!comparison || comparison.version!==config.version ||
         comparison.input.disable_safety_checker===true || comparison.input.num_outputs!==1)) {
         await settle({status:"failed",failure_code:"unavailable"});
         return false;
@@ -76,7 +82,9 @@ async function processJob(job:Job,now:Date) {
       ]);
       const plan=capture?.plan;
       const prompt=context && plan ? phonePhotoPrompt(context,plan,style) : job.prompt;
-      const payload=comparison ? {version:comparison.version,input:comparison.input} : erikaPhotoPrediction(prompt,config,!!plan,plan?.subject!=="surroundings");
+      const generationConfig=assessment ? {...config,parameters:{...config.parameters,seed:photoAssessmentSeed,num_outputs:1}} : config;
+      const payload=comparison ? {version:comparison.version,input:comparison.input}
+        : erikaPhotoPrediction(prompt,generationConfig,!!plan,plan?.subject!=="surroundings");
       if (!comparison) await companionDb(path+"&lease_at=eq."+encodeURIComponent(lease),{
         method:"PATCH",body:JSON.stringify({submitted_input:{...payload,style:plan ? style : "legacy",plan,
           decision:capture && {source:capture.source,suggestion:capture.suggestion},
@@ -132,9 +140,10 @@ async function processJob(job:Job,now:Date) {
   }
 }
 
-export async function drainRequestedPhotos(now:Date) {
+export async function drainRequestedPhotos(now:Date,assessmentOnly=false) {
   const expired=encodeURIComponent(new Date(now.getTime()-4*60000).toISOString());
   const jobs=await companionDb<Job[]>(requestedPhotoTable+"?status=in.(queued,starting,pending)"+
-    "&or=(lease_at.is.null,lease_at.lt."+expired+")&order=created_at.asc&limit=3");
+    "&or=(lease_at.is.null,lease_at.lt."+expired+")&order=created_at.asc&limit=3"+
+    (assessmentOnly ? "&comparison_label=eq."+photoAssessmentLabel : ""));
   await Promise.allSettled(jobs.map(job=>processJob(job,now)));
 }

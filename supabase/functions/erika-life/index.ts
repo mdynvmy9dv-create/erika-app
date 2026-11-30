@@ -43,6 +43,10 @@ Deno.serve(async request => {
       const token=Deno.env.get("REPLICATE_API_TOKEN");
       return token ? Response.json(await auditPhotoInputs(token),{headers:{"Cache-Control":"private, no-store"}}) : new Response(null,{status:503});
     }
+    if (command?.check==="photo_assessment_tick" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
+      await drainRequestedPhotos(new Date(),true);
+      return Response.json({status:"assessment_checked"},{headers:{"Cache-Control":"private, no-store"}});
+    }
     if (command?.check === "photo_provider" || command?.check === "bella_candidate") {
       const token = Deno.env.get("REPLICATE_API_TOKEN")?.trim();
       if (!token) return Response.json({status:"photo_credentials_required"},{status:503});

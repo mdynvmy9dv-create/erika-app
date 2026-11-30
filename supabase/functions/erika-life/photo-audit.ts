@@ -1,3 +1,4 @@
+import {summarizePhotoSchema} from "../../../lib/replicate-photo-schema.ts";
 import {readPrivatePhoto} from "../../../lib/private-photo-store.ts";
 import {downloadPhoto} from "../../../lib/photo-download.ts";
 import {activeCharacterPhoto,photoCharacters} from "../../../lib/character-photo-identity.ts";
@@ -12,19 +13,21 @@ export async function auditPhotoInputs(token:string) {
     const response=await fetch(base+path,{headers:{Authorization:"Bearer "+token},redirect:"error",signal:AbortSignal.timeout(8000)});
     return {status:response.status,data:response.ok ? await response.json() : null};
   };
-  const [identities,jobs,messages]=await Promise.all([
+  const [identities,jobs,messages,failed]=await Promise.all([
     Promise.all(photoCharacters.map(async character=>{
       const config=await activeCharacterPhoto(character);
       if (!config) return {character,available:false};
       const {status,data}=await get("/models/"+config.model+"/versions/"+config.version);
       const properties=data?.openapi_schema?.components?.schemas?.Input?.properties ?? {};
-      return {character,status,version:config.version,hardware:data?.hardware??null,
+      return {character,status,checker:summarizePhotoSchema(config,data?.openapi_schema?.components?.schemas?.Input?.properties).checker,version:config.version,hardware:data?.hardware??null,
         explicit:config.parameters,defaults:Object.fromEntries(fields.filter(key=>Object.hasOwn(properties,key))
           .map(key=>[key,properties[key]?.default ?? null]))};
     })),
     companionDb<{thread:string;prediction_id:string;prompt:string}[]>(
       "erika_requested_photos?status=eq.done&prediction_id=not.is.null&select=thread,prediction_id,prompt&order=delivered_at.desc&limit=5"),
     companionDb<{image:string}[]>("messages?image=like./api/photos/erika-*&select=image&order=created_at.desc&limit=5"),
+    companionDb<{thread:string;prediction_id:string}[]>(
+      "erika_requested_photos?status=eq.failed&prediction_id=not.is.null&select=thread,prediction_id&order=created_at.desc&limit=5"),
   ]);
   const summarize=(input:Record<string,unknown>|undefined)=>{
     const prompt=typeof input?.prompt==="string" ? input.prompt : "";
@@ -39,6 +42,14 @@ export async function auditPhotoInputs(token:string) {
     const {status,data}=await get("/predictions/"+job.prediction_id);
     return {character:job.thread,status,version:data?.version??null,providerStatus:data?.status??null,
       queuePromptChars:job.prompt.length,predictionSeconds:data?.metrics?.predict_time??null,...summarize(data?.input)};
+  }));
+  const failureEvidence=await Promise.all(failed.map(async job=>{
+    if (!/^[a-z0-9]+$/i.test(job.prediction_id)) return {character:job.thread,status:"invalid"};
+    const {status,data}=await get("/predictions/"+job.prediction_id);
+    const error=typeof data?.error==="string" ? data.error : "";
+    const classification=/\b(?:safety checker|content moderation|nsfw content detected|safety check failed)\b/i.test(error)
+      ? "provider_reported_safety" : error ? "provider_error_present" : "unavailable";
+    return {character:job.thread,status,providerStatus:data?.status??null,classification};
   }));
   const listing=await get("/predictions");
   const predictions=Array.isArray(listing.data?.results) ? listing.data.results : [];
@@ -67,5 +78,5 @@ export async function auditPhotoInputs(token:string) {
     return {matched:false,candidates:candidates.map(item=>({version:item.version,
       delayMs:time-Date.parse(item.completed_at),predictionSeconds:item.metrics?.predict_time??null,...summarize(item.input)}))};
   }));
-  return {identities,delivered,direct,historyPage:listing.status};
+  return {identities,delivered,direct,failureEvidence,historyPage:listing.status};
 }

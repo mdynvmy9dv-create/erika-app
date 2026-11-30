@@ -1,3 +1,4 @@
+import {personalPhotoQuery} from "@/lib/photo-assessment";
 import {readErikaScene,readSocialScene} from "@/lib/character-scene";
 import {phonePhotoPrompt,resolvePhotoPlan,type PhotoMoment} from "@/lib/phone-photography";
 import {gymOutfitChangeRequested,looksLikePhotoRequest} from "@/lib/photo-request-intent";
@@ -62,7 +63,8 @@ export async function GET(request:Request) {
       return Response.json({photos:await recentRequestedPhotos(thread)},{headers:{"Cache-Control":"private, no-store"}});
     }
     const photos=await companionDb<Pick<RequestedPhoto,"id"|"thread"|"image_path"|"delivered_at">[]>(
-      requestedPhotoTable+"?status=eq.done&select=id,thread,image_path,delivered_at&order=delivered_at.desc&limit=100");
+      requestedPhotoTable+"?status=eq.done&select=id,thread,image_path,delivered_at&order=delivered_at.desc&limit=100"+
+      (process.env.SUPABASE_URL?.replace(/\/$/,"")==="https://mvkpgxqpcwsrdiqywohk.supabase.co" ? personalPhotoQuery : ""));
     return Response.json({photos},{headers:{"Cache-Control":"private, no-store"}});
   } catch {return Response.json({error:"Conversation photos unavailable."},{status:503});}
 }

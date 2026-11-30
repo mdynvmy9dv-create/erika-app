@@ -22,7 +22,7 @@ function available() {
 }
 function list() {
   return companionDb<Array<RequestedPhoto&{comparison_label:string}>>(
-    requestedPhotoTable+"?comparison_label=not.is.null&select="+fields+"&order=thread,comparison_label&limit=60");
+    requestedPhotoTable+"?comparison_label=in.(everyday-v1,everyday-v2)&select="+fields+"&order=thread,comparison_label&limit=60");
 }
 export async function GET(request:Request) {
   const denied=requireOwner(request);

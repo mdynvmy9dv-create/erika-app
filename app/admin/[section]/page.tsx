@@ -12,6 +12,7 @@ import MemoryReview from "../memory-review";
 import AppearanceStudio from "../appearance-studio";
 import WardrobeSettings from "../wardrobe-settings";
 import PhotoModel from "../photo-model";
+import PhotoDiagnostics from "../photo-diagnostics";
 import CompanionDelivery from "../companion-delivery";
 import PushSettings from "../push-settings";
 import CompanionProfileSettings from "../companion-profile";
@@ -30,7 +31,7 @@ const panels = {
   appearance:<ThemeSettings/>,
   usage:<CompanionDelivery mode="usage"/>,
   import:<><KindroidArchive/><CompanionDelivery mode="import"/></>,
-  diagnostics:<><LifeActivity diagnostics/><DeliveryDiagnostics/></>,
+  diagnostics:<><LifeActivity diagnostics/><DeliveryDiagnostics/><PhotoDiagnostics/></>,
 };
 
 export default async function OwnerSection({params}:{params:Promise<{section:string}>}) {
