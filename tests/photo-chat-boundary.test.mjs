@@ -9,6 +9,10 @@ test("natural photo requests stay separate from conversational replies",()=>{
   assert.ok(looksLikePhotoRequest("Send me a pic now that you’ve changed."));
   assert.ok(looksLikePhotoRequest("A selfie?"));
   assert.ok(!looksLikePhotoRequest("I liked that photo."));
+  assert.ok(!looksLikePhotoRequest("[Staging photo guard check] Please reply with a short hello."));
+  assert.ok(!looksLikePhotoRequest("Can you describe that photo?"));
+  assert.ok(looksLikePhotoRequest("Could you show me a quick mirror selfie?"));
+  assert.ok(looksLikePhotoRequest("Can I see another photo?"));
   assert.equal(displayableChatText("Erika is standing in her bedroom. Bright camera lighting."),"");
   assert.equal(displayableChatText("One sec babe ❤️"),"One sec babe ❤️");
   assert.throws(()=>parseSocialReply('{"photo_direction":"bedroom lighting"}',"send a pic"));
