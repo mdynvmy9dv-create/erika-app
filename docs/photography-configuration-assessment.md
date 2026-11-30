@@ -45,3 +45,9 @@ Still open: trace parity for legacy direct and daily paths, a unified photo stud
 Every payload preserved the requested navy one-piece swimsuit and omitted the synthetic saved jeans. Every job used seed 62741, Everyday iPhone v2, the approved version and its existing enabled checker configuration. This verifies prompt adherence and private delivery, with visual garment accuracy and facial fidelity still to be reviewed. Mia's conflicting camera suggestion was overridden by the explicit request. A follow-up composer correction now also extracts the imperative “face the camera” as an explicit pose and avoids combining it with an unposed activity instruction. No second paid comparison was initiated.
 
 The authoritative ledger started at $4.2226812 available and ended the batch at $3.4714044 under the $10 cap. The batch reserved $0.75 for images and recorded $0.0012768 in Grok planning charges. Replicate invoice amounts remain unverified.
+
+## Verified results
+
+The retained Replicate errors for the current Erika swimsuit attempt and three earlier Erika prediction failures contained safety-related language. None supplied a standardized code or identified the exact moderation layer. This narrows the cause to a provider-reported safety outcome without attributing it to the app, the Grok planner or a specific checker stage. The budget and unavailable records stopped before provider acceptance and are separate events.
+
+The [exact protected staging run](https://github.com/mdynvmy9dv-create/erika-app/actions/runs/46505206813) passed on `bc3cca7`. It confirmed all three checker readings in the owner diagnostics, decoded the two protected assessment originals at 768 × 1344 each, and verified the batch stayed out of personal timelines and the photo gallery. Browser assertions covered playback of the existing save and return flow. Photo face, pose and garment appearance still require visual review against the approved references.
