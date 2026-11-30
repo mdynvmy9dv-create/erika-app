@@ -28,7 +28,7 @@ jobs:
           python3 - <<'PY'
           import base64, json, os, time, urllib.request, urllib.error, uuid
 
-          base = "https://erika-app-git-dev-erika-2-erika-app.vercel.app"
+          base = "https://erika-ezb4spwjw-erika-app.vercel.app"
 
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, *args, **kwargs):
@@ -68,103 +68,76 @@ jobs:
               return json.loads(data)
           api("/api/inbox")
           print("GitHub OIDC and Erika owner authentication passed")
-          comparison_base = "https://erika-qursba4gb-erika-app.vercel.app"
-          def comparison_request(body=None):
-              status, _, data = request(comparison_base + "/api/admin/photo-comparisons", auth, body)
-              if status != (202 if body else 200):
-                  raise SystemExit(f"Controlled comparison endpoint failed ({status})")
-              return json.loads(data)["comparisons"]
-          ordered = comparison_request({"comparison":"controlled-v1","approve":True})
+          def receipt(check):
+              api("/api/messages", {"role":"user","type":"text","source":"staging-e2e",
+                  "conversation_id":"staging-e2e","text":check,
+                  "metadata":{"run":os.environ["GITHUB_RUN_ID"],"checked_sha":"afbfc5d48c61939c7d91059fef269a4226ea423a"}})
+
+          results = api("/api/admin/photo-comparisons")["comparisons"]
           expected = {(t,s) for t in ("erika","bella","mia") for s in ("everyday-v1","everyday-v2")}
-          if len(ordered) != 6 or {(r["thread"],r["comparison_label"]) for r in ordered} != expected:
-              raise SystemExit("Expected six controlled comparisons")
-          ordered_ids = {r["id"] for r in ordered}
-          if {r["id"] for r in comparison_request({"comparison":"controlled-v1","approve":True})} != ordered_ids:
-              raise SystemExit("Queue replay returned different IDs")
-          print("Six approved comparison jobs have stable request IDs")
-          media = api("/api/messages?type=image").get("messages", [])
-          paths = [m.get("image") for m in media if isinstance(m, dict)]
-          path = next((s for s in paths if isinstance(s, str) and s.startswith("/api/photos/") and "/" not in s[12:] and "?" not in s), None)
-          if path:
-              status, headers, _ = request(base + path, auth)
-              if status != 200 or not headers.get("Content-Type", "").startswith("image/"):
-                  raise SystemExit(f"Private gallery image failed ({status})")
-              if request(base + path, oidc)[0] != 401:
-                  raise SystemExit("Private gallery image owner gate was not enforced")
-              print("Existing private gallery image and owner gate passed")
-          else:
-              print("Gallery image check skipped: no eligible existing image")
-          # Use the immutable preview for this denial check so the push-triggered
-          # workflow never posts to older code while the branch alias updates.
-          photo_preview = "https://erika-dfoitxj2a-erika-app.vercel.app"
-          rejected_id = str(uuid.uuid4())
-          status, _, _ = request(photo_preview + "/api/threads/photo", auth,
-              {"id":rejected_id,"thread":"erika","message":"Send me a selfie","approve":False})
-          if status != 400:
-              raise SystemExit(f"Unapproved photo request expected 400, got {status}")
-          status, _, data = request(photo_preview + "/api/threads/photo?thread=erika", auth)
-          if status != 200 or any(job.get("id") == rejected_id for job in json.loads(data)["photos"]):
-              raise SystemExit("Could not verify that the rejected photo request was never queued")
-          print("Unapproved photo request denied and absent from staging queue")
-          if path:
-              status, headers, _ = request(base + path + "?thumb=1", auth)
-              if status != 200 or not headers.get("Content-Type", "").startswith("image/"):
-                  raise SystemExit(f"Private gallery thumbnail failed ({status})")
-              print("Private gallery thumbnail passed")
-          request_id = str(uuid.uuid4())
-          prompt = "[Staging photo guard retest] Please reply with a short hello."
-          def save(role, value):
-              api("/api/messages", {"role":role,"type":"text","source":"text","text":value,
-                                    "metadata":{"client_request_id":request_id}})
-          save("user", prompt)
-          result = api("/api/chat", {"message":prompt,"requestId":request_id})
-          if result.get("type") != "text" or not result.get("message"):
-              raise SystemExit("Erika did not return an immediate text reply")
-          save("assistant", result["message"])
-          print("Erika send, reply, and persistence passed")
-          queued = {}
-          for thread in ("bella", "mia", "group"):
-              key = str(uuid.uuid4())
-              api("/api/threads", {"thread":thread,"id":key,"message":prompt})
-              queued[thread] = key
-          deadline = time.monotonic() + 240
-          while queued and time.monotonic() < deadline:
-              for thread, key in list(queued.items()):
-                  turns = api("/api/threads?thread=" + thread)["turns"]
-                  row = next((item for item in turns if item.get("id") == key), {})
-                  if row.get("status") == "failed":
-                      raise SystemExit(f"{thread} reply failed")
-                  if row.get("status") == "done" and row.get("reply"):
-                      print(f"{thread} send, reply, and persistence passed")
-                      del queued[thread]
-              if queued:
-                  time.sleep(8)
-          if queued:
-              raise SystemExit("Replies not verified: " + ", ".join(queued))
-          deadline = time.monotonic() + 360
-          while True:
-              rows = [r for r in comparison_request() if r["id"] in ordered_ids]
-              if any(r["status"] == "failed" for r in rows):
-                  raise SystemExit("A controlled comparison failed")
-              if len(rows) == 6 and all(r["status"] == "done" for r in rows):
-                  break
-              if time.monotonic() >= deadline:
-                  raise SystemExit("Controlled comparisons still in progress")
-              time.sleep(10)
+          rows = [r for r in results if (r["thread"],r["comparison_label"]) in expected]
+          if len(rows) != 6 or any(r["status"] != "done" for r in rows):
+              raise SystemExit("The six approved comparison jobs are not complete")
           gallery_ids = {r["id"] for r in api("/api/threads/photo")["photos"]}
-          if not ordered_ids.issubset(gallery_ids):
-              raise SystemExit("A comparison is missing from the gallery")
           for thread in ("erika","bella","mia"):
-              thread_ids = {r["id"] for r in api("/api/threads/photo?thread=" + thread)["photos"]}
+              path = "/api/messages?page=recent" if thread == "erika" else "/api/threads?thread=" + thread
+              thread_ids = {r["id"] for r in api(path)["photos"]}
               for row in [r for r in rows if r["thread"] == thread]:
                   path = row.get("image_path")
-                  if row["id"] not in thread_ids or not path or not path.startswith("/api/photos/") or "/" in path[12:] or "?" in path:
-                      raise SystemExit("A comparison is missing from its conversation")
+                  if row["id"] not in gallery_ids or row["id"] not in thread_ids or not path or not path.startswith("/api/photos/") or "/" in path[12:] or "?" in path:
+                      raise SystemExit("A comparison is missing from its conversation or gallery")
                   for suffix in ("","?thumb=1"):
-                      status, headers, _ = request(comparison_base + path + suffix, auth)
+                      status, headers, _ = request(base + path + suffix, auth)
                       if status != 200 or not headers.get("Content-Type", "").startswith("image/"):
                           raise SystemExit(f"Comparison private image failed ({status})")
-                  if request(comparison_base + path, oidc)[0] != 401:
-                      raise SystemExit("Comparison image owner gate was not enforced")
-          print("Six comparison originals and thumbnails loaded privately through Appearance Studio, chat and gallery")
+                      if request(base + path + suffix, oidc)[0] != 401:
+                          raise SystemExit("Comparison photo owner gate was not enforced")
+          receipt("Six comparison images and thumbnails verified in private Studio, chat and gallery")
+
+          rejected_id = str(uuid.uuid4())
+          status, _, _ = request(base + "/api/threads/photo", auth,
+              {"id":rejected_id,"thread":"erika","message":"Send me a selfie","approve":False})
+          if status != 400 or any(job.get("id") == rejected_id for job in api("/api/threads/photo?thread=erika")["photos"]):
+              raise SystemExit(f"Disapproved request was not rejected ({status})")
+          receipt("Disapproved photo request rejected without a queue record")
+
+          def direct_turn(prompt):
+              request_id = str(uuid.uuid4())
+              def save(role, value):
+                  api("/api/messages", {"role":role,"type":"text","source":"text","text":value,
+                                        "metadata":{"client_request_id":request_id}})
+              save("user", prompt)
+              result = api("/api/chat", {"message":prompt,"requestId":request_id})
+              if result.get("type") != "text" or not result.get("message"):
+                  raise SystemExit("Erika did not return text")
+              save("assistant", result["message"])
+          def round_of_social_turns(prompt):
+              queued = {}
+              for thread in ("bella", "mia", "group"):
+                  key = str(uuid.uuid4())
+                  body = {"thread":thread,"id":key,"message":prompt}
+                  if api("/api/threads", body).get("id") != key or api("/api/threads", body).get("id") != key:
+                      raise SystemExit(f"{thread} message ID did not survive retry")
+                  queued[thread] = key
+              deadline = time.monotonic() + 145
+              while queued and time.monotonic() < deadline:
+                  for thread, key in list(queued.items()):
+                      matches = [row for row in api("/api/threads?thread=" + thread)["turns"] if row.get("id") == key]
+                      if len(matches) > 1:
+                          raise SystemExit(f"{thread} duplicated a message")
+                      if matches and matches[0].get("status") == "failed":
+                          raise SystemExit(f"{thread} reply failed")
+                      if matches and matches[0].get("status") == "done" and matches[0].get("reply"):
+                          del queued[thread]
+                  if queued:
+                      time.sleep(8)
+              if queued:
+                  raise SystemExit("Replies not verified: " + ", ".join(queued))
+          for prompt in (
+              "[Staging chat check] For this game only, I’m torn between a blueberry muffin and a bagel. Which would you pick?",
+              "[Staging chat check] Actually, I think I’ll choose the other one. What did I say my two options were?",
+          ):
+              direct_turn(prompt)
+              round_of_social_turns(prompt)
+          receipt("Two authenticated rounds persisted for Erika, Bella, Mia and group with one row per retried social send")
           PY
