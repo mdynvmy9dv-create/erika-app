@@ -1,3 +1,4 @@
+import {readAssessmentOriginal} from "./photo-assessment-review.ts";
 import {auditPhotoInputs} from "./photo-audit.ts";
 import {runStagingTextReview} from "../../../lib/staging-text-review.ts";
 import {supportedStagingText} from "../../../lib/grok-staging.ts";
@@ -42,6 +43,9 @@ Deno.serve(async request => {
     if (command?.check==="photo_inputs" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
       const token=Deno.env.get("REPLICATE_API_TOKEN");
       return token ? Response.json(await auditPhotoInputs(token),{headers:{"Cache-Control":"private, no-store"}}) : new Response(null,{status:503});
+    }
+    if (command?.check==="photo_assessment_original" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
+      return readAssessmentOriginal(command.job);
     }
     if (command?.check==="photo_assessment_tick" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
       await drainRequestedPhotos(new Date(),true);

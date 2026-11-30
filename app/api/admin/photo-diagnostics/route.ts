@@ -2,7 +2,7 @@ import sharp from "sharp";
 import {readPrivatePhoto} from "@/lib/private-photo-store";
 import {activeCharacterPhoto,photoCharacters} from "@/lib/character-photo-identity";
 import {readReplicatePhotoSchema,summarizePhotoSchema,photoParameters} from "@/lib/replicate-photo-schema";
-import {photoAssessmentLabel} from "@/lib/photo-assessment";
+import {isPhotoAssessment} from "@/lib/photo-assessment";
 import {requireOwner} from "@/lib/owner-auth";
 import {companionDb} from "@/lib/companion-storage";
 import {requestedPhotoTable,type RequestedPhoto} from "@/lib/requested-photos";
@@ -68,7 +68,8 @@ export async function GET(request:Request) {
         : Object.hasOwn(input,"disable_safety_checker") ? submittedChecker===false ? "enabled" : submittedChecker===true ? "disabled" : "unknown"
         : checker.default;
       return {
-        purpose:row.comparison_label===photoAssessmentLabel ? "assessment" : row.comparison_label ? "comparison" : row.origin,
+        purpose:isPhotoAssessment(row.comparison_label) ? "assessment" : row.comparison_label ? "comparison" : row.origin,
+        assessmentCase:isPhotoAssessment(row.comparison_label) ? row.comparison_label : undefined,
         safetyChecker,reservedCents:reserved.get("requested-photo:"+row.id) ?? null,
         id:row.id,character:row.thread,origin:row.origin,status:row.status,createdAt:row.created_at,
         deliveredAt:row.delivered_at,image:row.image_path,failure:row.failure_code,

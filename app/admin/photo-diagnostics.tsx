@@ -6,7 +6,7 @@ import type {summarizePhotoSchema} from "@/lib/replicate-photo-schema";
 type Parameters=ReturnType<typeof summarizePhotoSchema>["configured"];
 type Model={available:boolean;character:string;model?:string;version?:string;trigger?:string}&
   Partial<ReturnType<typeof summarizePhotoSchema>>;
-type Job={id:string;character:string;purpose:string;status:string;failure?:string;image?:string;
+type Job={id:string;character:string;purpose:string;assessmentCase?:string;status:string;failure?:string;image?:string;
   providerPredictionId?:string;safetyChecker:string;reservedCents:number|null;parameters:Parameters;
   providerResult?:{status:string;version?:string;seconds?:number}};
 type Report={provider:string;models:Model[];jobs:Job[]};
@@ -74,6 +74,7 @@ export default function PhotoDiagnostics() {
         <p className="text-sm my-2">Reservations count against the staging cap. Replicate invoice amounts are unavailable here.</p>
         {report.jobs.map(job=><details key={job.id} className="my-2 rounded-xl border border-neutral-500/30 p-3">
           <summary>{title(job.character)} · {title(job.purpose)} · {title(job.status)}</summary>
+          {job.assessmentCase && <p className="text-sm mt-2">{job.assessmentCase.replace("assessment-","").replace("-v1","").replaceAll("-"," ")}</p>}
           <p className="text-sm mt-2">Checker {title(job.safetyChecker)} · {job.reservedCents===null ? "No reservation shown" : "$"+(job.reservedCents/100).toFixed(2)+" reserved"}</p>
           {job.failure && <p className="text-sm">Failure {job.failure.replaceAll("_"," ")}</p>}
           {job.providerPredictionId && <p className="text-sm break-all">Prediction <code>{job.providerPredictionId}</code></p>}

@@ -1,4 +1,4 @@
-import {photoAssessmentLabel,photoAssessmentSeed} from "../../../lib/photo-assessment.ts";
+import {assessmentFilter,isPhotoAssessment,photoAssessmentLabel,photoAssessmentSeed} from "../../../lib/photo-assessment.ts";
 import {planPhonePhotoWithTrace} from "../../../lib/photo-planning.ts";
 import {phonePhotoPrompt,type PhotoMoment} from "../../../lib/phone-photography.ts";
 import {activePhotoStyle} from "../../../lib/photo-style-store.ts";
@@ -57,13 +57,14 @@ async function processJob(job:Job,now:Date) {
         }
       }
       const context=job.capture_context;
-      const assessment=job.comparison_label===photoAssessmentLabel;
+      const assessment=isPhotoAssessment(job.comparison_label);
+      const staging=Deno.env.get("SUPABASE_URL")?.replace(/\/$/,"")==="https://mvkpgxqpcwsrdiqywohk.supabase.co";
       const comparison=job.comparison_label && !assessment ? job.submitted_input : undefined;
-      if (assessment && (!context || config.parameters.disable_safety_checker===true)) {
+      if (assessment && (!staging || !context ||
+        (job.comparison_label===photoAssessmentLabel && config.parameters.disable_safety_checker===true))) {
         await settle({status:"failed",failure_code:"authorization"});
         return false;
       }
-      const staging=Deno.env.get("SUPABASE_URL")?.replace(/\/$/,"")==="https://mvkpgxqpcwsrdiqywohk.supabase.co";
       const approvedDisabledChecker=staging && config.parameters.disable_safety_checker===true;
       if (job.comparison_label && !assessment && (!comparison || comparison.version!==config.version ||
         (comparison.input.disable_safety_checker===true && !approvedDisabledChecker) || comparison.input.num_outputs!==1)) {
@@ -146,6 +147,6 @@ export async function drainRequestedPhotos(now:Date,assessmentOnly=false) {
   const expired=encodeURIComponent(new Date(now.getTime()-4*60000).toISOString());
   const jobs=await companionDb<Job[]>(requestedPhotoTable+"?status=in.(queued,starting,pending)"+
     "&or=(lease_at.is.null,lease_at.lt."+expired+")&order=created_at.asc&limit=3"+
-    (assessmentOnly ? "&comparison_label=eq."+photoAssessmentLabel : ""));
+    (assessmentOnly ? "&comparison_label=in."+assessmentFilter : ""));
   await Promise.allSettled(jobs.map(job=>processJob(job,now)));
 }
