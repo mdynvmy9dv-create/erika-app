@@ -3,8 +3,13 @@ import {useRef,useState} from "react";
 import type {PhotoThread,RequestedPhoto} from "@/lib/requested-photos";
 
 export async function submitPhoto(id:string,thread:PhotoThread,message:string) {
-  const response=await fetch("/api/threads/photo",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({thread,id,message,approve:true})});
+  const send=(approve?:true)=>fetch("/api/threads/photo",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({thread,id,message,approve})});
+  let response=await send();
+  if (response.status===428) {
+    if (!window.confirm("Generate this photo using the staging allowance?")) return null;
+    response=await send(true);
+  }
   const result=await response.json();
   if (!response.ok) throw Error(result.error || "Photo request unavailable.");
   return result as RequestedPhoto;

@@ -7,7 +7,7 @@ import {erikaPhotoPrediction} from "../../../lib/erika-photo.ts";
 import {downloadPhoto} from "../../../lib/photo-download.ts";
 import {requestedPhotoTable,type RequestedPhoto} from "../../../lib/requested-photos.ts";
 
-type Job=RequestedPhoto & {prompt:string;capture_context:PhotoMoment|null;prediction_id:string|null;lease_at:string|null;resumed_at:string|null};
+type Job=RequestedPhoto & {prompt:string;comparison_label:string|null;submitted_input?:{version:string;input:ReturnType<typeof erikaPhotoPrediction>["input"];style?:string;plan?:unknown};capture_context:PhotoMoment|null;prediction_id:string|null;lease_at:string|null;resumed_at:string|null};
 const provider="https://api.replicate.com/v1/predictions";
 
 async function processJob(job:Job,now:Date) {
@@ -44,13 +44,19 @@ async function processJob(job:Job,now:Date) {
         return false;
       }
       const context=job.capture_context;
+      const comparison=job.comparison_label ? job.submitted_input : undefined;
+      if (job.comparison_label && (!comparison || comparison.version!==config.version ||
+        comparison.input.disable_safety_checker===true || comparison.input.num_outputs!==1)) {
+        await settle({status:"failed",failure_code:"unavailable"});
+        return false;
+      }
       const [plan,style]=await Promise.all([
-        context ? planPhonePhoto(job.thread,context,"photo-direction:"+job.id,job.created_at) : null,
+        context && !comparison ? planPhonePhoto(job.thread,context,"photo-direction:"+job.id,job.created_at) : null,
         activePhotoStyle(),
       ]);
       const prompt=context && plan ? phonePhotoPrompt(context,plan,style) : job.prompt;
-      const payload=erikaPhotoPrediction(prompt,config,!!plan,plan?.subject!=="surroundings");
-      await companionDb(path+"&lease_at=eq."+encodeURIComponent(lease),{
+      const payload=comparison ? {version:comparison.version,input:comparison.input} : erikaPhotoPrediction(prompt,config,!!plan,plan?.subject!=="surroundings");
+      if (!comparison) await companionDb(path+"&lease_at=eq."+encodeURIComponent(lease),{
         method:"PATCH",body:JSON.stringify({submitted_input:{...payload,style:plan ? style : "legacy",plan}}),
       });
       failure="submission_uncertain";
@@ -99,6 +105,6 @@ async function processJob(job:Job,now:Date) {
 export async function drainRequestedPhotos(now:Date) {
   const expired=encodeURIComponent(new Date(now.getTime()-4*60000).toISOString());
   const jobs=await companionDb<Job[]>(requestedPhotoTable+"?status=in.(queued,starting,pending)"+
-    "&or=(lease_at.is.null,lease_at.lt."+expired+")&order=created_at.asc&limit=1");
-  for (const job of jobs) await processJob(job,now);
+    "&or=(lease_at.is.null,lease_at.lt."+expired+")&order=created_at.asc&limit=3");
+  await Promise.allSettled(jobs.map(job=>processJob(job,now)));
 }

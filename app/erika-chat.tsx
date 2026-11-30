@@ -209,6 +209,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       setAvailabilityNote("");
       try {
         const job=await submitPhoto(attempt.id,"erika",cleaned);
+        if (!job) return;
         setPhotoJobs(current=>[job,...current.filter(row=>row.id!==job.id)]);
         setInput("");
         photoAttempt.current=null;

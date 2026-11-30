@@ -135,6 +135,7 @@ export default function Threads({thread}:{thread?:SocialThread}) {
     setStatus("");
     try {
       const row=await submitPhoto(attempt.id,thread,request);
+      if (!row) return;
       setConversations(current=>{
         const previous=current[thread];
         return {...current,[thread]:{...previous,turns:previous?.turns??[],outreach:previous?.outreach??[],

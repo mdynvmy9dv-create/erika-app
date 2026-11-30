@@ -1,6 +1,6 @@
 import {readErikaScene,readSocialScene} from "@/lib/character-scene";
 import {phonePhotoPrompt,resolvePhotoPlan,type PhotoMoment} from "@/lib/phone-photography";
-import {gymOutfitChangeRequested} from "@/lib/photo-request-intent";
+import {gymOutfitChangeRequested,looksLikePhotoRequest} from "@/lib/photo-request-intent";
 import {activeCharacterPhoto} from "@/lib/character-photo-identity";
 import {companionDb,companionRpc} from "@/lib/companion-storage";
 import {requireOwner} from "@/lib/owner-auth";
@@ -13,11 +13,17 @@ export async function POST(request:Request) {
   const input=await request.json().catch(()=>null);
   const {id,thread,approve}=input ?? {};
   const message=typeof input?.message==="string" ? input.message.trim() : "";
-  if (!isPhotoThread(thread) || approve!==true || typeof id!=="string" ||
+  if (!isPhotoThread(thread) || (approve!==true && approve!==undefined) || typeof id!=="string" ||
       !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id) || !message || message.length>1200) {
     return Response.json({error:"Confirm a valid photo request."},{status:400});
   }
   try {
+    if (approve!==true) {
+      const [policy]=await companionDb<{auto_requested_photos:boolean}[]>("erika_delivery_settings?id=eq.1&select=auto_requested_photos");
+      if (!policy?.auto_requested_photos || !looksLikePhotoRequest(message)) {
+        return Response.json({error:"Photo confirmation required.",code:"photo_confirmation"},{status:428});
+      }
+    }
     const lookup=requestedPhotoTable+"?id=eq."+id+"&thread=eq."+thread+"&select="+requestedPhotoFields;
     const [previous]=await companionDb<RequestedPhoto[]>(lookup);
     if (previous) return previous.request_text===message ? Response.json(previous)
