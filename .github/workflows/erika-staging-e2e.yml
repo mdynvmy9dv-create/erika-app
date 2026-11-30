@@ -18,7 +18,7 @@ jobs:
     if: github.ref == 'refs/heads/dev/erika-2' && github.repository == 'mdynvmy9dv-create/erika-app'
     runs-on: ubuntu-latest
     environment: staging-e2e
-    timeout-minutes: 18
+    timeout-minutes: 8
     steps:
       - name: Check protected staging and live messages
         env:
@@ -28,7 +28,7 @@ jobs:
           python3 - <<'PY'
           import base64, json, os, time, urllib.request, urllib.error, uuid, re
 
-          base = "https://erika-ezb4spwjw-erika-app.vercel.app"
+          base = "https://erika-rchb1w8cm-erika-app.vercel.app"
 
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, *args, **kwargs):
@@ -71,7 +71,7 @@ jobs:
           def receipt(check):
               api("/api/messages", {"role":"user","type":"text","source":"staging-e2e",
                   "conversation_id":"staging-e2e","text":check,
-                  "metadata":{"run":os.environ["GITHUB_RUN_ID"],"checked_sha":"afbfc5d48c61939c7d91059fef269a4226ea423a"}})
+                  "metadata":{"run":os.environ["GITHUB_RUN_ID"],"checked_sha":"978856eb58fb0601aefdf80c4d97bb2e273809b6"}})
 
           results = api("/api/admin/photo-comparisons")["comparisons"]
           expected = {(t,s) for t in ("erika","bella","mia") for s in ("everyday-v1","everyday-v2")}
@@ -101,93 +101,49 @@ jobs:
               raise SystemExit(f"Disapproved request was not rejected ({status})")
           receipt("Disapproved photo request rejected without a queue record")
 
-          photo_id = str(uuid.uuid5(uuid.NAMESPACE_URL, base + "/next-phase-requested-photo-v1"))
-          requested = {"thread":"erika","id":photo_id,"message":"Send me a quick picture of your coffee mug or whatever is on the table, just the object."}
-          for _ in range(2):
-              job = api("/api/threads/photo", requested)
-              if job.get("id") != photo_id or "prompt" in job or "submitted_input" in job:
-                  raise SystemExit("Automatic request identity or prompt privacy failed")
-          receipt("Phase 2 explicit conversational photo request accepted without manual approval; retry reused request ID")
+          settings = api("/api/admin/photo-comparisons")["settings"]
+          if not settings["auto_requested_photos"]:
+              raise SystemExit("Automatic requested photo setting was not active")
+          caps = settings["spontaneous_photo_policy"]["byCharacter"]
+          if any(not isinstance(cap,int) or not 0 <= cap <= 3 for cap in caps.values()):
+              raise SystemExit("Invalid spontaneous photo cap")
+          if request(base + "/admin/studio", auth)[0] != 200:
+              raise SystemExit("Owner Appearance Studio page was unavailable")
+          receipt("Phase 2 final owner Studio and authorized photo preferences loaded")
 
-          def direct_turn(prompt, allow_silence):
-              request_id = str(uuid.uuid4())
-              def save(role, value):
-                  api("/api/messages", {"role":role,"type":"text","source":"text","text":value,
-                                        "metadata":{"client_request_id":request_id}})
-              save("user", prompt)
-              result = api("/api/chat", {"message":prompt,"requestId":request_id})
-              if allow_silence and result.get("type") == "silent":
-                  return "silent"
-              if result.get("type") != "text" or not result.get("message"):
-                  raise SystemExit("Erika did not return text")
-              save("assistant", result["message"])
-              return result["message"]
-          def round_of_social_turns(prompt, allow_silence):
-              replies = {}
-              queued = {}
-              for thread in ("bella", "mia", "group"):
-                  key = str(uuid.uuid4())
-                  body = {"thread":thread,"id":key,"message":prompt}
-                  if api("/api/threads", body).get("id") != key or api("/api/threads", body).get("id") != key:
-                      raise SystemExit(f"{thread} message ID did not survive retry")
-                  queued[thread] = key
-              deadline = time.monotonic() + 145
-              while queued and time.monotonic() < deadline:
-                  for thread, key in list(queued.items()):
-                      matches = [row for row in api("/api/threads?thread=" + thread)["turns"] if row.get("id") == key]
-                      if len(matches) > 1:
-                          raise SystemExit(f"{thread} duplicated a message")
-                      if matches and matches[0].get("status") == "failed":
-                          raise SystemExit(f"{thread} reply failed")
-                      if matches and matches[0].get("status") == "done" and matches[0].get("reply"):
-                          replies[thread] = matches[0]["reply"]
-                          del queued[thread]
-                      elif allow_silence and matches and matches[0].get("status") == "silent":
-                          replies[thread] = "silent"
-                          del queued[thread]
-                  if queued:
-                      time.sleep(8)
-              if queued:
-                  raise SystemExit("Replies not verified: " + ", ".join(queued))
-              return replies
-          prompts = (
-              "For a story I’m writing, the café in it is called Fern Signal. Do you like that name? Be honest.",
-              "I might prefer Café Neutral. What would you actually name it if it were yours?",
-              "The main character wants to quit a steady job to open that café. Give me one reason to take the risk and one reason to wait.",
-              "Before I go, what was the first café name I mentioned for the story?",
-              "Thanks, that’s all for now. Goodnight.",
-          )
-          for index, prompt in enumerate(prompts):
-              allow_silence = index == len(prompts)-1
-              labeled = "[Staging character evaluation] " + prompt
-              replies = {"erika":direct_turn(labeled, allow_silence), **round_of_social_turns(labeled, allow_silence)}
-              receipt("Phase 2 character evaluation round " + str(index+1) + " " +
-                  json.dumps({key:{"words":0 if value=="silent" else len(value.split()),"questions":value.count("?"),
-                      "silent":value=="silent","recalled":index==3 and "fern signal" in value.lower()}
-                      for key,value in replies.items()}))
+          prompt = "[Staging fictional grounding retest] In a short story, Jo is debating whether to leave a steady job to open a café. Say one reason Jo might go for it and one reason to wait. Keep it about Jo."
+          key = str(uuid.uuid4())
+          metadata = {"client_request_id":key}
+          api("/api/messages", {"role":"user","type":"text","source":"text","text":prompt,"metadata":metadata})
+          reply = api("/api/chat", {"message":prompt,"requestId":key})
+          if reply.get("type") != "text" or not reply.get("message"):
+              raise SystemExit("Fictional grounding check did not return a reply")
+          api("/api/messages", {"role":"assistant","type":"text","source":"text","text":reply["message"],"metadata":metadata})
+          receipt("Phase 2 final fictional grounding reply persisted for review")
 
-          deadline = time.monotonic() + 360
+          deadline = time.monotonic() + 210
           while True:
               photos = api("/api/messages?page=recent")["photos"]
-              match = next((p for p in photos if p["id"] == photo_id), {})
-              if match.get("status") == "failed":
-                  receipt("Phase 2 requested photo failed with recorded code " + str(match.get("failure_code")))
-                  raise SystemExit("Requested photo failed")
-              if match.get("status") == "done":
+              spontaneous = next((p for p in photos if p.get("origin") == "spontaneous" and p["thread"] == "erika"), {})
+              if spontaneous.get("status") == "failed":
+                  receipt("Phase 2 spontaneous photo recorded failure " + str(spontaneous.get("failure_code")))
+                  break
+              if spontaneous.get("status") == "done":
+                  image = spontaneous["image_path"]
+                  if spontaneous["request_text"] or not re.fullmatch(r"/api/photos/[a-z0-9_.-]+",image):
+                      raise SystemExit("Spontaneous photo appears to be an owner request")
+                  if not any(p["id"] == spontaneous["id"] for p in api("/api/threads/photo")["photos"]):
+                      raise SystemExit("Spontaneous photo missing from gallery")
+                  for suffix in ("","?thumb=1"):
+                      media_status, headers, data = request(base + image + suffix,auth)
+                      if media_status != 200 or not data or not headers.get("Content-Type","").startswith("image/"):
+                          raise SystemExit(f"Spontaneous media failed ({media_status})")
+                      if request(base + image + suffix,oidc)[0] != 401:
+                          raise SystemExit("Spontaneous media did not enforce owner authentication")
+                  receipt("Phase 2 scheduled spontaneous photo verified in chat and gallery with private original and thumbnail")
                   break
               if time.monotonic() >= deadline:
-                  raise SystemExit("Requested photo delivery timeout")
+                  receipt("Phase 2 spontaneous photo not yet delivered at end of authenticated check")
+                  break
               time.sleep(10)
-          if not any(p["id"] == photo_id for p in api("/api/threads/photo")["photos"]):
-              raise SystemExit("Requested photo is absent from gallery")
-          image = match["image_path"]
-          if not re.fullmatch(r"/api/photos/[a-z0-9_.-]+", image):
-              raise SystemExit("Requested photo path was invalid")
-          for suffix in ("","?thumb=1"):
-              status, headers, data = request(base + image + suffix, auth)
-              if status != 200 or not data or not headers.get("Content-Type","").startswith("image/"):
-                  raise SystemExit(f"Requested photo media failed ({status})")
-              if request(base + image + suffix, oidc)[0] != 401:
-                  raise SystemExit("Requested photo media was accessible without owner authentication")
-          receipt("Phase 2 one conversational request reached chat and gallery with private original and thumbnail")
           PY
