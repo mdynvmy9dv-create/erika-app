@@ -9,6 +9,7 @@ import {MessengerIcon,MessengerTabs} from "../messenger-ui";
 import type {RequestedPhoto} from "@/lib/requested-photos";
 import type {InboxRow,InboxThread} from "@/lib/inbox";
 import {clearChatSnapshots,readChatSnapshot,writeChatSnapshot} from "../session-chat-cache";
+import {useConversationScroll} from "../use-conversation-scroll";
 import {updateInbox} from "../inbox-client";
 import {RequestedPhotoStatus,submitPhoto} from "../requested-photo-ui";
 import {looksLikePhotoRequest} from "@/lib/photo-request-intent";
@@ -17,18 +18,8 @@ import {VoiceDraft} from "../voice-tools";
 const labels = {bella:"Bella",mia:"Mia",group:"Erika, Bella & Mia"};
 const threads:SocialThread[] = ["bella","mia","group"];
 type ThreadData = {turns:SocialTurn[];outreach:CharacterOutreach[];inbox?:InboxRow;photos?:RequestedPhoto[]};
-type Preview = {text:string;at?:string;incoming?:boolean};
 const dateLabel = (at:string) => new Date(at).toLocaleDateString([], {dateStyle:"medium"});
 const clock = (at:string) => new Date(at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
-
-function preview(data?:ThreadData):Preview {
-  const newest = data?.turns.at(-1);
-  const outreach = data?.outreach[0];
-  if (outreach && (!newest || outreach.created_at > newest.created_at)) {
-    return {text:outreach.message,at:outreach.created_at,incoming:true};
-  }
-  return newest ? {text:newest.reply ?? newest.message,at:newest.created_at,incoming:!!newest.reply} : {text:"Start a conversation"};
-}
 
 export default function Threads({thread}:{thread?:SocialThread}) {
   const [search,setSearch] = useState("");
@@ -44,10 +35,8 @@ export default function Threads({thread}:{thread?:SocialThread}) {
   const [draft,setDraft] = useState(()=>readChatSnapshot<{message:string}>(attemptKey)?.message ?? "");
   const [status,setStatus] = useState("");
   const [sending,setSending] = useState(false);
-  const end = useRef<HTMLDivElement>(null);
   const data = thread ? conversations[thread] : undefined;
-  const latest = preview(data);
-  const lastStatus = data?.turns.at(-1)?.status;
+  const scroll=useConversationScroll(thread ?? "",!!data);
 
   useEffect(()=>{
     const controller = new AbortController();
@@ -86,23 +75,18 @@ export default function Threads({thread}:{thread?:SocialThread}) {
     check();
     const interval = setInterval(check,thread ? 2000 : 3000);
     window.addEventListener("focus",check);
+    window.addEventListener("online",check);
     document.addEventListener("visibilitychange",check);
-    return ()=>{controller.abort();clearInterval(interval);window.removeEventListener("focus",check);document.removeEventListener("visibilitychange",check);};
+    return ()=>{controller.abort();clearInterval(interval);window.removeEventListener("focus",check);window.removeEventListener("online",check);document.removeEventListener("visibilitychange",check);};
   },[thread]);
 
   useEffect(()=>{
     const snapshot=data?.inbox;
-    if (!thread || !snapshot || document.visibilityState!=="visible" || read.current>=snapshot.received) return;
+    if (!thread || !snapshot || !scroll.atLatest || photo || document.visibilityState!=="visible" || read.current>=snapshot.received) return;
     read.current=snapshot.received;
     if (snapshot.read_through>=snapshot.received && !snapshot.forced_unread) return;
     void updateInbox(thread,{seen:snapshot.received,unread:false}).catch(()=>{read.current=-1;});
-  },[thread,data]);
-  useEffect(()=>{
-    const scroll = end.current?.parentElement;
-    if (scroll && scroll.scrollHeight-scroll.clientHeight-scroll.scrollTop<160) {
-      end.current?.scrollIntoView({block:"end"});
-    }
-  },[thread,latest.at,lastStatus]);
+  },[thread,data,scroll.atLatest,photo]);
 
   async function send() {
     if (!thread || !draft.trim() || sending) return;
@@ -124,6 +108,7 @@ export default function Threads({thread}:{thread?:SocialThread}) {
         throw Error(row.error || "Unable to send.");
       }
       writeChatSnapshot(attemptKey,undefined);
+      scroll.scrollToLatest();
       setConversations(current=>{
         const previous = current[thread];
         return {...current,[thread]:{...previous,outreach:previous?.outreach ?? [],turns:[...(previous?.turns ?? []).filter(turn=>turn.id!==row.id),row]}};
@@ -141,6 +126,7 @@ export default function Threads({thread}:{thread?:SocialThread}) {
     try {
       const row=await submitPhoto(attempt.id,thread,request);
       if (!row) return;
+      scroll.scrollToLatest();
       setConversations(current=>{
         const previous=current[thread];
         return {...current,[thread]:{...previous,turns:previous?.turns??[],outreach:previous?.outreach??[],
@@ -222,7 +208,8 @@ export default function Threads({thread}:{thread?:SocialThread}) {
           </div>;
         })}
       </nav>
-      {status && <p role="status" className="px-4 py-1 text-sm">{status}</p>}
+      {!scroll.atLatest && <button type="button" className="chat-jump" onClick={scroll.scrollToLatest}>Latest messages</button>}
+    {status && <p role="status" className="px-4 py-1 text-sm">{status}</p>}
       <MessengerTabs active="Chats"/>
     </main>;
   }
@@ -245,7 +232,8 @@ export default function Threads({thread}:{thread?:SocialThread}) {
         <h1 className="truncate">{labels[thread]}</h1>
       </Link>
     </header>
-    <section className="chat-scroll space-y-2" aria-label={labels[thread]} aria-live="polite">
+    <section ref={scroll.list} onScroll={scroll.onScroll} className="chat-scroll" aria-label={labels[thread]} aria-live="polite">
+      <div ref={scroll.content} className="space-y-2">
       {messages.map(({at,turn,note,job,delivery},index)=><div key={note ? note.character_id+note.day : turn?.id ?? job?.id+(delivery ? ":photo" : ":request")}>
         {(index===0 || dateLabel(messages[index-1].at)!==dateLabel(at)) && <p className="message-day">{dateLabel(at)}</p>}
         {job && !delivery && <article>
@@ -253,7 +241,7 @@ export default function Threads({thread}:{thread?:SocialThread}) {
           <RequestedPhotoStatus job={job}/>
         </article>}
         {job?.image_path && delivery && <button type="button" aria-label={"Open photo from "+labels[thread]} className="block overflow-hidden rounded-2xl"
-          onClick={()=>setPhoto(job.image_path ?? "")}><img src={job.image_path+"?thumb=1"} decoding="async" loading="lazy" alt={"Photo from "+labels[thread]} className="max-h-60 w-40 object-cover"/></button>}
+          onClick={()=>setPhoto(job.image_path ?? "")}><img src={job.image_path+"?thumb=1"} decoding="async" loading="lazy" alt={"Photo from "+labels[thread]} className="chat-photo-thumb"/></button>}
         {note && <article><p className="chat-bubble chat-incoming">{note.message}</p></article>}
         {turn && <article className="space-y-1">
           {!turn.initiated_by_character && <div><p className="chat-bubble chat-outgoing">{turn.message}</p><time className="block text-right text-[10px] text-[var(--hint)]" dateTime={at}>{clock(at)}</time></div>}
@@ -263,7 +251,7 @@ export default function Threads({thread}:{thread?:SocialThread}) {
         </article>}
       </div>)}
       {pending && <TypingDots name={pending.speaker}/>}
-      <div ref={end}/>
+      </div>
     </section>
     {status && <p role="status" className="px-4 py-1 text-sm">{status}</p>}
     {photo && <PhotoViewer src={photo} close={()=>setPhoto("")}/>}

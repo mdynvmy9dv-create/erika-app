@@ -152,3 +152,18 @@ html[data-theme="dark"] { color-scheme: dark; --background: #141823; --foregroun
 
 .contact-avatar { position: relative; }
 .contact-avatar img { position: absolute; inset: 0; }
+
+.chat-shell { position: relative; }
+.chat-photo-thumb { width: 10rem; height: 15rem; object-fit: cover; background: rgb(120 120 120 / 15%); }
+.chat-jump { position: absolute; align-self: center; bottom: calc(5rem + env(safe-area-inset-bottom)); z-index: 2; padding: .5rem .85rem; border-radius: 1.5rem; background: #1c64e6; color: #fff; font-size: .85rem; }
+.photo-viewer { position: fixed; inset: 0; margin: 0; width: 100%; height: 100%; max-width: none; max-height: none; background: #000; color: #fff; padding: 0; }
+.photo-viewer[open] { display: grid; grid-template-rows: auto minmax(0,1fr) auto; }
+.photo-viewer::backdrop { background: #000; }
+.photo-viewer-header { display: flex; justify-content: flex-end; padding: max(.5rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-right)) .25rem max(.75rem, env(safe-area-inset-left)); }
+.photo-viewer-stage { display: grid; place-items: center; overflow: hidden; touch-action: none; text-align: center; }
+.photo-viewer-stage img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; grid-area: 1 / 1; }
+.photo-viewer-stage [role=status] { grid-area: 1 / 1; z-index: 1; background: #161616; }
+.photo-viewer-actions { display: flex; justify-content: center; gap: .75rem; min-height: 3rem; padding: .375rem .75rem max(.5rem, env(safe-area-inset-bottom)); }
+.photo-viewer :is(button,a) { display: inline-grid; min-width: 44px; min-height: 44px; place-items: center; padding: .4rem .9rem; border-radius: 2rem; background: #292929; color: #fff; }
+.contact-avatar[data-contact="Erika"] img { transform: scale(1.45); transform-origin: center 24%; }
+.contact-avatar[data-contact="Bella"] img { transform: scale(1.45); transform-origin: center 25%; }

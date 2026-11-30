@@ -1,7 +1,7 @@
 import {miaPortraitName} from "./lib/appearance-gallery";
 import {ownerDestination} from "./lib/owner-destination";
 import { NextResponse } from "next/server";
-import { requireOwner } from "./lib/owner-auth";
+import { requireOwner, renewOwnerSession } from "./lib/owner-auth";
 
 export function proxy(request: Request) {
   if (new URL(request.url).pathname === "/api/life/tick") return NextResponse.next();
@@ -26,6 +26,8 @@ export function proxy(request: Request) {
 
   const response = NextResponse.next();
   response.headers.set("Cache-Control", "private, no-store");
+  const renewal=renewOwnerSession(request);
+  if (renewal) response.headers.set("Set-Cookie",renewal);
   return response;
 }
 

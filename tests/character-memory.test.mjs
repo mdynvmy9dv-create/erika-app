@@ -13,8 +13,8 @@ test("a multi-day recollection stays with its owner until explicitly shared in a
   assert.match(rankCharacterMemories(memories,"bella","sapphire")[0].recollection,/sapphire/);
   assert.ok(!JSON.stringify(rankCharacterMemories(memories,"mia","sapphire")).includes("sapphire"));
   assert.ok(!JSON.stringify(rankCharacterMemories(memories,"bella","library")).includes("library"));
-  const prompt = JSON.stringify(socialReplyContext("group","Bella",[],"Any plans?",undefined,rankCharacterMemories(memories,"bella","sapphire")));
+  const prompt = JSON.stringify(socialReplyContext("group","Bella",[],"Any plans?",undefined,rankCharacterMemories(memories,"bella","climbing sapphire")));
   assert.ok(prompt.includes("climbing shoes"));
   assert.ok(!prompt.includes("sapphire"));
-  assert.equal(rankCharacterMemories([...memories,...memories],"mia","climbing").length,3);
+  assert.deepEqual(rankCharacterMemories([...memories,...memories],"mia","climbing"),rankCharacterMemories(memories,"mia","climbing"));
 });

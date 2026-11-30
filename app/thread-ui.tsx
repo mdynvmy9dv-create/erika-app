@@ -1,6 +1,6 @@
 "use client";
 
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState,type TouchEvent} from "react";
 import {appearanceReviewPhotos} from "@/lib/appearance-gallery";
 
 const portraits:Record<string,string> = {
@@ -37,7 +37,7 @@ export function ContactAvatar({name}:{name:string}) {
     void loading.then(url=>{if (visible) setSrc(url);});
     return ()=>{visible=false;};
   },[name]);
-  return <span className="contact-avatar">
+  return <span className="contact-avatar" data-contact={name}>
     <span aria-hidden="true">{name[0]}</span>
     {src && <img alt="" src={src} decoding="async" onError={()=>setSrc("")}/>}
   </span>;
@@ -56,16 +56,108 @@ export function GroupAvatar() {
 }
 
 export function PhotoViewer({src,close}:{src:string;close:()=>void}) {
-  const [failed,setFailed]=useState(false);
-  return <div role="dialog" aria-modal="true" aria-label="Photo" className="fixed inset-0 z-50 grid grid-rows-[1fr_auto] place-items-center bg-black p-4 text-white"
-    onKeyDown={event=>{if(event.key==="Escape") close();}}>
-    {failed ? <div role="status" className="text-center">
-      <p>This photo could not load. If your session expired, sign in and reopen it.</p>
-      <button type="button" className="px-4 py-3 underline" onClick={()=>setFailed(false)}>Retry photo</button>
-    </div> : <img src={src} alt="Full-size photo" className="min-h-0 max-h-full max-w-full object-contain" onError={()=>setFailed(true)}/>}
-    <div className="flex w-full justify-center gap-5 pb-[env(safe-area-inset-bottom)]">
-      {!failed && src.startsWith("/api/photos/") && <a href={src.split("?",1)[0]+"?download=1"} className="rounded-full px-4 py-3 text-sm">Download</a>}
-      <button autoFocus onClick={close} className="rounded-full bg-neutral-800 px-4 py-3 text-sm">Done</button>
+  const dialog=useRef<HTMLDialogElement>(null);
+  const dismiss=useRef(close);
+  const marker=useRef<string>(null);
+  const [attempt,setAttempt]=useState(0);
+  const [photo,setPhoto]=useState<{file:File;url:string}>();
+  const [error,setError]=useState("");
+  const [zoom,setZoom]=useState({scale:1,x:0,y:0});
+  const gesture=useRef<{x:number;y:number;distance:number;zoom:typeof zoom}|null>(null);
+
+  useEffect(()=>{dismiss.current=close;},[close]);
+  useEffect(()=>{
+    const modal=dialog.current;
+    if (!modal) return;
+    marker.current ??= crypto.randomUUID();
+    if (history.state?.erikaPhoto!==marker.current) history.pushState({...history.state,erikaPhoto:marker.current},"");
+    const back=()=>{if (history.state?.erikaPhoto!==marker.current) dismiss.current();};
+    window.addEventListener("popstate",back);
+    modal.showModal();
+    return ()=>{window.removeEventListener("popstate",back);modal.close();};
+  },[]);
+
+  useEffect(()=>{
+    const controller=new AbortController();
+    let objectUrl="";
+    async function load() {
+      setError("");
+      setPhoto(undefined);
+      try {
+        const url=new URL(src,location.href);
+        if (url.origin===location.origin && url.pathname.startsWith("/api/photos/")) {
+          url.searchParams.delete("thumb");
+          url.searchParams.delete("download");
+        }
+        const response=await fetch(url,{signal:controller.signal,cache:"no-store"});
+        if (!response.ok) throw Error();
+        const blob=await response.blob();
+        if (controller.signal.aborted) return;
+        if (!blob.type.startsWith("image/")) throw Error();
+        const file=new File([blob],url.pathname.split("/").at(-1) || "photo",{type:blob.type});
+        objectUrl=URL.createObjectURL(file);
+        setPhoto({file,url:objectUrl});
+      } catch {
+        if (!controller.signal.aborted) setError("The photo couldn’t load. Try again.");
+      }
+    }
+    void load();
+    return ()=>{controller.abort();if (objectUrl) URL.revokeObjectURL(objectUrl);};
+  },[src,attempt]);
+
+  function closeViewer() {
+    if (history.state?.erikaPhoto===marker.current) history.back();
+    else close();
+  }
+
+  function touchStart(event:TouchEvent) {
+    const [first,second]=Array.from(event.touches);
+    if (!first) return;
+    gesture.current={x:first.clientX,y:first.clientY,
+      distance:second ? Math.hypot(second.clientX-first.clientX,second.clientY-first.clientY) : 0,zoom};
+  }
+
+  function touchMove(event:TouchEvent) {
+    const start=gesture.current;
+    const [first,second]=Array.from(event.touches);
+    if (!start || !first) return;
+    if (second && start.distance) {
+      const scale=Math.min(5,Math.max(1,start.zoom.scale*Math.hypot(second.clientX-first.clientX,second.clientY-first.clientY)/start.distance));
+      setZoom({scale,x:scale===1 ? 0 : start.zoom.x,y:scale===1 ? 0 : start.zoom.y});
+    } else if (start.zoom.scale>1 && !start.distance) {
+      const limitX=event.currentTarget.clientWidth*(start.zoom.scale-1)/2;
+      const limitY=event.currentTarget.clientHeight*(start.zoom.scale-1)/2;
+      setZoom({scale:start.zoom.scale,x:Math.min(limitX,Math.max(-limitX,start.zoom.x+first.clientX-start.x)),
+        y:Math.min(limitY,Math.max(-limitY,start.zoom.y+first.clientY-start.y))});
+    }
+  }
+
+  function touchEnd(event:TouchEvent) {
+    const start=gesture.current;
+    const end=event.changedTouches[0];
+    gesture.current=null;
+    if (start && end && !start.distance && start.zoom.scale===1 &&
+        end.clientY-start.y>90 && Math.abs(end.clientX-start.x)<70) closeViewer();
+  }
+
+  const canShare=photo && typeof navigator!=="undefined" && navigator.canShare?.({files:[photo.file]});
+  return <dialog ref={dialog} className="photo-viewer" aria-label="Photo"
+      onCancel={event=>{event.preventDefault();closeViewer();}}>
+    <div className="photo-viewer-header">
+      <button type="button" autoFocus onClick={closeViewer} aria-label="Close photo">✕</button>
     </div>
-  </div>;
+    <div className="photo-viewer-stage" onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
+      onTouchCancel={()=>{gesture.current=null;}} onDoubleClick={()=>setZoom(current=>({scale:current.scale===1 ? 2 : 1,x:0,y:0}))}>
+      {photo && <img src={photo.url} alt="Full-size photo" draggable={false}
+        style={{transform:`translate(${zoom.x}px,${zoom.y}px) scale(${zoom.scale})`}}/>}
+      {!photo && !error && <p role="status">Loading photo…</p>}
+      {error && <div role="status"><p>{error}</p>{!photo && <button type="button" onClick={()=>setAttempt(value=>value+1)}>Retry</button>}</div>}
+    </div>
+    <div className="photo-viewer-actions">
+      {photo && <a href={photo.url} download={photo.file.name}>Download</a>}
+      {canShare && photo && <button type="button" onClick={()=>void navigator.share({files:[photo.file]}).catch(reason=>{
+        if (reason?.name!=="AbortError") setError("Sharing is unavailable. You can download the photo.");
+      })}>Share</button>}
+    </div>
+  </dialog>;
 }

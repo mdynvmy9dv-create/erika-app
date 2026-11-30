@@ -50,3 +50,20 @@ test("a request naming the current room keeps its established surroundings",()=>
   const moved={...snap,request:"Selfie at the park"};
   assert.doesNotMatch(phonePhotoPrompt(moved,resolvePhotoPlan("erika",moved)),/oak cabinets|Coffee break/);
 });
+
+test("explicit yoga pants or lingerie replace saved clothes in the submitted prompt",()=>{
+  for (const [character,request] of [["erika","Send me a photo in yoga pants"],["mia","Can I get a lingerie photo?"]]) {
+    const snap={...moment,request};
+    const prompt=phonePhotoPrompt(snap,resolvePhotoPlan(character,snap));
+    assert.ok(prompt.includes(request));
+    assert.doesNotMatch(prompt,/White tee and jeans/);
+  }
+});
+
+test("a rear-facing pose stays explicit when camera advice suggests a front selfie",()=>{
+  const snap={...moment,request:"Send a photo from behind"};
+  const plan=resolvePhotoPlan("bella",snap,{camera:"front",framing:"waist-up",subject:"character"});
+  assert.equal(plan.pose,"rear-facing");
+  assert.equal(plan.camera,"rear");
+  assert.match(phonePhotoPrompt(snap,plan),/Subject pose: rear-facing/);
+});

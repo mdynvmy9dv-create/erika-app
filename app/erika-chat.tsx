@@ -9,6 +9,7 @@ import {displayableChatText} from "@/lib/chat-text";
 import {looksLikePhotoRequest} from "@/lib/photo-request-intent";
 import type {RequestedPhoto} from "@/lib/requested-photos";
 import {clearChatSnapshots,readChatSnapshot,writeChatSnapshot} from "./session-chat-cache";
+import {useConversationScroll} from "./use-conversation-scroll";
 import {updateInbox} from "./inbox-client";
 import {MessengerIcon,MessengerTabs,ScreenHeader} from "./messenger-ui";
 
@@ -43,11 +44,10 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
     try {setCallHistory(JSON.parse(localStorage.getItem("erika-calls") ?? "[]"));} catch {}
   },[]);
   const [photo,setPhoto] = useState("");
-  const [playback,setPlayback] = useState<number>();
+  const [playback,setPlayback] = useState<string>();
   const [photoJobs,setPhotoJobs]=useState<RequestedPhoto[]>(()=>readChatSnapshot<RequestedPhoto[]>("erika:photos") ?? []);
   const [older,setOlder]=useState<string|undefined>(()=>readChatSnapshot<string>("erika:cursor"));
   const [paging,setPaging]=useState(false);
-  const preserveScroll=useRef(false);
   const textAttempt=useRef<{text:string;id:string}|null>(null);
   const photoAttempt=useRef<{request:string;id:string}|null>(null);
   const [messages,setMessages]=useState<Message[]>(()=>readChatSnapshot<Message[]>("erika:recent") ?? []);
@@ -66,18 +66,16 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
   const dataChannelRef = useRef<RTCDataChannel | null>(null);
 
   const savedVoiceItemsRef = useRef<Set<string>>(new Set());
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const scroll=useConversationScroll("erika",historyLoaded && !callsOnly);
+  const [unread,setUnread]=useState<{received:number;read_through:number;forced_unread:boolean}>();
+  const seen=useRef(-1);
 
-  // --------------------------------------------------
-  // AUTO SCROLL
-  useEffect(() => {
-    if (preserveScroll.current) return;
-    const bottom=messagesEndRef.current;
-    const list=bottom?.parentElement;
-    if (list && (list.scrollTop===0 || list.scrollHeight-list.clientHeight-list.scrollTop<210)) {
-      bottom?.scrollIntoView({block:"end"});
-    }
-  }, [messages, activity,photoJobs.length]);
+  useEffect(()=>{
+    if (!scroll.atLatest || photo || !unread || document.visibilityState!=="visible" ||
+        (unread.read_through>=unread.received && !unread.forced_unread) || seen.current===unread.received) return;
+    seen.current=unread.received;
+    void updateInbox("erika",{seen:unread.received,unread:false}).catch(()=>{seen.current=-1;});
+  },[scroll.atLatest,unread,photo]);
 
   function convertMessages(rows:unknown[]):Message[] {
     return rows.flatMap((row:any):Message[]=>{
@@ -127,10 +125,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
           setPhotoJobs(previous=>JSON.stringify(previous)===JSON.stringify(payload.photos) ? previous : payload.photos);
           writeChatSnapshot("erika:photos",payload.photos);
         }
-        const box=payload.inbox;
-        if (box && (box.received>box.read_through || box.forced_unread)) {
-          void updateInbox("erika",{seen:box.received,unread:false}).catch(()=>undefined);
-        }
+        if (payload.inbox) setUnread(payload.inbox);
       } catch {if (initial && !controller.signal.aborted) setAvailabilityNote("Messages could not be loaded.");}
       finally {loading=false;if (initial && !controller.signal.aborted) setHistoryLoaded(true);}
     }
@@ -138,7 +133,8 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
     const poll=()=>void refresh();
     const timer=setInterval(poll,4000);
     document.addEventListener("visibilitychange",poll);
-    return ()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",poll);};
+    window.addEventListener("online",poll);
+    return ()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",poll);window.removeEventListener("online",poll);};
   },[callsOnly]);
 
   async function loadEarlier() {
@@ -148,16 +144,9 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       const response=await fetch("/api/messages?page=recent&before="+encodeURIComponent(older),{cache:"no-store"});
       if (!response.ok) throw Error();
       const payload=await response.json();
-      const list=messagesEndRef.current?.parentElement;
-      const height=list?.scrollHeight ?? 0;
-      const top=list?.scrollTop ?? 0;
-      preserveScroll.current=true;
+      scroll.preservePrepend();
       setMessages(rows=>[...convertMessages(payload.messages),...rows]);
       setOlder(payload.nextBefore);
-      requestAnimationFrame(()=>{
-        if (list) list.scrollTop=top+list.scrollHeight-height;
-        preserveScroll.current=false;
-      });
     } catch {setAvailabilityNote("Older messages could not be loaded.");}
     finally {setPaging(false);}
   }
@@ -228,9 +217,8 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       source: "text",
     };
 
-    const newMessages = [...messages, userMessage];
-
-    setMessages(newMessages);
+    scroll.scrollToLatest();
+    setMessages(rows=>[...rows,userMessage]);
     setInput("");
     setActivity("typing");
 
@@ -581,8 +569,8 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
   // --------------------------------------------------
 
   const timeline:Message[]=[...messages,...photoJobs.flatMap((job):Message[]=>[
-    ...(job.origin!=="spontaneous" ? [{role:"user" as const,type:"text" as const,text:job.request_text,request:job,createdAt:job.created_at}] : []),
-    ...(job.image_path && job.delivered_at ? [{role:"assistant" as const,type:"image" as const,image:job.image_path,createdAt:job.delivered_at}] : []),
+    ...(job.origin!=="spontaneous" ? [{role:"user" as const,type:"text" as const,text:job.request_text,request:job,createdAt:job.created_at,deliveryId:"request:"+job.id}] : []),
+    ...(job.image_path && job.delivered_at ? [{role:"assistant" as const,type:"image" as const,image:job.image_path,createdAt:job.delivered_at,deliveryId:"photo:"+job.id}] : []),
   ])].sort((a,b)=>(a.createdAt ?? "9999").localeCompare(b.createdAt ?? "9999"));
 
   return (
@@ -592,28 +580,30 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
         <Link href="/contacts?person=erika" className="flex min-w-0 flex-1 items-center gap-2.5"><ContactAvatar name="Erika"/><h1>Erika</h1></Link>
         <button onClick={startVoice} aria-label="Call Erika" className="icon-control"><MessengerIcon name="call"/></button>
       </header>
-      <section className="chat-scroll space-y-2" aria-label="Conversation with Erika">
+      <section ref={scroll.list} onScroll={scroll.onScroll} className="chat-scroll" aria-label="Conversation with Erika">
+        <div ref={scroll.content} className="space-y-2">
         {older && <button type="button" disabled={paging} className="mx-auto block rounded-full px-3 py-2 text-sm text-[var(--accent)]"
           onClick={()=>void loadEarlier()}>{paging ? "Loading…" : "Earlier messages"}</button>}
         {timeline.map((message, index)=>{
           const day = message.createdAt && localDay(message.createdAt);
           const previous = timeline[index-1]?.createdAt;
           const showDay = day && (!previous || localDay(previous)!==day);
-          return <div key={index}>
+          const key=message.deliveryId ?? message.role+":"+(message.createdAt ?? index);
+          return <div key={key}>
           {showDay && <p className="message-day">{day}</p>}
           {message.type==="image" ?
           <button type="button" aria-label="Open photo" className="block overflow-hidden rounded-2xl" onClick={()=>setPhoto(message.image)}>
-            <img src={/^\/api\/photos\/[a-z0-9_.%-]+$/i.test(message.image) ? message.image+"?thumb=1" : message.image} decoding="async" loading="lazy" alt="Photo from Erika" className="max-h-60 w-40 object-cover"/>
+            <img src={/^\/api\/photos\/[a-z0-9_.%-]+$/i.test(message.image) ? message.image+"?thumb=1" : message.image} decoding="async" loading="lazy" alt="Photo from Erika" className="chat-photo-thumb"/>
           </button>
           : <article className="flex flex-col">
             <p className={"chat-bubble "+(message.role==="user" ? "chat-outgoing" : "chat-incoming")}
-              onContextMenu={message.role==="assistant" && message.text.trim() && message.text.length<=1000 ? event=>{event.preventDefault();setPlayback(index);} : undefined}
+              onContextMenu={message.role==="assistant" && message.text.trim() && message.text.length<=1000 ? event=>{event.preventDefault();setPlayback(key);} : undefined}
               tabIndex={message.role==="assistant" && message.text.length<=1000 ? 0 : undefined}
-              onKeyDown={event=>{if (message.role==="assistant" && message.text.trim() && message.text.length<=1000 && (event.key==="Enter" || event.key==="ContextMenu" || (event.shiftKey && event.key==="F10"))) {event.preventDefault();setPlayback(index);}}}>
+              onKeyDown={event=>{if (message.role==="assistant" && message.text.trim() && message.text.length<=1000 && (event.key==="Enter" || event.key==="ContextMenu" || (event.shiftKey && event.key==="F10"))) {event.preventDefault();setPlayback(key);}}}>
               {message.text}
             </p>
             {message.request && <RequestedPhotoStatus job={message.request}/>}
-            {playback===index && <div className="mt-1 flex w-fit items-start gap-2 rounded-xl border border-neutral-500/30 px-3 pb-2">
+            {playback===key && <div className="mt-1 flex w-fit items-start gap-2 rounded-xl border border-neutral-500/30 px-3 pb-2">
               <ListenToReply text={message.text}/>
               <button type="button" aria-label="Close playback actions" className="mt-2 text-sm" onClick={()=>setPlayback(undefined)}>×</button>
             </div>}
@@ -625,8 +615,9 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
         })}
         {activity==="typing" && <TypingDots name="Erika"/>}
         {activity==="photo" && <p className="text-right text-xs text-[var(--hint)]" role="status">Saving photo request…</p>}
-        <div ref={messagesEndRef}/>
+        </div>
       </section>
+      {!scroll.atLatest && <button type="button" className="chat-jump" onClick={scroll.scrollToLatest}>Latest messages</button>}
       {photo && <PhotoViewer src={photo} close={()=>setPhoto("")}/>}
       {availabilityNote && <p role="status" className="px-4 py-1 text-sm opacity-70">{availabilityNote}</p>}
       <form className="chat-composer" onSubmit={event=>{event.preventDefault();void sendMessage();}}>

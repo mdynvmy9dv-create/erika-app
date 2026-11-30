@@ -6,24 +6,61 @@ function matching(left: string, right: string) {
   return timingSafeEqual(digest(left), digest(right));
 }
 
-function sign(expires: string, password: string) {
-  return createHmac("sha256", password).update("erika-owner-session:" + expires).digest("base64url");
+const daySeconds = 86400;
+const idleSeconds = 14 * daySeconds;
+const absoluteSeconds = 90 * daySeconds;
+
+function sign(value:string,password:string) {
+  return createHmac("sha256",password).update("erika-owner-session:"+value).digest("base64url");
 }
 
-export function createOwnerSession(username: string, input: string) {
-  const password = process.env.ERIKA_OWNER_PASSWORD;
-  if (!password || password.length < 32 || username !== "erika" || !matching(input, password)) return;
-  const expires = String(Math.floor(Date.now() / 1000) + sessionSeconds);
-  return sessionCookie + "=" + expires + "." + sign(expires, password) +
-    "; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=" + sessionSeconds;
+function ownerCookie(value:string,maxAge:number) {
+  return sessionCookie+"="+value+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age="+maxAge;
 }
 
-function validSession(request: Request, password: string) {
-  const cookie = request.headers.get("cookie")?.split(/;\s*/).find(value => value.startsWith(sessionCookie + "="));
-  const token = cookie?.slice(sessionCookie.length + 1);
-  if (!token || !/^\d{10}\.[A-Za-z0-9_-]{43}$/.test(token)) return false;
-  const [expires, signature] = token.split(".");
-  return Number(expires) > Date.now() / 1000 && matching(signature, sign(expires, password));
+function persistentSession(password:string,issued:number,now:number) {
+  const maxAge=Math.min(idleSeconds,issued+absoluteSeconds-now);
+  const value=issued+"."+(now+maxAge);
+  return ownerCookie(value+"."+sign(value,password),maxAge);
+}
+
+export function createOwnerSession(username:string,input:string) {
+  const password=process.env.ERIKA_OWNER_PASSWORD;
+  if (!password || password.length<32 || username!=="erika" || !matching(input,password)) return;
+  const now=Math.floor(Date.now()/1000);
+  if (process.env.VERCEL_ENV==="preview") return persistentSession(password,now,now);
+  const expires=String(now+sessionSeconds);
+  return ownerCookie(expires+"."+sign(expires,password),sessionSeconds);
+}
+
+function validSession(request:Request,password:string) {
+  const cookie=request.headers.get("cookie")?.split(/;\s*/).find(value=>value.startsWith(sessionCookie+"="));
+  const token=cookie?.slice(sessionCookie.length+1);
+  const match=token?.match(/^(?:(\d{10})\.)?(\d{10})\.([A-Za-z0-9_-]{43})$/);
+  if (!match) return;
+  const [,issued,expires,signature]=match;
+  const now=Math.floor(Date.now()/1000);
+  const deadline=Number(expires);
+  if (deadline<=now || (issued && (process.env.VERCEL_ENV!=="preview" || Number(issued)>now ||
+      deadline>Number(issued)+absoluteSeconds))) return;
+  if (!matching(signature,sign(issued ? issued+"."+expires : expires,password))) return;
+  return {issued:issued ? Number(issued) : undefined,deadline,now};
+}
+
+export function renewOwnerSession(request:Request) {
+  const password=process.env.ERIKA_OWNER_PASSWORD;
+  if (process.env.VERCEL_ENV!=="preview" || !password || password.length<32 ||
+      !["GET","HEAD"].includes(request.method) ||
+      ["cross-site","same-site"].includes(request.headers.get("sec-fetch-site") ?? "")) return;
+  if (!["document","empty",null].includes(request.headers.get("sec-fetch-dest"))) return;
+  const session=validSession(request,password);
+  if (!session || session.deadline-session.now>7*daySeconds ||
+      (session.issued && session.deadline===session.issued+absoluteSeconds)) return;
+  return persistentSession(password,session.issued ?? session.now,session.now);
+}
+
+export function expireOwnerSession() {
+  return ownerCookie("",0);
 }
 
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";

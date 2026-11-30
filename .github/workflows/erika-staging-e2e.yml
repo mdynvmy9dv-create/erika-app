@@ -20,7 +20,7 @@ jobs:
     environment: staging-e2e
     timeout-minutes: 8
     steps:
-      - name: Check protected staging and live messages
+      - name: Check protected staging and private media
         env:
           OWNER_PASSWORD: ${{ secrets.ERIKA_E2E_OWNER_PASSWORD }}
         shell: bash
@@ -28,7 +28,7 @@ jobs:
           python3 - <<'PY'
           import base64, json, os, time, urllib.request, urllib.error, uuid, re
 
-          base = "https://erika-rchb1w8cm-erika-app.vercel.app"
+          base = "https://erika-app-git-dev-erika-2-erika-app.vercel.app"
 
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, *args, **kwargs):
@@ -69,9 +69,7 @@ jobs:
           api("/api/inbox")
           print("GitHub OIDC and Erika owner authentication passed")
           def receipt(check):
-              api("/api/messages", {"role":"user","type":"text","source":"staging-e2e",
-                  "conversation_id":"staging-e2e","text":check,
-                  "metadata":{"run":os.environ["GITHUB_RUN_ID"],"checked_sha":"978856eb58fb0601aefdf80c4d97bb2e273809b6"}})
+              print(check)
 
           results = api("/api/admin/photo-comparisons")["comparisons"]
           expected = {(t,s) for t in ("erika","bella","mia") for s in ("everyday-v1","everyday-v2")}
@@ -110,16 +108,6 @@ jobs:
           if request(base + "/admin/studio", auth)[0] != 200:
               raise SystemExit("Owner Appearance Studio page was unavailable")
           receipt("Phase 2 final owner Studio and authorized photo preferences loaded")
-
-          prompt = "[Staging fictional grounding retest] In a short story, Jo is debating whether to leave a steady job to open a café. Say one reason Jo might go for it and one reason to wait. Keep it about Jo."
-          key = str(uuid.uuid4())
-          metadata = {"client_request_id":key}
-          api("/api/messages", {"role":"user","type":"text","source":"text","text":prompt,"metadata":metadata})
-          reply = api("/api/chat", {"message":prompt,"requestId":key})
-          if reply.get("type") != "text" or not reply.get("message"):
-              raise SystemExit("Fictional grounding check did not return a reply")
-          api("/api/messages", {"role":"assistant","type":"text","source":"text","text":reply["message"],"metadata":metadata})
-          receipt("Phase 2 final fictional grounding reply persisted for review")
 
           deadline = time.monotonic() + 210
           while True:

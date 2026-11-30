@@ -65,7 +65,7 @@ async function processJob(job:Job,now:Date) {
         return false;
       }
       const [plan,style]=await Promise.all([
-        context && !comparison ? planPhonePhoto(job.thread,context,"photo-direction:"+job.id,job.created_at) : null,
+        context && !comparison ? planPhonePhoto(job.thread,context,"photo-direction:"+job.id) : null,
         activePhotoStyle(),
       ]);
       const prompt=context && plan ? phonePhotoPrompt(context,plan,style) : job.prompt;

@@ -11,6 +11,9 @@ export default function SettingsPage() {
         <Link className="settings-row" href="/admin/notifications"><MessengerIcon name="bell"/><span className="flex-1">Notifications</span><MessengerIcon name="next"/></Link>
         <Link className="settings-row" href="/admin/appearance"><MessengerIcon name="appearance"/><span className="flex-1">Appearance</span><MessengerIcon name="next"/></Link>
         <Link className="settings-row" href="/admin"><MessengerIcon name="settings"/><span className="flex-1">Owner dashboard</span><MessengerIcon name="next"/></Link>
+        {process.env.VERCEL_ENV==="preview" && <form action="/auth/logout" method="post">
+          <button type="submit" className="settings-row w-full">Sign out</button>
+        </form>}
       </div>
     </div>
   </main>;
