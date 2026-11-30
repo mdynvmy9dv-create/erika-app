@@ -1,0 +1,31 @@
+# Erika 2.0 project handover
+
+## Verified staging baseline
+
+- On November 29, 2026 (Pacific), GitHub branch `dev/erika-2` and the Ready [Vercel staging preview](https://erika-app-git-dev-erika-2-erika-app.vercel.app) both resolved to application checkpoint `dd6e74e`. That commit adjusts database constraints for spontaneous photo jobs without owner request text.
+- The Canadian Supabase staging project was healthy and reported `erika-life` version 55 as active. Version 53 is the previously reported rollback candidate. The older revision was not independently verified during this check.
+- The recovered checkout was clean before this documentation change. Work left uncommitted in the previous session was unavailable in this workspace.
+
+## Architecture and decisions
+
+- Next.js on Vercel provides the Signal-inspired private inbox, owner access, administration, and media routes. Supabase holds application state and runs the staged background worker. Use the existing Canadian staging project.
+- Keep the provider-independent model routes. Grok is the established conversational provider. Preserve the configured character profiles, independent knowledge boundaries, and the Kindroid import path in [Kindroid import](kindroid-import.md).
+- Replicate generates photos using the configured Erika, Bella, and Mia LoRA identities. Everyday iPhone v2 is approved. Preserve the authenticated original and thumbnail delivery path and existing Cloudflare R2 integration.
+- Preserve character canon in the existing detailed profiles. Erika works at a coffee shop and recently moved in with the owner after six months together. Bella works in jewelry sales and lives with Mia, a college student with a part-time job. Mia and Erika are childhood friends who call each other stepsisters.
+
+## Implemented and verification status
+
+- Repository history includes provider routing, persistent text and photo jobs, same-request retries, photo approval, private thumbnails, scoped character memories and world data, and opt-in spontaneous photo scheduling. See the [feature register](staging-feature-register.md) and [independent-life notes](independent-life-staging.md) for historical coverage. Treat their checkpoint references and approval language as historical where superseded here.
+- The existing [authenticated staging workflow](../.github/workflows/erika-staging-e2e.yml) checks grounding and can observe scheduled photo delivery through authenticated chat and gallery routes. It uses a pinned preview URL. Verify the preview commit before relying on any run as evidence for a newer change.
+- This continuity check verified deployment metadata and branch state. It did not rerun authenticated E2E or establish a new live message, photo, or physical iPhone result.
+
+## Outstanding work
+
+- Use the next consolidated development prompt to set implementation order. Open areas from the prior handoff include reactions, quoted replies, attachments, delivery and read receipts, persistent offline sending, reconnect and retry behavior, and duplicate prevention in direct and group threads.
+- Continue independent character experiences, evolving relationships, goals, moods, wardrobe and location continuity, and selective memory sharing. Verify behavior across worker cycles and later conversations. Voice and push are deferred.
+
+## Operating requirements
+
+- Work on `dev/erika-2` and staging only. Reuse existing credentials and integrations. Keep production unchanged and preserve newer valid changes.
+- Controlled staging API testing is authorized within the existing $10 cap. Check the live ledger and outstanding reservations before paid calls. The last owner-reported available balance was $6.99896 before further testing. No new spend occurred during this continuity check.
+- Before larger changes, record the branch SHA, preview SHA, and active worker version. Update this handover with test results, outstanding work, and verified deployment state at each checkpoint. Keep credentials and private conversation content out of repository notes and fixtures.
