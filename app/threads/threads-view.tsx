@@ -17,7 +17,7 @@ import {VoiceDraft} from "../voice-tools";
 
 const labels = {bella:"Bella",mia:"Mia",group:"Erika, Bella & Mia"};
 const threads:SocialThread[] = ["bella","mia","group"];
-type ThreadData = {turns:SocialTurn[];outreach:CharacterOutreach[];inbox?:InboxRow;photos?:RequestedPhoto[]};
+type ThreadData = {turns:SocialTurn[];outreach:CharacterOutreach[];inbox?:InboxRow;photos?:RequestedPhoto[];nextBefore?:string};
 const dateLabel = (at:string) => new Date(at).toLocaleDateString([], {dateStyle:"medium"});
 const clock = (at:string) => new Date(at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
 
@@ -37,6 +37,10 @@ export default function Threads({thread}:{thread?:SocialThread}) {
   const [sending,setSending] = useState(false);
   const data = thread ? conversations[thread] : undefined;
   const scroll=useConversationScroll(thread ?? "",!!data);
+  const [earlier,setEarlier]=useState<{turns:SocialTurn[];nextBefore?:string}>();
+  const [loadingEarlier,setLoadingEarlier]=useState(false);
+  const paging=useRef(false);
+  const before=earlier ? earlier.nextBefore : data?.nextBefore;
 
   useEffect(()=>{
     const controller = new AbortController();
@@ -87,6 +91,25 @@ export default function Threads({thread}:{thread?:SocialThread}) {
     if (snapshot.read_through>=snapshot.received && !snapshot.forced_unread) return;
     void updateInbox(thread,{seen:snapshot.received,unread:false}).catch(()=>{read.current=-1;});
   },[thread,data,scroll.atLatest,photo]);
+
+  async function loadEarlier() {
+    if (!thread || !before || paging.current) return;
+    paging.current=true;
+    setLoadingEarlier(true);
+    setStatus("");
+    try {
+      const response=await fetch("/api/threads?thread="+thread+"&before="+encodeURIComponent(before),{cache:"no-store"});
+      if (!response.ok) throw Error();
+      const page:Pick<ThreadData,"turns"|"nextBefore">=await response.json();
+      scroll.preservePrepend();
+      setEarlier(current=>({turns:[...page.turns,...(current?.turns ?? data?.turns ?? [])],nextBefore:page.nextBefore}));
+    } catch {
+      setStatus("Earlier messages couldn’t load.");
+    } finally {
+      paging.current=false;
+      setLoadingEarlier(false);
+    }
+  }
 
   async function send() {
     if (!thread || !draft.trim() || sending) return;
@@ -215,8 +238,9 @@ export default function Threads({thread}:{thread?:SocialThread}) {
   }
 
   const pending = [...(data?.turns ?? [])].reverse().find(row=>row.status==="pending" && row.reply_working_at && Date.now()-Date.parse(row.reply_working_at)<65000);
+  const visibleTurns = [...new Map([...(earlier?.turns ?? []),...(data?.turns ?? [])].map(turn=>[turn.id,turn])).values()];
   const messages = [
-    ...(data?.turns.map(turn=>({at:turn.created_at,turn,note:null,job:null,delivery:false})) ?? []),
+    ...visibleTurns.map(turn=>({at:turn.created_at,turn,note:null,job:null,delivery:false})),
     ...(data?.outreach.map(note=>({at:note.created_at,note,turn:null,job:null,delivery:false})) ?? []),
     ...(data?.photos?.flatMap(job=>[
       ...(job.origin!=="spontaneous" ? [{at:job.created_at,turn:null,note:null,job,delivery:false}] : []),
@@ -234,6 +258,8 @@ export default function Threads({thread}:{thread?:SocialThread}) {
     </header>
     <section ref={scroll.list} onScroll={scroll.onScroll} className="chat-scroll" aria-label={labels[thread]} aria-live="polite">
       <div ref={scroll.content} className="space-y-2">
+      {before && <button type="button" disabled={loadingEarlier} className="mx-auto block rounded-full px-3 py-2 text-sm text-[var(--accent)]"
+        onClick={()=>void loadEarlier()}>{loadingEarlier ? "Loading…" : "Earlier messages"}</button>}
       {messages.map(({at,turn,note,job,delivery},index)=><div key={note ? note.character_id+note.day : turn?.id ?? job?.id+(delivery ? ":photo" : ":request")}>
         {(index===0 || dateLabel(messages[index-1].at)!==dateLabel(at)) && <p className="message-day">{dateLabel(at)}</p>}
         {job && !delivery && <article>

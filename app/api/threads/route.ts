@@ -1,3 +1,4 @@
+import {pageSocialThread,socialThreadBoundary} from "@/lib/social-thread-page";
 import {worldId} from "@/lib/shared-world-store";
 import {recentRequestedPhotos} from "@/lib/requested-photos";
 import {after} from "next/server";
@@ -15,15 +16,20 @@ const headers = {"Cache-Control":"private, no-store"};
 export async function GET(request:Request) {
   const denied = requireOwner(request);
   if (denied) return denied;
-  const thread = new URL(request.url).searchParams.get("thread");
+  const params=new URL(request.url).searchParams;
+  const thread=params.get("thread");
   if (!isSocialThread(thread)) return Response.json({error:"Choose a conversation."},{status:400,headers});
+  const before=params.get("before");
+  const boundary=before===null ? undefined : socialThreadBoundary(before);
+  if (before!==null && boundary===undefined) return Response.json({error:"Invalid conversation cursor."},{status:400,headers});
   try {
+    if (boundary) return Response.json(await pageSocialThread(thread,boundary),{headers});
     const [inbox] = await inboxRows(thread).catch(()=>[]);
-    const [turns,outreach,photos] = await Promise.all([
-      recentSocialTurns(thread),thread==="group" ? [] : recentCharacterOutreach(thread),
+    const [page,outreach,photos] = await Promise.all([
+      pageSocialThread(thread),thread==="group" ? [] : recentCharacterOutreach(thread),
       thread==="group" ? [] : recentRequestedPhotos(thread).catch(()=>[]),
     ]);
-    return Response.json({turns,outreach,inbox,photos},{headers});
+    return Response.json({...page,outreach,inbox,photos},{headers});
   } catch {
     return Response.json({error:"Conversation unavailable."},{status:503,headers});
   }

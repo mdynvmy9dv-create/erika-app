@@ -114,6 +114,18 @@ jobs:
               if request(base + path,cookie_auth)[0] != 200:
                   raise SystemExit("Owner cookie did not authenticate a conversation")
           verify_viewer_save(base, oidc, cookie.split(";",1)[0])
+          for thread in ("bella","mia","group"):
+              endpoint = "/api/threads?thread=" + thread
+              if request(base + endpoint + "&before=invalid",cookie_auth)[0] != 400:
+                  raise SystemExit("Invalid conversation cursor was accepted")
+              turns = api(endpoint)["turns"]
+              if turns:
+                  newest = turns[-1]
+                  before = urllib.parse.quote(newest["created_at"] + "|" + newest["id"],safe="")
+                  older = api(endpoint + "&before=" + before)["turns"]
+                  if len(older) > 30 or any(turn["id"] == newest["id"] for turn in older):
+                      raise SystemExit("Earlier social thread messages repeated the cursor boundary")
+          print("Earlier messages endpoints verified in Bella, Mia and group threads")
           status, headers, _ = request(base + "/auth/logout",{**cookie_auth,"Origin":base},b"")
           if status != 303 or "Max-Age=0" not in headers.get("Set-Cookie",""):
               raise SystemExit("Preview sign-out did not expire the owner cookie")
