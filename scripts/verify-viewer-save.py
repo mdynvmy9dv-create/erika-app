@@ -18,6 +18,10 @@ def verify_viewer_save(base, oidc, signed_cookie):
             if permitted_staging_request(base, request.url, request.method):
                 route.continue_(headers={**request.headers, **oidc})
                 return
+            if request.method == "GET" and request.url.startswith("blob:" + base + "/"):
+                # This is an already authenticated local image, with no HTTP exchange.
+                route.continue_()
+                return
             target = urlsplit(request.url)
             if (target.netloc == urlsplit(base).netloc and target.path == "/api/inbox"
                     and request.method == "PATCH"):
