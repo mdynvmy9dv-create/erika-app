@@ -61,7 +61,7 @@ export function rankCharacterMemories(rows:Memory[],character:MemoryCharacter,qu
 }
 
 export async function recallCharacter(character:MemoryCharacter,query:string, sharedOnly=false) {
-  const sources = sharedOnly ? "&source_type=in.(group,social)" : "";
+  const sources = sharedOnly ? "&source_type=eq.group" : "";
   const rows = await companionDb<Memory[]>("erika_character_memories?character_id=eq."+character+sources+"&superseded_at=is.null&select=character_id,source_type,source_key,fingerprint,recollection&order=created_at.desc&limit=80");
   return rankCharacterMemories(rows,character,query);
 }
