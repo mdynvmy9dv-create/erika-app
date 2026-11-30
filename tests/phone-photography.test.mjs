@@ -67,3 +67,27 @@ test("a rear-facing pose stays explicit when camera advice suggests a front self
   assert.equal(plan.camera,"rear");
   assert.match(phonePhotoPrompt(snap,plan),/Subject pose: rear-facing/);
 });
+
+test("explicit face, side view and rear detail override undesired camera-plan suggestions",()=>{
+  const suggested={camera:"front",framing:"wide",subject:"surroundings"};
+  const face={...moment,request:"Can you send me a photo of your face?"};
+  const facePlan=resolvePhotoPlan("bella",face,suggested);
+  assert.equal(facePlan.subject,"character");
+  assert.equal(facePlan.framing,"close");
+  assert.match(phonePhotoPrompt(face,facePlan),/visible face in clear focus/);
+  const rear={...moment,request:"Take a photo from the back"};
+  assert.equal(resolvePhotoPlan("mia",rear,suggested).pose,"rear-facing");
+  const side={...moment,request:"Show me a full-length side view in yoga pants"};
+  const prompt=phonePhotoPrompt(side,resolvePhotoPlan("erika",side,suggested));
+  assert.match(prompt,/Subject pose: side profile/);
+  assert.match(prompt,/full-length framing/);
+  assert.doesNotMatch(prompt,/White tee and jeans|Coffee break/);
+});
+
+test("standing in the current room does not retain a conflicting seated activity",()=>{
+  const standing={...moment,request:"Can I see a standing mirror selfie in the kitchen?",activity:"Sitting down to have coffee"};
+  const prompt=phonePhotoPrompt(standing,resolvePhotoPlan("mia",standing));
+  assert.doesNotMatch(prompt,/Sitting down/);
+  assert.match(prompt,/Apartment kitchen/);
+  assert.match(prompt,/White tee and jeans/);
+});

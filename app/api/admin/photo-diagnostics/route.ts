@@ -12,6 +12,7 @@ type Trace=RequestedPhoto & {
     input?:Record<string,unknown>;
     decision?:{source?:string;suggestion?:unknown};
     identity?:{model?:string;trigger?:string};
+    providerResult?:{status:"succeeded"|"failed"|"canceled";version?:string;seconds?:number};
   }|null;
 };
 
@@ -36,14 +37,13 @@ export async function GET(request:Request) {
     return Response.json({jobs:rows.map(row=>{
       const input=row.submitted_input?.input;
       const plan=parsePhotoPlan(row.submitted_input?.plan);
-      const pose=(row.submitted_input?.plan as {pose?:unknown}|undefined)?.pose;
       const prompt=typeof input?.prompt==="string" ? input.prompt : "";
       return {
         id:row.id,character:row.thread,origin:row.origin,status:row.status,createdAt:row.created_at,
         deliveredAt:row.delivered_at,image:row.image_path,failure:row.failure_code,
         providerPredictionId:row.prediction_id,version:row.submitted_input?.version,style:row.submitted_input?.style,
-        identity:row.submitted_input?.identity,
-        plan:plan ? {...plan,...(pose==="rear-facing" ? {pose} : {})} : undefined,
+        identity:row.submitted_input?.identity,providerResult:row.submitted_input?.providerResult,
+        plan,
         interpretation:{source:row.submitted_input?.decision?.source,suggestion:parsePhotoPlan(row.submitted_input?.decision?.suggestion)},
         capturedScene:{location:!!row.capture_context?.location,outfit:!!row.capture_context?.outfit,activity:!!row.capture_context?.activity},
         promptLength:prompt.length || null,continuityOutfitIncluded:/\bWearing\s/.test(prompt),

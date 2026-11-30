@@ -7,6 +7,8 @@ import {erikaPhotoPrediction} from "../../../lib/erika-photo.ts";
 import {downloadPhoto} from "../../../lib/photo-download.ts";
 import {requestedPhotoTable,type RequestedPhoto} from "../../../lib/requested-photos.ts";
 
+type ProviderResult={status:"succeeded"|"failed"|"canceled";version?:string;seconds?:number};
+
 type Job=RequestedPhoto & {prompt:string;comparison_label:string|null;submitted_input?:{version:string;input:ReturnType<typeof erikaPhotoPrediction>["input"];style?:string;plan?:unknown};capture_context:PhotoMoment|null;prediction_id:string|null;lease_at:string|null;resumed_at:string|null};
 import {isSpontaneousPolicy,spontaneousEligible} from "../../../lib/spontaneous-photo-policy.ts";
 import {portlandTime} from "../../../lib/life-schedule.ts";
@@ -26,6 +28,10 @@ async function processJob(job:Job,now:Date) {
   const settle=(change:object)=>companionDb(path+"&lease_at=eq."+encodeURIComponent(lease),{
     method:"PATCH",body:JSON.stringify({...change,lease_at:null}),
   });
+  let providerResult:ProviderResult|undefined;
+  const terminalTrace=()=>job.submitted_input && providerResult
+    ? {submitted_input:{...job.submitted_input,providerResult}}
+    : {};
   let failure=job.prediction_id ? "storage" : "unavailable";
   try {
     const token=Deno.env.get("REPLICATE_API_TOKEN");
@@ -99,8 +105,15 @@ async function processJob(job:Job,now:Date) {
       return false;
     }
     const prediction=await response.json();
-    if (["failed","canceled"].includes(prediction.status)) {failure="provider_failed";throw Error("Photo generation failed.");}
-    if (prediction.status!=="succeeded") {await settle({});return false;}
+    const status=prediction.status;
+    if (status!=="succeeded" && status!=="failed" && status!=="canceled") {await settle({});return false;}
+    const version=prediction.version;
+    const seconds=prediction.metrics?.predict_time;
+    providerResult={status,
+      ...(typeof version==="string" && /^[a-f0-9]{64}$/.test(version) ? {version} : {}),
+      ...(typeof seconds==="number" && Number.isFinite(seconds) && seconds>=0 ? {seconds} : {}),
+    };
+    if (status!=="succeeded") {failure="provider_failed";throw Error("Photo generation failed.");}
     const result=Array.isArray(prediction.output) ? prediction.output[0] : prediction.output;
     const {bytes,contentType,extension}=await downloadPhoto(result);
     const name=job.thread+"-request-"+job.id+"."+extension;
@@ -110,11 +123,11 @@ async function processJob(job:Job,now:Date) {
       body:bytes,redirect:"error",signal:AbortSignal.timeout(12000),
     });
     if (!upload.ok) throw Error("Photo storage failed.");
-    await settle({status:"done",image_path:"/api/photos/"+name,delivered_at:new Date().toISOString()});
+    await settle({...terminalTrace(),status:"done",image_path:"/api/photos/"+name,delivered_at:new Date().toISOString()});
     return true;
   } catch {
     console.warn(JSON.stringify({worker:"photo-request",id:job.id,stage:failure}));
-    await settle({status:"failed",failure_code:failure});
+    await settle({...terminalTrace(),status:"failed",failure_code:failure});
     return false;
   }
 }

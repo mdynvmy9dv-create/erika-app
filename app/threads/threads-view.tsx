@@ -3,6 +3,7 @@
 import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import type {CharacterOutreach} from "@/lib/social-outreach";
+import {socialReplyProgress} from "@/lib/social-reply-progress";
 import type {SocialThread,SocialTurn} from "@/lib/social-threads";
 import {ContactAvatar,GroupAvatar,PhotoViewer,TypingDots} from "../thread-ui";
 import {MessengerIcon,MessengerTabs} from "../messenger-ui";
@@ -237,7 +238,8 @@ export default function Threads({thread}:{thread?:SocialThread}) {
     </main>;
   }
 
-  const pending = [...(data?.turns ?? [])].reverse().find(row=>row.status==="pending" && row.reply_working_at && Date.now()-Date.parse(row.reply_working_at)<65000);
+  const timelineNow=Date.now();
+  const pending = [...(data?.turns ?? [])].reverse().find(row=>socialReplyProgress(row,timelineNow)==="typing");
   const visibleTurns = [...new Map([...(earlier?.turns ?? []),...(data?.turns ?? [])].map(turn=>[turn.id,turn])).values()];
   const messages = [
     ...visibleTurns.map(turn=>({at:turn.created_at,turn,note:null,job:null,delivery:false})),
@@ -273,6 +275,10 @@ export default function Threads({thread}:{thread?:SocialThread}) {
           {!turn.initiated_by_character && <div><p className="chat-bubble chat-outgoing">{turn.message}</p><time className="block text-right text-[10px] text-[var(--hint)]" dateTime={at}>{clock(at)}</time></div>}
           {turn.reply && <>{thread==="group" && <div className="flex items-center gap-2 px-1 text-xs font-semibold text-[var(--hint)]"><span className="group-speaker"><ContactAvatar name={turn.speaker}/></span>{turn.speaker}</div>}
             <p className="chat-bubble chat-incoming">{turn.reply}</p></>}
+          {turn.status==="pending" && turn.id!==pending?.id && !turn.initiated_by_character &&
+            <p className="text-right text-xs text-[var(--hint)]">
+              {socialReplyProgress(turn,timelineNow)==="scheduled" ? "Reply scheduled" : "Waiting for reply"}
+            </p>}
           {turn.status==="failed" && <p className="text-right text-xs text-[var(--hint)]">{turn.failure_code==="budget_or_duplicate" ? "Text allowance unavailable. Your message is saved." : "Your message is saved. The reply couldn’t load."}</p>}
         </article>}
       </div>)}

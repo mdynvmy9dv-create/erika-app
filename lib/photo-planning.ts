@@ -11,7 +11,11 @@ export async function planPhonePhotoWithTrace(character:Photographer,moment:Phot
         {role:"user",content:JSON.stringify(moment)},
       ],100,5000,route,eventId,true);
       const plan=parsePhotoPlan(JSON.parse(result.trim().replace(/^```(?:json)?\s*|\s*```$/gi,"")));
-      if (plan) return {plan:resolvePhotoPlan(character,moment,plan),suggestion:plan,source:"grok"};
+      if (plan) {
+        const {camera,framing,subject}=plan;
+        const suggestion={camera,framing,subject};
+        return {plan:resolvePhotoPlan(character,moment,suggestion),suggestion,source:"grok"};
+      }
     }
   } catch { /* Budget, invalid directions and provider failures use local camera selection. */ }
   return {plan:resolvePhotoPlan(character,moment),suggestion:null,source:"local"};

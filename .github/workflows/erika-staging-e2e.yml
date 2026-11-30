@@ -3,7 +3,7 @@ name: Erika Staging E2E
 on:
   push:
     branches: [dev/erika-2]
-    paths: [.github/workflows/erika-staging-e2e.yml, scripts/verify-viewer-save.py]
+    paths: [.github/workflows/erika-staging-e2e.yml, scripts/verify-viewer-save.py, scripts/staging_test_policy.py]
   workflow_dispatch:
 
 permissions:
@@ -22,6 +22,13 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify isolated synthetic fixtures
+        run: |
+          python3 tests/staging-test-policy.test.py
+          node --test tests/phone-photography.test.mjs tests/requested-photo-worker.test.mjs tests/independent-life.test.mjs
       - name: Install WebKit for viewer regression
         run: |
           python3 -m venv "$RUNNER_TEMP/erika-browser"
@@ -33,19 +40,23 @@ jobs:
         shell: bash
         run: |
           "$RUNNER_TEMP/erika-browser/bin/python" - <<'PY'
-          import base64, json, os, time, urllib.request, urllib.error, urllib.parse, uuid, re
+          import base64, json, os, time, urllib.request, urllib.error, urllib.parse, re
 
           import sys
           sys.path.insert(0,"scripts")
           from importlib import import_module
+          from staging_test_policy import permitted_staging_request
           verify_viewer_save = import_module("verify-viewer-save").verify_viewer_save
 
           class NoRedirect(urllib.request.HTTPRedirectHandler):
               def redirect_request(self, *args, **kwargs):
                   return None
 
+          base = None
           http = urllib.request.build_opener(NoRedirect)
           def request(url, headers, body=None):
+              if body is not None and (not base or not permitted_staging_request(base, url, "POST", check_session=True)):
+                  raise SystemExit("Blocked staging write in verification")
               req = urllib.request.Request(url, data=body if isinstance(body,bytes) else None if body is None else json.dumps(body).encode(),
                   headers={"Content-Type": "application/json", **headers})
               try:
@@ -93,8 +104,8 @@ jobs:
           status, headers, _ = request(base + "/api/inbox", oidc)
           if status != 401 or "vercel.com" in headers.get("Location", ""):
               raise SystemExit(f"Owner-only request expected 401, got {status}")
-          def api(path, body=None):
-              status, headers, data = request(base + path, auth, body)
+          def api(path):
+              status, headers, data = request(base + path, auth)
               if not 200 <= status < 300 or "application/json" not in headers.get("Content-Type", ""):
                   raise SystemExit(f"{path.split('?')[0]} failed ({status})")
               return json.loads(data)
@@ -153,13 +164,6 @@ jobs:
                       if request(base + path + suffix, oidc)[0] != 401:
                           raise SystemExit("Comparison photo owner gate was not enforced")
           receipt("Six comparison images and thumbnails verified in private Studio, chat and gallery")
-
-          rejected_id = str(uuid.uuid4())
-          status, _, _ = request(base + "/api/threads/photo", auth,
-              {"id":rejected_id,"thread":"erika","message":"Send me a selfie","approve":False})
-          if status != 400 or any(job.get("id") == rejected_id for job in api("/api/threads/photo?thread=erika")["photos"]):
-              raise SystemExit(f"Disapproved request was not rejected ({status})")
-          receipt("Disapproved photo request rejected without a queue record")
 
           settings = api("/api/admin/photo-comparisons")["settings"]
           if not settings["auto_requested_photos"]:

@@ -33,7 +33,7 @@ test("all three photo jobs reserve once, resume storage without another predicti
       if (reject) return new Response(null,{status:422});
       result={id:"pred1"};
     } else if (url.hostname==="api.replicate.com") {
-      result={status:"succeeded",output:["https://replicate.delivery/fixture.jpg"]};
+      result={status:predictionStatus,version:config.version,metrics:{predict_time:2.5},output:["https://replicate.delivery/fixture.jpg"]};
     } else if (url.hostname==="replicate.delivery") {
       return new Response(Uint8Array.of(255,216,255,0),{headers:{"Content-Type":"image/jpeg"}});
     }
@@ -53,11 +53,11 @@ test("all three photo jobs reserve once, resume storage without another predicti
     }
   });
 
-  let current,reservations,submissions,uploads,storageAvailable,budgetAllowed,reject;
+  let current,reservations,submissions,uploads,storageAvailable,budgetAllowed,reject,predictionStatus;
   const config={model:"fixture/solo",version:"a".repeat(64),trigger:"FIXTURE",label:"Fixture model",parameters:{}};
   function reset(thread) {
     current={id:crypto.randomUUID(),thread,created_at:now.toISOString(),status:"queued",prompt:"Gym portrait"};
-    reservations=0;submissions=0;uploads=0;storageAvailable=true;budgetAllowed=true;reject=false;
+    reservations=0;submissions=0;uploads=0;storageAvailable=true;budgetAllowed=true;reject=false;predictionStatus="succeeded";
   }
   for (const thread of ["erika","bella","mia"]) {
     reset(thread);
@@ -65,6 +65,7 @@ test("all three photo jobs reserve once, resume storage without another predicti
     assert.equal(current.status,"pending");
     await drainRequestedPhotos(now);
     assert.equal(current.status,"done");
+    assert.deepEqual(current.submitted_input.providerResult,{status:"succeeded",version:config.version,seconds:2.5});
     assert.match(current.image_path,new RegExp("/api/photos/"+thread+"-request-"));
     await drainRequestedPhotos(now);
     assert.deepEqual([reservations,submissions,uploads],[1,1,1]);
@@ -77,6 +78,12 @@ test("all three photo jobs reserve once, resume storage without another predicti
   reject=true;
   await drainRequestedPhotos(now);
   assert.deepEqual([current.status,current.failure_code,submissions],["failed","provider_rejected",1]);
+  reset("erika");
+  predictionStatus="canceled";
+  await drainRequestedPhotos(now);
+  await drainRequestedPhotos(now);
+  assert.deepEqual([current.status,current.failure_code,current.submitted_input.providerResult.status,uploads],
+    ["failed","provider_failed","canceled",0]);
   reset("erika");
   storageAvailable=false;
   await drainRequestedPhotos(now);

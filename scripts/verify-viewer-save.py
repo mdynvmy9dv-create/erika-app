@@ -1,16 +1,34 @@
+from urllib.parse import urlsplit
+
 from playwright.sync_api import expect, sync_playwright
+from staging_test_policy import permitted_staging_request
 
 
 def verify_viewer_save(base, oidc, signed_cookie):
     name, value = signed_cookie.split("=", 1)
     with sync_playwright() as playwright:
         browser = playwright.webkit.launch()
-        context = browser.new_context(**playwright.devices["iPhone 13"])
+        context = browser.new_context(**playwright.devices["iPhone 13"], service_workers="block")
         context.add_cookies([{"name": name, "value": value, "url": base,
                               "secure": True, "httpOnly": True, "sameSite": "Strict"}])
-        # The GitHub OIDC header is scoped to the selected Vercel deployment.
-        context.route(base + "/**", lambda route: route.continue_(
-            headers={**route.request.headers, **oidc}))
+        unexpected_writes = []
+
+        def isolated_route(route):
+            request = route.request
+            if permitted_staging_request(base, request.url, request.method):
+                route.continue_(headers={**request.headers, **oidc})
+                return
+            target = urlsplit(request.url)
+            if (target.netloc == urlsplit(base).netloc and target.path == "/api/inbox"
+                    and request.method == "PATCH"):
+                # The viewer can exercise chat without changing the owner's unread state.
+                route.fulfill(status=200, json={"row": None})
+                return
+            if request.method not in ("GET", "HEAD"):
+                unexpected_writes.append((request.method, target.path))
+            route.abort()
+
+        context.route("**/*", isolated_route)
         page = context.new_page()
         page.add_init_script("""
             window.savedPhotoSizes = [];
@@ -25,10 +43,20 @@ def verify_viewer_save(base, oidc, signed_cookie):
         open_photo.scroll_into_view_if_needed()
         thread_scroll = page.get_by_role("region", name="Conversation with Erika")
         position = thread_scroll.evaluate("node => node.scrollTop")
+        thumbnail = open_photo.locator("img").evaluate("""async (image) => {
+            await image.decode();
+            return [image.naturalWidth, image.naturalHeight];
+        }""")
         open_photo.click()
         dialog = page.get_by_role("dialog", name="Photo")
         download = dialog.get_by_role("button", name="Download")
         expect(download).to_be_enabled()
+        original = dialog.get_by_alt_text("Full-size photo").evaluate("""async (image) => {
+            await image.decode();
+            return [image.naturalWidth, image.naturalHeight];
+        }""")
+        assert all(full >= preview > 0 for full, preview in zip(original, thumbnail))
+        print(f"Private original {original[0]}×{original[1]}, chat thumbnail {thumbnail[0]}×{thumbnail[1]}")
         opened_urls = []
         context.on("page", lambda new_page: opened_urls.append(new_page))
         requests = []
@@ -57,4 +85,5 @@ def verify_viewer_save(base, oidc, signed_cookie):
             expect(dialog).not_to_be_visible()
         assert page.evaluate("window.savedPhotoSizes.length") == 2
         assert all(size > 0 for size in page.evaluate("window.savedPhotoSizes"))
+        assert not unexpected_writes, "The browser attempted an unexpected write"
         print("WebKit verified three file shares, stable viewer routes, and conversation scroll restoration")
