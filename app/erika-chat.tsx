@@ -20,6 +20,7 @@ type Message =
       text: string;
       source?: "text" | "voice" | "life" | "kindroid";
       deliveryId?: string;
+      clientKey?: string;
       createdAt?: string;
       request?: RequestedPhoto;
     }
@@ -85,7 +86,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       }
       if (row.type!=="text" || !["assistant","user"].includes(row.role) || typeof row.text!=="string" ||
           (row.role==="assistant" && !displayableChatText(row.text))) return [];
-      return [{...common,role:row.role,type:"text",text:row.text,source:row.source ?? "text"}];
+      return [{...common,role:row.role,type:"text",text:row.text,source:row.source ?? "text",clientKey:row.metadata?.erika_source_id}];
     });
   }
 
@@ -93,6 +94,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
     if (callsOnly) return;
     const controller=new AbortController();
     let loading=false;
+    let loaded=false;
     async function refresh(initial=false) {
       if (loading || document.visibilityState!=="visible") return;
       loading=true;
@@ -107,8 +109,20 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
         if (controller.signal.aborted) return;
         const incoming=convertMessages(payload.messages ?? []);
         if (initial) {
-          setMessages(current=>[...incoming,...current.filter(row=>!row.deliveryId)]);
-          setOlder(payload.nextBefore);
+          const firstLoad=!loaded;
+          setMessages(current=>{
+            const savedKeys=new Set(incoming.flatMap(row=>row.type==="text" && row.clientKey ? [row.clientKey] : []));
+            const existing=firstLoad ? current.filter(row=>!row.deliveryId) : current;
+            const rows=new Map<string,Message>();
+            for (const row of existing) {
+              if (row.type==="text" && row.clientKey && savedKeys.has(row.clientKey)) continue;
+              rows.set(row.deliveryId ?? row.role+":"+row.createdAt,row);
+            }
+            for (const row of incoming) if (row.deliveryId) rows.set(row.deliveryId,row);
+            return [...rows.values()];
+          });
+          if (firstLoad) setOlder(payload.nextBefore);
+          loaded=true;
           writeChatSnapshot("erika:recent",incoming);
           writeChatSnapshot("erika:cursor",payload.nextBefore);
         } else {
@@ -130,11 +144,12 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       finally {loading=false;if (initial && !controller.signal.aborted) setHistoryLoaded(true);}
     }
     void refresh(true);
-    const poll=()=>void refresh();
+    const poll=()=>void refresh(!loaded);
+    const reconnect=()=>void refresh(true);
     const timer=setInterval(poll,4000);
-    document.addEventListener("visibilitychange",poll);
-    window.addEventListener("online",poll);
-    return ()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",poll);window.removeEventListener("online",poll);};
+    document.addEventListener("visibilitychange",reconnect);
+    window.addEventListener("online",reconnect);
+    return ()=>{controller.abort();clearInterval(timer);document.removeEventListener("visibilitychange",reconnect);window.removeEventListener("online",reconnect);};
   },[callsOnly]);
 
   async function loadEarlier() {
@@ -199,6 +214,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       try {
         const job=await submitPhoto(attempt.id,"erika",cleaned);
         if (!job) return;
+        scroll.scrollToLatest();
         setPhotoJobs(current=>[job,...current.filter(row=>row.id!==job.id)]);
         setInput("");
         photoAttempt.current=null;
@@ -213,6 +229,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       role: "user",
       type: "text",
       text: cleaned,
+      clientKey:"direct-user:"+textRequest.id,
       createdAt:new Date().toISOString(),
       source: "text",
     };
@@ -269,6 +286,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
           role: "assistant",
           type: "text",
           text: chatData.message,
+          clientKey:"direct-assistant:"+textRequest.id,
           createdAt:new Date().toISOString(),
           source: "text",
         };
@@ -588,7 +606,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
           const day = message.createdAt && localDay(message.createdAt);
           const previous = timeline[index-1]?.createdAt;
           const showDay = day && (!previous || localDay(previous)!==day);
-          const key=message.deliveryId ?? message.role+":"+(message.createdAt ?? index);
+          const key=(message.type==="text" ? message.clientKey : undefined) ?? message.deliveryId ?? message.role+":"+(message.createdAt ?? index);
           return <div key={key}>
           {showDay && <p className="message-day">{day}</p>}
           {message.type==="image" ?

@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import base64, json, os, time, urllib.request, urllib.error, uuid, re
+          import base64, json, os, time, urllib.request, urllib.error, urllib.parse, uuid, re
 
           base = "https://erika-app-git-dev-erika-2-erika-app.vercel.app"
 
@@ -36,8 +36,8 @@ jobs:
 
           http = urllib.request.build_opener(NoRedirect)
           def request(url, headers, body=None):
-              req = urllib.request.Request(url, data=None if body is None else json.dumps(body).encode(),
-                  headers={**headers, "Content-Type": "application/json"})
+              req = urllib.request.Request(url, data=body if isinstance(body,bytes) else None if body is None else json.dumps(body).encode(),
+                  headers={"Content-Type": "application/json", **headers})
               try:
                   with http.open(req, timeout=42) as res:
                       return res.status, res.headers, res.read(8_500_000)
@@ -68,6 +68,23 @@ jobs:
               return json.loads(data)
           api("/api/inbox")
           print("GitHub OIDC and Erika owner authentication passed")
+          form = urllib.parse.urlencode({"username":"erika","password":password,"next":"/threads"}).encode()
+          form_headers = {**oidc,"Origin":base,"Content-Type":"application/x-www-form-urlencoded"}
+          status, headers, _ = request(base + "/auth/owner",form_headers,form)
+          cookie = headers.get("Set-Cookie","")
+          if status != 303 or headers.get("Location") != "/threads" or "Max-Age=1209600" not in cookie:
+              raise SystemExit("Preview sign-in did not issue the expected persistent session")
+          if not all(flag in cookie for flag in ("Secure","HttpOnly","SameSite=Strict","Path=/")):
+              raise SystemExit("Owner cookie security attributes were missing")
+          cookie_auth = {**oidc,"Cookie":cookie.split(";",1)[0]}
+          for path in ("/api/inbox","/api/messages?page=recent","/api/threads?thread=bella",
+                       "/api/threads?thread=mia","/api/threads?thread=group"):
+              if request(base + path,cookie_auth)[0] != 200:
+                  raise SystemExit("Owner cookie did not authenticate a conversation")
+          status, headers, _ = request(base + "/auth/logout",{**cookie_auth,"Origin":base},b"")
+          if status != 303 or "Max-Age=0" not in headers.get("Set-Cookie",""):
+              raise SystemExit("Preview sign-out did not expire the owner cookie")
+          print("Persistent sign-in, authenticated reads in all four conversations, and sign-out passed")
           def receipt(check):
               print(check)
 
