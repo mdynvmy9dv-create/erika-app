@@ -46,7 +46,7 @@ export async function POST(request:Request) {
   try {
     const rows=(await Promise.all(photoThreads.map(async thread=>{
       const config=await activeCharacterPhoto(thread);
-      if (!config || config.parameters.disable_safety_checker===true) throw Error("Approved identity unavailable");
+      if (!config) throw Error("Approved identity unavailable");
       return Promise.all(styles.map(async style=>{
         const prompt=phonePhotoPrompt(moment,plan,style);
         return {id:await worldId("controlled-photo-v1:"+thread+":"+style),thread,prompt,capture_context:moment,

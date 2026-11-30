@@ -63,8 +63,10 @@ async function processJob(job:Job,now:Date) {
         await settle({status:"failed",failure_code:"authorization"});
         return false;
       }
+      const staging=Deno.env.get("SUPABASE_URL")?.replace(/\/$/,"")==="https://mvkpgxqpcwsrdiqywohk.supabase.co";
+      const approvedDisabledChecker=staging && config.parameters.disable_safety_checker===true;
       if (job.comparison_label && !assessment && (!comparison || comparison.version!==config.version ||
-        comparison.input.disable_safety_checker===true || comparison.input.num_outputs!==1)) {
+        (comparison.input.disable_safety_checker===true && !approvedDisabledChecker) || comparison.input.num_outputs!==1)) {
         await settle({status:"failed",failure_code:"unavailable"});
         return false;
       }

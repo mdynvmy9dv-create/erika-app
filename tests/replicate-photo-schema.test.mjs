@@ -8,6 +8,7 @@ test("reports the schema default and explicit checker setting independently",()=
   assert.deepEqual(inherited.checker,{supported:true,parameter:"disable_safety_checker",values:[false,true],
     default:"enabled",application:"inherited",effective:"enabled"});
   assert.equal(inherited.effectiveParameters.guidance_scale,3.5);
+  assert.equal(summarizePhotoSchema({parameters:{disable_safety_checker:true}},schema).checker.effective,"disabled");
   assert.equal(summarizePhotoSchema({parameters:{disable_safety_checker:false}},schema).checker.application,"enabled");
   assert.equal(summarizePhotoSchema({parameters:{}},undefined).checker.effective,"unknown");
   assert.equal(summarizePhotoSchema({parameters:{}},{}).checker.supported,false);

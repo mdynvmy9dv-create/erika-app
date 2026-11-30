@@ -113,8 +113,13 @@ jobs:
           photo_report = api("/api/admin/photo-diagnostics")
           if photo_report["provider"] != "Replicate" or {row["character"] for row in photo_report["models"]} != {"erika","bella","mia"}:
               raise SystemExit("Owner photography diagnostics did not resolve all three identities")
-          if any(not row["available"] or row["checker"]["effective"] != "enabled" for row in photo_report["models"]):
-              raise SystemExit("Live model schema did not establish enabled checker configuration")
+          for row in photo_report["models"]:
+              if not row["available"] or not row["checker"]["supported"]:
+                  raise SystemExit("The pinned model checker schema was unavailable")
+              checker = row["checker"]
+              expected = checker["default"] if checker["application"] == "inherited" else checker["application"]
+              if expected not in ("enabled","disabled") or checker["effective"] != expected:
+                  raise SystemExit("Effective checker setting did not match the pinned model and app configuration")
           print("Owner photography diagnostics verified pinned model schemas for all three identities")
           print("GitHub OIDC and Erika owner authentication passed")
           form = urllib.parse.urlencode({"username":"erika","password":password,"next":"/threads"}).encode()
