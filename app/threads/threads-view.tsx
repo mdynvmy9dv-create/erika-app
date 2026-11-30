@@ -40,7 +40,8 @@ export default function Threads({thread}:{thread?:SocialThread}) {
   const [conversations,setConversations] = useState<Partial<Record<SocialThread,ThreadData>>>(()=>thread ? {[thread]:readChatSnapshot<ThreadData>("thread:"+thread)} : {});
   const photoAttempt=useRef<{request:string;id:string}|null>(null);
   const [photo,setPhoto] = useState("");
-  const [draft,setDraft] = useState("");
+  const attemptKey=thread ? "pending-send:"+thread : "";
+  const [draft,setDraft] = useState(()=>readChatSnapshot<{message:string}>(attemptKey)?.message ?? "");
   const [status,setStatus] = useState("");
   const [sending,setSending] = useState(false);
   const end = useRef<HTMLDivElement>(null);
@@ -111,19 +112,23 @@ export default function Threads({thread}:{thread?:SocialThread}) {
     }
     setSending(true);
     setStatus("");
-    const body = {id:crypto.randomUUID(),thread,message:draft.trim()};
+    const message=draft.trim();
+    const previousAttempt=readChatSnapshot<{id:string;message:string}>(attemptKey);
+    const body={id:previousAttempt?.message===message ? previousAttempt.id : crypto.randomUUID(),thread,message};
+    writeChatSnapshot(attemptKey,body);
     try {
       const response = await fetch("/api/threads",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
       const row = await response.json();
       if (!response.ok) {
-        if (row.error?.startsWith("The message was saved.")) setDraft("");
-        throw Error(row.error);
+        if (response.status<500 && response.status!==408 && response.status!==429) writeChatSnapshot(attemptKey,undefined);
+        throw Error(row.error || "Unable to send.");
       }
+      writeChatSnapshot(attemptKey,undefined);
       setConversations(current=>{
         const previous = current[thread];
         return {...current,[thread]:{...previous,outreach:previous?.outreach ?? [],turns:[...(previous?.turns ?? []).filter(turn=>turn.id!==row.id),row]}};
       });
-      setDraft("");
+      setDraft(current=>current.trim()===message ? "" : current);
     } catch(error) {setStatus(error instanceof Error ? error.message : "Unable to send.");}
     finally {setSending(false);}
   }
