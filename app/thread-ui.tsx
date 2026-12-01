@@ -56,7 +56,7 @@ export function GroupAvatar() {
   </span>;
 }
 
-export function PhotoViewer({src,close,previous,next}:{src:string;close:()=>void;previous?:()=>void;next?:()=>void}) {
+export function PhotoViewer({src,close,previous,next,position}:{src:string;close:()=>void;previous?:()=>void;next?:()=>void;position?:{index:number;total:number}}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const dismiss=useRef(close);
   const marker=useRef<string>(null);
@@ -148,7 +148,6 @@ export function PhotoViewer({src,close,previous,next}:{src:string;close:()=>void
 
   function browse(action:(()=>void)|undefined) {
     if (!action || saving.current) return;
-    setPhoto(undefined);
     setZoom({scale:1,x:0,y:0});
     action();
   }
@@ -189,6 +188,7 @@ export function PhotoViewer({src,close,previous,next}:{src:string;close:()=>void
         if (event.key==="ArrowRight" && next) {event.preventDefault();browse(next);}
       }}>
     <div className="photo-viewer-header">
+      {position && <p className="photo-viewer-position" aria-live="polite">{position.index} / {position.total}</p>}
       <button type="button" autoFocus onClick={closeViewer} aria-label="Close photo">✕</button>
     </div>
     <div className="photo-viewer-stage" onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}

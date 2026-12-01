@@ -100,7 +100,10 @@ export default function PhoneHome({preview=false,customize=false}:{preview?:bool
   return <main className={styles.home} data-palette={prefs.palette}
     style={prefs.wallpaper ? {"--wallpaper":`url("${prefs.wallpaper}")`} as CSSProperties : undefined}>
     <div className={styles.page}>
-      {preview && <p className={styles.preview}>Home Screen preview</p>}
+      <header className={styles.masthead}>
+        <span className={styles.brandMark} aria-hidden="true">E</span>
+        <div><h1>Erika</h1>{preview && <p className={styles.preview}>Home Screen preview</p>}</div>
+      </header>
       <nav aria-label="Applications" className={styles.grid} {...hold(openEditor)}>{prefs.order.filter(name=>!prefs.dock.includes(name)).map(name=>tile(applications.find(app=>app.name===name)!))}</nav>
       <nav aria-label="Favorites" className={styles.dock} {...hold(openEditor)}>{prefs.dock.map(name=>tile(applications.find(app=>app.name===name)!))}</nav>
       <dialog ref={dialog} className={styles.editor} aria-labelledby="home-editor-title">

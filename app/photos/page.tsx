@@ -1,83 +1,94 @@
 "use client";
+
+import {useEffect,useLayoutEffect,useRef,useState} from "react";
+import {albums,groupPhotosByDate,photoKey,photosForAlbum,privatePhotoLibrary,type Album,type LibraryPhoto} from "@/lib/photo-library";
 import {readChatSnapshot,writeChatSnapshot} from "../session-chat-cache";
 import {MessengerTabs,ScreenHeader} from "../messenger-ui";
 import {PhotoViewer} from "../thread-ui";
-import { useEffect, useRef, useState } from "react";
 
-type Photo = { id: number | string; image: string; created_at: string; character?:string; origin?:string };
-const albums=["All","Erika","Bella","Mia","Camera"] as const;
-type Album=typeof albums[number];
+const dateLabel=new Intl.DateTimeFormat(undefined,{dateStyle:"long"});
 
 export default function Photos() {
-  const [selected,setSelected] = useState("");
-  const [photos, setPhotos] = useState<Photo[]|undefined>(()=>readChatSnapshot<Photo[]>("gallery"));
-  const [failed, setFailed] = useState(false);
+  const [selection,setSelection]=useState<{photos:LibraryPhoto[];index:number}>();
+  const [photos,setPhotos]=useState<LibraryPhoto[]|undefined>(()=>readChatSnapshot<LibraryPhoto[]>("gallery"));
+  const [failed,setFailed]=useState(false);
+  const [attempt,setAttempt]=useState(0);
   const [album,setAlbum]=useState<Album>(()=>readChatSnapshot<Album>("gallery-album") ?? "All");
   const viewport=useRef<HTMLDivElement>(null);
+  const restoreFocus=useRef<{scroll:number;target:HTMLButtonElement}>(undefined);
   const ready=photos!==undefined;
+  const viewing=!!selection;
+
+  useLayoutEffect(()=>{
+    if (!ready || viewing || !viewport.current) return;
+    const restore=restoreFocus.current;
+    if (restore) restoreFocus.current=undefined;
+    const position=restore?.scroll ?? readChatSnapshot<number>("gallery-scroll:"+album) ?? 0;
+    restore?.target.focus({preventScroll:true});
+    viewport.current.scrollTop=position;
+  },[album,ready,viewing]);
+
+  const visible=photosForAlbum(photos ?? [],album);
+  const groups=groupPhotosByDate(visible,dateLabel);
+
   useEffect(()=>{
-    if (ready && viewport.current) viewport.current.scrollTop=readChatSnapshot<number>("gallery-scroll:"+album) ?? 0;
-  },[album,ready]);
-  const visible=photos?.filter(photo=>album==="All" || (album==="Camera" ? photo.origin==="camera" : (photo.character ?? "Erika")===album));
-  const dateLabel=new Intl.DateTimeFormat(undefined,{dateStyle:"full"});
-  const groups=new Map<string,Photo[]>();
-  for (const photo of visible ?? []) {
-    const date=new Date(photo.created_at);
-    const label=Number.isNaN(date.getTime()) ? "Undated" : dateLabel.format(date);
-    const group=groups.get(label);
-    if (group) group.push(photo);
-    else groups.set(label,[photo]);
-  }
-  const index=visible?.findIndex(photo=>photo.image===selected) ?? -1;
-  const previous=index>0 ? visible?.[index-1] : undefined;
-  const next=index>=0 ? visible?.[index+1] : undefined;
-  useEffect(() => {
-    const controller = new AbortController();
-    const options={cache:"no-store",signal:controller.signal} as const;
+    const controller=new AbortController();
+    const options={cache:"no-store",credentials:"same-origin",signal:controller.signal} as const;
     Promise.all([fetch("/api/messages?type=image",options),fetch("/api/threads/photo",options).catch(()=>undefined)])
-      .then(async ([direct, social])=>{
+      .then(async ([direct,social])=>{
         if (!direct.ok) throw Error();
-        const {messages} = await direct.json();
-        const others = social?.ok ? (await social.json()).photos : [];
-        const delivered:Photo[] = others.map((row:{id:string;thread:string;image_path:string;delivered_at:string;origin?:string})=>({
-          id:row.id,image:row.image_path,created_at:row.delivered_at,origin:row.origin,character:row.thread==="bella" ? "Bella" : row.thread==="mia" ? "Mia" : "Erika",
-        }));
-        const combined:Photo[]=[...messages,...delivered].filter((message:Photo)=>
-          typeof message.image==="string" && /^\/api\/photos\/[a-zA-Z0-9_.%-]+$/.test(message.image)
-        ).sort((a,b)=>b.created_at.localeCompare(a.created_at));
+        const {messages}=await direct.json();
+        const others=social?.ok ? (await social.json()).photos : [];
+        const combined=privatePhotoLibrary(messages,others);
+        if (controller.signal.aborted) return;
         setPhotos(combined);
+        setFailed(false);
         writeChatSnapshot("gallery",combined);
       })
       .catch(()=>{if (!controller.signal.aborted) setFailed(true);});
-    return () => controller.abort();
-  }, []);
+    return ()=>controller.abort();
+  },[attempt]);
 
-  return <main className="chat-shell">
+  function openPhoto(photo:LibraryPhoto,target:HTMLButtonElement){
+    const index=visible.indexOf(photo);
+    if (index<0) return;
+    restoreFocus.current={scroll:viewport.current?.scrollTop ?? 0,target};
+    setSelection({photos:visible,index});
+  }
+
+  function browse(direction:number){
+    setSelection(old=>old && {...old,index:old.index+direction});
+  }
+
+  return <main className="chat-shell dark-glass photos-screen">
     <ScreenHeader large title="Photos"/>
-    <nav aria-label="Photo albums" className="ios-segments">
+    <nav aria-label="Photo albums" className="library-albums">
       {albums.map(name=><button type="button" key={name} aria-pressed={name===album}
         onClick={()=>{writeChatSnapshot("gallery-album",name);setAlbum(name);}}>{name}</button>)}
     </nav>
     <div className="chat-scroll photo-library" ref={viewport}
-      onScroll={event=>writeChatSnapshot("gallery-scroll:"+album,event.currentTarget.scrollTop)}>
-      {failed && <p role="status">Couldn’t load photos. Reload to try again.</p>}
-      {!failed && !photos && <p role="status">Loading photos…</p>}
-      {visible?.length === 0 && <p>No photos in this album yet.</p>}
+      onScroll={event=>{if (!viewing) writeChatSnapshot("gallery-scroll:"+album,event.currentTarget.scrollTop);}}>
+      {failed && <p className="glass-status" role="status">Couldn’t load photos. <button type="button" onClick={()=>{
+        setFailed(false);setAttempt(count=>count+1);
+      }}>Retry</button></p>}
+      {!failed && !ready && <p className="glass-status" role="status">Loading photos…</p>}
+      {ready && !visible.length && <p className="glass-status">No photos in this album yet.</p>}
       {[...groups].map(([date,items])=><section key={date} aria-label={date}>
         <h2>{date}</h2>
         <ul className="photo-date-grid">
-          {items.map(({id,image,character})=><li key={image+id}>
-            <button type="button" onClick={()=>setSelected(image)} aria-label={"Photo from "+(character ?? "Erika")}>
+          {items.map(photo=><li key={photoKey(photo)}>
+            <button type="button" onClick={event=>openPhoto(photo,event.currentTarget)} aria-label={"Photo from "+(photo.character ?? "Erika")}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={image+"?thumb=1"} decoding="async" alt="" loading="lazy"/>
+              <img src={photo.image+"?thumb=1"} decoding="async" alt="" loading="lazy"/>
             </button>
           </li>)}
         </ul>
       </section>)}
     </div>
-    {selected && <PhotoViewer src={selected} close={()=>setSelected("")}
-      previous={previous ? ()=>setSelected(previous.image) : undefined}
-      next={next ? ()=>setSelected(next.image) : undefined}/>}
+    {selection && <PhotoViewer src={selection.photos[selection.index].image} close={()=>setSelection(undefined)}
+      position={{index:selection.index+1,total:selection.photos.length}}
+      previous={selection.index>0 ? ()=>browse(-1) : undefined}
+      next={selection.index+1<selection.photos.length ? ()=>browse(1) : undefined}/>}
     <MessengerTabs active="Photos"/>
   </main>;
 }

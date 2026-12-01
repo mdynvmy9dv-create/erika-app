@@ -17,5 +17,5 @@ export default async function nextConfig(phase:string):Promise<NextConfig> {
       }
     }
   }
-  return {};
+  return {devIndicators:false};
 }
