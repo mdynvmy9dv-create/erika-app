@@ -39,7 +39,8 @@ export default function PhotoDiagnostics() {
       const response=await fetch("/api/admin/photo-diagnostics?job="+encodeURIComponent(jobId),{cache:"no-store"});
       if (!response.ok) throw Error();
       const {outputDimensions,jobs}=await response.json();
-      const prompt=jobs?.[0]?.assessmentPrompt;
+      const trace=jobs?.[0]?.engineTrace;
+      const prompt=trace ? JSON.stringify(trace,null,2) : jobs?.[0]?.assessmentPrompt;
       if (typeof prompt==="string") setAssessmentPrompts(current=>({...current,[jobId]:prompt}));
       setDimensions(current=>({...current,[jobId]:outputDimensions
         ? outputDimensions.width+" × "+outputDimensions.height+" px" : "Dimensions unavailable"}));
@@ -88,7 +89,7 @@ export default function PhotoDiagnostics() {
               : <button type="button" className="underline" onClick={()=>void inspectDimensions(job.id)}>Inspect original</button>}
           </div>}
           {assessmentPrompts[job.id] && <details className="my-2 text-sm">
-            <summary>Submitted assessment prompt</summary>
+            <summary>Submitted prompt and trace</summary>
             <p className="mt-1 whitespace-pre-wrap break-words">{assessmentPrompts[job.id]}</p>
           </details>}
           <ParametersTable parameters={job.parameters}/>

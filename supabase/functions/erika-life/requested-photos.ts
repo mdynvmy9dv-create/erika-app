@@ -1,3 +1,4 @@
+import {activeEngineRevision,previewPhotograph} from "../../../lib/photography/studio.ts";
 import {assessmentFilter,isPhotoAssessment,photoAssessmentLabel,photoAssessmentSeed} from "../../../lib/photo-assessment.ts";
 import {planPhonePhotoWithTrace} from "../../../lib/photo-planning.ts";
 import {phonePhotoPrompt,type PhotoMoment} from "../../../lib/phone-photography.ts";
@@ -59,18 +60,22 @@ async function processJob(job:Job,now:Date) {
       const context=job.capture_context;
       const assessment=isPhotoAssessment(job.comparison_label);
       const staging=Deno.env.get("SUPABASE_URL")?.replace(/\/$/,"")==="https://mvkpgxqpcwsrdiqywohk.supabase.co";
-      const comparison=job.comparison_label && !assessment ? job.submitted_input : undefined;
+      const prebuilt=job.comparison_label?.startsWith("assessment-engine-");
+      const comparison=job.comparison_label && (!assessment || prebuilt) ? job.submitted_input : undefined;
       if (assessment && (!staging || !context ||
         (job.comparison_label===photoAssessmentLabel && config.parameters.disable_safety_checker===true))) {
         await settle({status:"failed",failure_code:"authorization"});
         return false;
       }
       const approvedDisabledChecker=staging && config.parameters.disable_safety_checker===true;
-      if (job.comparison_label && !assessment && (!comparison || comparison.version!==config.version ||
+      if (job.comparison_label && (!assessment || prebuilt) && (!comparison || comparison.version!==config.version ||
         (comparison.input.disable_safety_checker===true && !approvedDisabledChecker) || comparison.input.num_outputs!==1)) {
         await settle({status:"failed",failure_code:"unavailable"});
         return false;
       }
+      const revision=staging && context && !job.comparison_label ? await activeEngineRevision() : undefined;
+      const directed=revision && context ? await previewPhotograph(job.thread,context,token,revision.config,
+        {eventId:"photo-direction:"+job.id}) : undefined;
       const reserved=await companionRpc<boolean>("erika_reserve_budget",{
         event_id:"requested-photo:"+job.id,amount:settings.photo_reservation_cents,
       });
@@ -80,16 +85,17 @@ async function processJob(job:Job,now:Date) {
         return false;
       }
       const [capture,style]=await Promise.all([
-        context && !comparison ? planPhonePhotoWithTrace(job.thread,context,"photo-direction:"+job.id) : null,
-        activePhotoStyle(),
+        context && !comparison && !directed ? planPhonePhotoWithTrace(job.thread,context,"photo-direction:"+job.id) : null,
+        directed ? Promise.resolve(directed.style) : activePhotoStyle(),
       ]);
       const plan=capture?.plan;
       const prompt=context && plan ? phonePhotoPrompt(context,plan,style) : job.prompt;
       const generationConfig=assessment ? {...config,parameters:{...config.parameters,seed:photoAssessmentSeed,num_outputs:1}} : config;
       const payload=comparison ? {version:comparison.version,input:comparison.input}
-        : erikaPhotoPrediction(prompt,generationConfig,!!plan,plan?.subject!=="surroundings");
+        : directed?.payload ?? erikaPhotoPrediction(prompt,generationConfig,!!plan,plan?.subject!=="surroundings");
       if (!comparison) await companionDb(path+"&lease_at=eq."+encodeURIComponent(lease),{
-        method:"PATCH",body:JSON.stringify({submitted_input:{...payload,style:plan ? style : "legacy",plan,
+        method:"PATCH",body:JSON.stringify({submitted_input:{...payload,style:directed?.style ?? (plan ? style : "legacy"),plan:directed?.plan ?? plan,
+          ...(directed ? {engine:{revision:revision?.id,profile:directed.profile,structured:directed.structured}} : {}),
           decision:capture && {source:capture.source,suggestion:capture.suggestion},
           identity:{model:config.model,trigger:config.trigger}}}),
       });

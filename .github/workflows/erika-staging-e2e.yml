@@ -28,7 +28,7 @@ jobs:
       - name: Verify isolated synthetic fixtures
         run: |
           python3 tests/staging-test-policy.test.py
-          node --test tests/phone-photography.test.mjs tests/photo-assessment.test.mjs tests/social-reply-retry.test.mjs tests/requested-photo-worker.test.mjs tests/independent-life.test.mjs
+          node --test tests/photography-engine.test.mjs tests/phone-photography.test.mjs tests/photo-assessment.test.mjs tests/social-reply-retry.test.mjs tests/requested-photo-worker.test.mjs tests/independent-life.test.mjs
       - name: Install WebKit for viewer regression
         run: |
           python3 -m venv "$RUNNER_TEMP/erika-browser"
@@ -110,6 +110,10 @@ jobs:
                   raise SystemExit(f"{path.split('?')[0]} failed ({status})")
               return json.loads(data)
           api("/api/inbox")
+          photography_engine = api("/api/admin/photography-engine")
+          if len(photography_engine["profiles"]) != 11:
+              raise SystemExit("Photography profile catalog did not load")
+          print("Owner photography engine profiles and revision state verified")
           photo_report = api("/api/admin/photo-diagnostics")
           if photo_report["provider"] != "Replicate" or {row["character"] for row in photo_report["models"]} != {"erika","bella","mia"}:
               raise SystemExit("Owner photography diagnostics did not resolve all three identities")

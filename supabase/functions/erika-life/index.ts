@@ -1,3 +1,5 @@
+import {dryRunCameraFixture,isCameraFixture} from "../../../lib/photography/fixtures.ts";
+import {isPhotoThread} from "../../../lib/requested-photos.ts";
 import {readAssessmentOriginal} from "./photo-assessment-review.ts";
 import {auditPhotoInputs} from "./photo-audit.ts";
 import {runStagingTextReview} from "../../../lib/staging-text-review.ts";
@@ -46,6 +48,12 @@ Deno.serve(async request => {
     }
     if (command?.check==="photo_assessment_original" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
       return readAssessmentOriginal(command.job);
+    }
+    if (command?.check==="photo_engine_dry" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
+      const token=Deno.env.get("REPLICATE_API_TOKEN");
+      if (!token || !isPhotoThread(command.character) || !isCameraFixture(command.fixture)) return new Response(null,{status:400});
+      const result=await dryRunCameraFixture(command.character,command.fixture,token);
+      return Response.json(result,{headers:{"Cache-Control":"private, no-store"}});
     }
     if (command?.check==="photo_assessment_tick" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
       await drainRequestedPhotos(new Date(),true);

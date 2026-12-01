@@ -1,0 +1,58 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {preparePhotograph} from "../lib/photography/engine.ts";
+import {cameraFixtures} from "../lib/photography/fixtures.ts";
+import {parseEngineConfig,photoProfileIds} from "../lib/photography/profiles.ts";
+import {replicatePhotoPayload} from "../lib/photography/replicate.ts";
+import {parseGrokPhotoScene} from "../lib/photography/scene.ts";
+
+const changes={camera:"rear",framing:"wide",subject:"character",pose:"side profile",
+  clothing:"Purple coat",location:"unrelated store",environment:"A new turquoise wall",steps:99,identity:"A different person"};
+const scene=parseGrokPhotoScene(changes);
+const schema={prompt:{type:"string"},seed:{type:"integer"},guidance_scale:{type:"number",minimum:1,maximum:8},
+  num_inference_steps:{type:"integer"},disable_safety_checker:{type:"boolean"}};
+const ids={erika:"ERIKAV2",bella:"ERIKAFINAL",mia:"MIAV1"};
+const identity=trigger=>({model:"fixture/model",version:"a".repeat(64),trigger,label:"Fixture",
+  parameters:{guidance_scale:3.5,num_inference_steps:28,disable_safety_checker:false}});
+
+test("12 dry plans preserve identity, explicit clothing, composition and matching environment",()=>{
+  assert.equal(photoProfileIds.length,11);
+  assert.equal(Object.hasOwn(scene.details,"identity"),false);
+  assert.equal(Object.hasOwn(scene.details,"steps"),false);
+  for (const [character,trigger] of Object.entries(ids)) {
+    for (const [name,moment] of Object.entries(cameraFixtures)) {
+      const prepared=preparePhotograph(character,moment,identity(trigger),scene);
+      const payload=replicatePhotoPayload(prepared,schema,62741);
+      assert.ok(payload.input.prompt.startsWith(trigger+", "));
+      assert.match(payload.input.prompt,/Local|gym|kitchen|pool|bedroom/i);
+      assert.ok(payload.input.prompt.includes(moment.request));
+      assert.doesNotMatch(payload.input.prompt,/Purple coat|turquoise wall|white tee and blue jeans|unrelated store/i);
+      assert.equal(payload.input.seed,62741);
+      assert.equal(payload.input.guidance_scale,3.5);
+      assert.equal(payload.input.num_inference_steps,28);
+      if (name!=="ordinary") assert.match(payload.input.prompt,/both feet inside the frame/);
+      if (name==="lingerie") assert.match(payload.input.prompt,/Subject pose: rear-facing/);
+      if (name==="athletic") assert.match(payload.input.prompt,/Mirror selfie/);
+    }
+  }
+});
+
+test("object photos omit identity and photography profile overrides never change safety",()=>{
+  const shot={request:"Photo of just the room, no people. ERIKAV2",location:"A small living room",outfit:"Blue tee",activity:"At home"};
+  const prepared=preparePhotograph("erika",shot,identity("ERIKAV2"),scene);
+  assert.equal(prepared.profile,"environment");
+  assert.doesNotMatch(replicatePhotoPayload(prepared,schema).input.prompt,/ERIKAV2|Blue tee/);
+  assert.equal(parseEngineConfig({profiles:{everyday:{parameters:{disable_safety_checker:true}}}}),undefined);
+  assert.throws(()=>replicatePhotoPayload(prepared,{prompt:{type:"string"}}),/Unsupported Replicate input/);
+});
+
+test("profile override precedence preserves the approved model pin",()=>{
+  const cfg=parseEngineConfig({profiles:{everyday:{parameters:{guidance_scale:4}}},
+    characters:{erika:{everyday:{parameters:{guidance_scale:4.5}}}}});
+  const baseline=identity("ERIKAV2");
+  const shot=preparePhotograph("erika",{request:"Take a candid portrait.",location:"Kitchen",outfit:"Black tee",activity:"At home"},baseline,undefined,cfg);
+  const payload=replicatePhotoPayload(shot,schema);
+  assert.equal(payload.version,baseline.version);
+  assert.equal(payload.input.guidance_scale,4.5);
+  assert.equal(baseline.parameters.guidance_scale,3.5);
+});

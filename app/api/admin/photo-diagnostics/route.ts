@@ -12,10 +12,12 @@ const headers={"Cache-Control":"private, no-store"};
 type Trace=RequestedPhoto & {
   prediction_id:string|null;
   comparison_label:string|null;
+  request_text:string;
   capture_context:{request?:string;outfit?:string;location?:string;activity?:string}|null;
   submitted_input:{
     version?:string;style?:string;plan?:unknown;
     input?:Record<string,unknown>;
+    engine?:{revision?:number;profile?:string;structured?:unknown};
     decision?:{source?:string;suggestion?:unknown};
     identity?:{model?:string;trigger?:string};
     providerResult?:{status:"succeeded"|"failed"|"canceled";version?:string;seconds?:number};
@@ -37,7 +39,7 @@ export async function GET(request:Request) {
     const token=process.env.REPLICATE_API_TOKEN;
     const [rows,models]=await Promise.all([
       companionDb<Trace[]>(requestedPhotoTable+
-      "?select=id,thread,origin,status,created_at,delivered_at,image_path,failure_code,prediction_id,capture_context,submitted_input,comparison_label"+
+      "?select=id,thread,origin,status,created_at,delivered_at,image_path,failure_code,prediction_id,request_text,capture_context,submitted_input,comparison_label"+
       (id ? "&id=eq."+id+"&limit=1" : "&order=created_at.desc&limit=25")),
       Promise.all(photoCharacters.map(async character=>{
         const config=await activeCharacterPhoto(character);
@@ -69,6 +71,9 @@ export async function GET(request:Request) {
         : checker.default;
       return {
         purpose:isPhotoAssessment(row.comparison_label) ? "assessment" : row.comparison_label ? "comparison" : row.origin,
+        engineTrace:id && row.submitted_input?.engine ? {
+          ...row.submitted_input.engine,originalRequest:row.request_text,finalPrompt:prompt,
+        } : undefined,
         assessmentCase:isPhotoAssessment(row.comparison_label) ? row.comparison_label : undefined,
         assessmentPrompt:id && isPhotoAssessment(row.comparison_label) && prompt ? prompt : undefined,
         safetyChecker,reservedCents:reserved.get("requested-photo:"+row.id) ?? null,

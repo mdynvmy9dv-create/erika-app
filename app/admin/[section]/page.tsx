@@ -10,6 +10,7 @@ import VisualWorld from "../visual-world";
 import WorldCalendar from "../world-calendar";
 import MemoryReview from "../memory-review";
 import AppearanceStudio from "../appearance-studio";
+import PhotographyEngine from "../photography-engine";
 import WardrobeSettings from "../wardrobe-settings";
 import PhotoModel from "../photo-model";
 import PhotoDiagnostics from "../photo-diagnostics";
@@ -25,7 +26,7 @@ const panels = {
   memories:<MemoryReview/>,
   wardrobe:<WardrobeSettings/>,
   locations:<VisualWorld/>,
-  studio:<><Link className="mb-4 block text-[var(--accent)]" href="/admin/appearance-gallery">Open appearance test gallery</Link><AppearanceStudio/></>,
+  studio:<><Link className="mb-4 block text-[var(--accent)]" href="/admin/appearance-gallery">Open appearance test gallery</Link><AppearanceStudio/>{process.env.VERCEL_ENV==="preview" && <PhotographyEngine/>}</>,
   models:<details><summary className="cursor-pointer font-semibold">Advanced model controls</summary><ModelSettings/><PhotoModel/></details>,
   notifications:<PushSettings/>,
   appearance:<ThemeSettings/>,
