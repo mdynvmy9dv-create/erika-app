@@ -1,10 +1,9 @@
+import {readErikaScene} from "@/lib/character-scene";
 import {activePhotoStyle} from "@/lib/photo-style-store";
 import {phonePhotoPrompt,resolvePhotoPlan} from "@/lib/phone-photography";
 import {activeCharacterPhoto} from "@/lib/character-photo-identity";
 import {companionDb,companionRpc} from "@/lib/companion-storage";
 import type {PhotoConfig} from "@/lib/erika-photo";
-import { getVisualEnvironment } from "@/lib/visual-environments";
-import { advanceWardrobe } from "@/lib/wardrobe-store";
 import { currentPhotoScene, requestedPhotoScene } from "@/lib/photo-scene";
 import { activePhotoConfig } from "@/lib/photo-model-config";
 import { downloadPhoto } from "@/lib/photo-download";
@@ -18,8 +17,7 @@ export const maxDuration = 120;
 
 import {
   compilePhotoPromptFromState,
-  loadOrResetState,
-  saveState,
+  loadState,
 } from "../../../lib/erika";
 
 const REPLICATE_API_TOKEN = process.env.REPLICATE_API_TOKEN;
@@ -185,9 +183,8 @@ export async function POST(request: Request) {
       return Response.json({type:"photo",character,image:stored.url,imageUrl:stored.url});
     }
 
-    const state = await loadOrResetState();
-    const outfit = await advanceWardrobe().catch(() => null);
-    const environment = await getVisualEnvironment(outfit, state.location).catch(() => null);
+    const state = await loadState();
+    const {outfit,environment,activity,location}=await readErikaScene(new Date(),state);
     const prompt =
       typeof body?.photoRequest === "string" && body.photoRequest.trim()
         ? requestedPhotoScene(body.photoRequest.trim().slice(0,1600), typeof rawPrompt === "string" ? rawPrompt.trim().slice(0,800) : "", outfit, environment)
@@ -208,14 +205,16 @@ export async function POST(request: Request) {
     }
     const usePhoneStyle=process.env.VERCEL_ENV==="preview" && (typeof body?.photoRequest==="string" || rawPrompt==="");
     const finalMoment={request:typeof body?.photoRequest==="string" ? body.photoRequest.trim().slice(0,1600) : "",
-      activity:outfit?.reason ?? "",location:environment?.description ?? state.location,outfit:outfit?.description ?? ""};
+      activity,location:environment?.description ?? location,outfit:outfit?.description ?? ""};
     const plan=resolvePhotoPlan("erika",finalMoment);
     const imageUrl = await generateCharacterPhoto(usePhoneStyle ? phonePhotoPrompt(finalMoment,plan,await activePhotoStyle()) : prompt,
       config,usePhoneStyle,!usePhoneStyle || plan.subject==="character");
     const stored = await saveImage(imageUrl);
+    // Update delivery metadata without overwriting a newer scene or outfit.
+    await companionDb("erika_state?id=eq.1",{method:"PATCH",
+      body:JSON.stringify({last_photo_url:stored.url}),
+    }).catch(()=>console.warn("Could not record the last delivered photo"));
 
-    state.last_photo_url = stored.url;
-    await saveState(state);
 
     return Response.json({
       type: "photo",

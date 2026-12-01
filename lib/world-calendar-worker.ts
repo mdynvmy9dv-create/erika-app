@@ -1,6 +1,8 @@
-import {appendWorld,ownerWorld,worldId} from "./shared-world-store.ts";
-import {calendarConflicts,knownWorldEntries, type WorldEntry} from "./shared-world.ts";
+import {appendWorld,ownerWorld,worldContext,worldId} from "./shared-world-store.ts";
+import {calendarConflicts,knownWorldEntries, type CalendarResponse,type WorldEntry,type WorldPerson} from "./shared-world.ts";
 import {companionRpc,companionDb} from "./companion-storage.ts";
+import {generateText} from "./model-router.ts";
+import {readCharacterSnapshot} from "./character-scene.ts";
 import {portlandTime} from "./life-schedule.ts";
 
 const dayMs=86_400_000;
@@ -38,24 +40,85 @@ export function recurringOccurrence(record:WorldEntry,now:Date) {
   return {from,to};
 }
 
-export function invitationRevision(entry:WorldEntry,records:WorldEntry[],now:Date):WorldEntry|null {
-  if (entry.kind!=="event" || entry.state!=="proposed" || !entry.organizer || !entry.starts_at ||
-      Date.parse(entry.starts_at)<=now.getTime() || !entry.participants.length) return null;
+type Invitee=Exclude<WorldPerson,"alex">;
+type WillingnessInput={person:Invitee;title:string;detail:string;organizer:WorldPerson;
+  starts_at:string;ends_at:string;affordability:"unknown"|"affordable"};
+type InvitationDecision = {decision:"accept"|"decline"|"tentative_defer"} |
+  {decision:"counter_propose";starts_at:string;ends_at:string};
+type InvitationPolicy={
+  willingness:(input:WillingnessInput,entry:WorldEntry)=>Promise<unknown>;
+  affordability?:(person:Invitee,entry:WorldEntry)=>Promise<"unknown"|"affordable"|"unaffordable">;
+};
+
+function conflicts(records:WorldEntry[],entry:WorldEntry,person:Invitee) {
+  return calendarConflicts(knownWorldEntries(records,[person]).map(row=>
+    row.state==="current" ? {...row,state:"confirmed"} : row),
+    {...entry,state:"confirmed",participants:[person]}).length>0;
+}
+
+function readDecision(raw:unknown):InvitationDecision|null {
+  if (!raw || typeof raw!=="object" || !("decision" in raw)) return null;
+  const {decision}=raw;
+  if (decision==="accept" || decision==="decline" || decision==="tentative_defer") return {decision};
+  if (decision==="counter_propose" && "starts_at" in raw && "ends_at" in raw &&
+    typeof raw.starts_at==="string" && typeof raw.ends_at==="string" &&
+    /^\d{4}-\d{2}-\d{2}T.*Z$/.test(raw.starts_at) && /^\d{4}-\d{2}-\d{2}T.*Z$/.test(raw.ends_at) &&
+    Date.parse(raw.ends_at)>Date.parse(raw.starts_at))
+    return {decision,starts_at:raw.starts_at,ends_at:raw.ends_at};
+  return null;
+}
+
+export async function invitationRevision(entry:WorldEntry,records:WorldEntry[],now:Date,policy?:InvitationPolicy):Promise<WorldEntry|null> {
+  if (entry.kind!=="event" || entry.state!=="proposed" || !entry.organizer || !entry.starts_at || !entry.ends_at ||
+      Date.parse(entry.starts_at)<=now.getTime() || Date.parse(entry.ends_at)<=Date.parse(entry.starts_at) ||
+      !entry.participants.length) return null;
   const rsvps={...entry.rsvps};
   for (const person of entry.participants) {
     if (person==="alex" || rsvps[person] || !entry.audience.includes(person)) continue;
-    const schedule=knownWorldEntries(records,[person]);
-    rsvps[person]=calendarConflicts(schedule,{...entry,state:"confirmed",participants:[person]}).length ? "declined":"accepted";
+    if (conflicts(records,entry,person)) {
+      rsvps[person]="declined";
+      continue;
+    }
+    if (!policy) continue;
+    const affordability=await policy.affordability?.(person,entry) ?? "unknown";
+    if (affordability==="unaffordable") {
+      rsvps[person]="declined";
+      continue;
+    }
+    const choice=readDecision(await policy.willingness({person,title:entry.title,detail:entry.detail,
+      organizer:entry.organizer,starts_at:entry.starts_at,ends_at:entry.ends_at,affordability},entry).catch(()=>null));
+    if (!choice) continue;
+    let response:CalendarResponse;
+    if (choice.decision==="counter_propose") {
+      response=Date.parse(choice.starts_at)>now.getTime() && !conflicts(records,{...entry,...choice},person)
+        ? choice : "tentative_defer";
+    } else {
+      response=choice.decision==="accept" ? "accepted" : choice.decision==="decline" ? "declined" : "tentative_defer";
+    }
+    rsvps[person]=response;
   }
   const allAccepted=entry.participants.every(person=>entry.audience.includes(person) && rsvps[person]==="accepted");
   if (Object.keys(rsvps).length===Object.keys(entry.rsvps??{}).length && !allAccepted) return null;
   return {...entry,rsvps,state:allAccepted ? "confirmed":"proposed",source:"Fictional calendar RSVPs"};
 }
 
+async function judgeInvitation(input:WillingnessInput,entry:WorldEntry) {
+  const [snapshot,known]=await Promise.all([readCharacterSnapshot(input.person),worldContext([input.person])]);
+  const raw=await generateText("background",[
+    {role:"system",content:"You are deciding how one fictional character responds to an invitation. Available does not mean interested. Consider current energy, commitments, personal tastes and relationship with the organizer. Unknown affordability is not evidence of ability to pay. Do not act for anyone else or claim attendance. Return JSON with decision accept, decline, tentative_defer, or counter_propose with starts_at and ends_at in UTC ISO format."},
+    {role:"user",content:JSON.stringify({invitation:input,activity:snapshot.activity,energy:snapshot.energy,known:known.filter(row=>["relationship","goal","commitment"].includes(row.kind)).slice(0,3),
+      characterContext:input.person==="erika" ? "Coffee-shop worker, enjoys fitness and outdoors, reserved and close to Mia and Bella."
+        : input.person==="bella" ? "Works in jewelry sales, adventurous and sociable, close to Erika and roommates with Mia."
+        : "College student and part-time worker, sociable, close to Erika and roommates with Bella."})},
+  ],140,10000,undefined,"calendar:"+entry.id+":"+entry.revision+":"+input.person,true);
+  return JSON.parse(raw);
+}
+
 const format = new Intl.DateTimeFormat("en-US",{timeZone,dateStyle:"medium",timeStyle:"short"});
 type WorldOps = {
   append:(entry:WorldEntry)=>Promise<WorldEntry[]>;
   publish:(event:WorldEntry,body:string)=>Promise<boolean>;
+  invitationPolicy?:InvitationPolicy;
 };
 
 export async function advanceWorldRecords(records:WorldEntry[],now:Date,ops:WorldOps,notify:boolean) {
@@ -63,7 +126,7 @@ export async function advanceWorldRecords(records:WorldEntry[],now:Date,ops:Worl
   if (hour<9 || hour>=20) return;
   for (const record of records.slice(0,100)) {
     if (record.kind==="event" && record.state==="completed") {
-      const knownParticipants=record.participants.filter(person=>record.audience.includes(person) && record.rsvps?.[person]==="accepted");
+      const knownParticipants=record.participants.filter(person=>person!=="alex" && record.audience.includes(person) && record.rsvps?.[person]==="accepted");
       if (knownParticipants.length>=2) {
         await ops.append({id:await worldId("shared-experience:"+record.id),revision:0,kind:"experience",
           title:record.title,detail:"The calendar records this plan as completed. No individual attendance is inferred.",
@@ -71,7 +134,7 @@ export async function advanceWorldRecords(records:WorldEntry[],now:Date,ops:Worl
           ends_at:record.ends_at,source:"Completed calendar record "+record.id});
       }
     }
-    const next=invitationRevision(record,records,now);
+    const next=await invitationRevision(record,records,now,ops.invitationPolicy);
     if (next) await ops.append(next);
     const occurrence=recurringOccurrence(record,now);
     if (occurrence) {
@@ -115,7 +178,7 @@ export async function advanceWorldCalendar(now = new Date()) {
   const {day,hour}=portlandTime(now);
   if(hour<9 || hour>=20) return;
   const [records,[settings]]=await Promise.all([ownerWorld(),companionDb<{proactive:boolean}[]>("erika_delivery_settings?id=eq.1&select=proactive")]);
-  await advanceWorldRecords(records,now,{append:appendWorld,publish:publishWorldMessage},!!settings?.proactive);
+  await advanceWorldRecords(records,now,{append:entry=>appendWorld(entry,"calendar"),publish:publishWorldMessage,invitationPolicy:{willingness:judgeInvitation}},!!settings?.proactive);
   // At most one independently proposed plan on the eligible weekday.
   if (new Date(day+"T12:00:00Z").getUTCDay()!==2 || hour<15) return;
   const start=nextLocalDate(now.toISOString(),3);
@@ -125,5 +188,5 @@ export async function advanceWorldCalendar(now = new Date()) {
     audience:["bella","mia"],participants:["bella","mia"],organizer:"mia",rsvps:{mia:"accepted"},
     starts_at:start,ends_at:end,source:"Mia’s fictional weekly planning"};
   if (calendarConflicts(knownWorldEntries(records,["mia"]),{...candidate,state:"confirmed"}).length) return;
-  await appendWorld(candidate);
+  await appendWorld(candidate,"calendar");
 }

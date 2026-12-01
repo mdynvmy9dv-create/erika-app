@@ -1,5 +1,5 @@
 import {requireOwner} from "@/lib/owner-auth";
-import {appendWorld,ownerWorld,worldHistory} from "@/lib/shared-world-store";
+import {appendWorld,ownerWorld,worldHistory,WorldValidationError} from "@/lib/shared-world-store";
 import {calendarConflicts,validWorldEntry} from "@/lib/shared-world";
 
 const headers={"Cache-Control":"private, no-store"};
@@ -30,9 +30,10 @@ export async function PUT(request:Request) {
       ...(rescheduled && ["confirmed","proposed"].includes(input.state) ? {state:"proposed" as const,rsvps:{}} : {})};
     const conflicts=calendarConflicts(await ownerWorld(),entry).map(row=>({id:row.id,title:row.title,starts_at:row.starts_at}));
     const [saved]=await appendWorld(entry);
-    if(!saved) return Response.json({error:"This record was edited elsewhere. Reload before saving."},{status:409,headers});
+    if(!saved) return Response.json({error:"The record changed or conflicts with a current activity. Reload before saving."},{status:409,headers});
     return Response.json({entry:saved,conflicts},{headers});
-  } catch {
+  } catch (error) {
+    if (error instanceof WorldValidationError) return Response.json({error:error.message},{status:400,headers});
     return Response.json({error:"Could not save world record."},{status:503,headers});
   }
 }

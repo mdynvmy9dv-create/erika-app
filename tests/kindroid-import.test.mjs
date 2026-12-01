@@ -66,8 +66,7 @@ test("proactive delivery retries without duplicate texts or photo predictions", 
  new Function("require","exports","Deno",code)(name=>{
    if(name.includes("companion-storage"))return storage;
    if(name.includes("photo-download"))return {downloadPhoto:async()=>({bytes:new Uint8Array([137,80,78,71]),contentType:"image/png",extension:"png"})};
-   if(name.includes("wardrobe-store"))return {resolveOutfit:async()=>({occasion:"casual",description:"White tee"})};
-   if(name.includes("visual-environments"))return {getVisualEnvironment:async()=>null};
+   if(name.includes("character-scene"))return {readErikaScene:async()=>({outfit:{occasion:"casual",description:"White tee"},environment:null})};
    if(name.includes("phone-photography"))return phonePhotography;
    if(name.includes("photo-planning"))return {planPhonePhoto:async (character,moment)=>phonePhotography.resolvePhotoPlan(character,moment)};
    if(name.includes("photo-style-store"))return {activePhotoStyle:async()=>"everyday-v2"};

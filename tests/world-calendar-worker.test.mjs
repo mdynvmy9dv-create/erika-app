@@ -17,9 +17,9 @@ test("multi-day private plans, invitations, wardrobe and commitments advance wit
     records.set(entry.id,{...entry,revision:entry.revision+1});
     return [records.get(entry.id)];
   };
-  const ops={append,publish:async (entry,message)=>{posts.set(entry.id+message,message);return true;}};
+  const ops={append,invitationPolicy:{willingness:async()=>({decision:"accept"})},publish:async (entry,message)=>{posts.set(entry.id+message,message);return true;}};
   const date=new Date("2026-11-30T19:00Z");
-  assert.equal(invitationRevision(plan,[plan],date),null);
+  assert.equal(await invitationRevision(plan,[plan],date),null);
   assert.equal(knownWorldEntries([...records.values()],["mia"]).length,0);
   await append({...plan,audience:["alex","erika","bella","mia"]});
   const surprise={...plan,id:"b9197066-cd84-4e1f-9f27-2de37ed83dd2",revision:0,title:"Private gift",kind:"commitment",
@@ -50,4 +50,46 @@ test("recurrence stays at the same Portland wall time over a DST transition",()=
   const weekly={...plan,state:"confirmed",repeat_interval:"weekly",starts_at:"2026-10-31T17:00:00Z",ends_at:"2026-10-31T18:00:00Z"};
   assert.deepEqual(recurringOccurrence(weekly,new Date("2026-11-01T18:00:00Z")),
     {from:"2026-11-07T18:00:00.000Z",to:"2026-11-07T19:00:00.000Z"});
+});
+
+test("willingness is independent of availability and never decides for the owner",async()=>{
+  const now=new Date("2026-11-30T19:00Z");
+  const invite={...plan,audience:["alex","bella","erika","mia"],rsvps:{erika:"accepted"}};
+  const asked=[];
+  const policy={willingness:async input=>{
+    asked.push(input.person);
+    return input.person==="bella" ? {decision:"decline"} :
+      {decision:"counter_propose",starts_at:"2026-12-08T20:00:00Z",ends_at:"2026-12-08T21:00:00Z"};
+  }};
+  const result=await invitationRevision(invite,[invite],now,policy);
+  assert.deepEqual(asked,["bella","mia"]);
+  assert.deepEqual(result.rsvps,{erika:"accepted",bella:"declined",mia:{
+    decision:"counter_propose",starts_at:"2026-12-08T20:00:00Z",ends_at:"2026-12-08T21:00:00Z"}});
+  assert.equal(result.state,"proposed");
+});
+
+test("a hard conflict skips inference and simulated unaffordability stays pluggable",async()=>{
+  const now=new Date("2026-11-30T19:00Z");
+  const invite={...plan,audience:["alex","bella","erika","mia"]};
+  const conflict={...plan,id:"ef7521bf-ea37-46e4-85c7-6f13bbedbb41",state:"current",
+    audience:["bella"],participants:["bella"],rsvps:{},organizer:"bella"};
+  const result=await invitationRevision(invite,[invite,conflict],now,{
+    affordability:async()=> "unaffordable",
+    willingness:async()=>assert.fail("infeasible invitations cannot use the model"),
+  });
+  assert.equal(result.rsvps.bella,"declined");
+  assert.equal(result.rsvps.mia,"declined");
+  assert.equal(result.rsvps.alex,"accepted");
+});
+
+test("deferrals remain proposed and provider failure does not imply consent",async()=>{
+  const now=new Date("2026-11-30T19:00Z");
+  const invite={...plan,audience:["alex","erika","bella","mia"]};
+  const result=await invitationRevision(invite,[invite],now,{willingness:async({person})=>{
+    if (person==="mia") throw Error("provider unavailable");
+    return {decision:"tentative_defer"};
+  }});
+  assert.equal(result.rsvps.bella,"tentative_defer");
+  assert.equal(result.rsvps.mia,undefined);
+  assert.equal(result.state,"proposed");
 });

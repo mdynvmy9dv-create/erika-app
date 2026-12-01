@@ -11,6 +11,13 @@ const field="block w-full rounded-lg bg-neutral-800 p-2";
 const button="rounded-lg border px-3 py-2";
 const labelDate=(date:string)=>new Intl.DateTimeFormat("en-US",{dateStyle:"medium",timeStyle:"short",timeZone:"America/Los_Angeles"}).format(new Date(date));
 
+function responseLabel(entry:WorldEntry,person:WorldPerson) {
+  const response=entry.rsvps?.[person];
+  if (typeof response==="object") return "proposed "+labelDate(response.starts_at);
+  if (response==="tentative_defer") return "tentative";
+  return response ?? (entry.audience.includes(person) ? "awaiting response" : "not informed");
+}
+
 function localInput(date:string|null) {
   if (!date) return "";
   const value=new Date(date);
@@ -115,7 +122,7 @@ export default function WorldCalendar({calendar=false}:{calendar?:boolean}) {
           onChange={e=>setDraft({...draft,[key]:e.target.checked ? [...draft[key],value] : draft[key].filter(old=>old!==value)})}/> {value}</label>)}
       </fieldset>)}
       {draft.participants.includes("alex") && draft.audience.includes("alex") && <label>Alex’s RSVP
-        <select className={field} value={draft.rsvps?.alex??""} onChange={e=>{
+        <select className={field} value={typeof draft.rsvps?.alex==="string" ? draft.rsvps.alex : ""} onChange={e=>{
           const {alex: _previous,...others}=draft.rsvps??{};
           const response=e.target.value;
           setDraft({...draft,rsvps:response==="accepted" || response==="declined" ? {...others,alex:response}:others});
@@ -139,7 +146,7 @@ export default function WorldCalendar({calendar=false}:{calendar?:boolean}) {
           <img src={path} alt={entry.title+" photo "+(index+1)} className="aspect-square w-full rounded-lg object-cover" loading="lazy"/>
         </a>)}</div>
       </details>}
-      {entry.participants.length>0 && <p className="text-sm">{entry.participants.map(person=>person+" · "+(entry.rsvps?.[person]??(entry.audience.includes(person) ? "awaiting response":"not informed"))).join(" / ")}</p>}
+      {entry.participants.length>0 && <p className="text-sm">{entry.participants.map(person=>person+" · "+responseLabel(entry,person)).join(" / ")}</p>}
       <button type="button" className="mr-3 underline" onClick={()=>{setDraft(entry);setHistory([]);}}>Edit</button>
       <button type="button" className="underline" onClick={()=>void refresh(entry.id).catch(()=>setStatus("History unavailable."))}>History</button>
       {history[0]?.id===entry.id && <ul className="space-y-1 py-2">{history.map(old=><li key={old.revision}>

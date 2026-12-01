@@ -3,10 +3,13 @@ export const worldKinds = ["fact","location","event","activity","relationship","
 export const worldStates = ["proposed","confirmed","current","completed","canceled","missed"] as const;
 
 export type WorldPerson = typeof worldPeople[number];
+export type CalendarResponse = "accepted" | "declined" | "tentative_defer" |
+  {decision:"counter_propose"; starts_at:string; ends_at:string};
+
 export type WorldEntry = {
   id:string; revision:number; kind:typeof worldKinds[number]; title:string; detail:string;
   state:typeof worldStates[number]; audience:WorldPerson[]; participants:WorldPerson[];
-  organizer?:WorldPerson|null; rsvps?:Partial<Record<WorldPerson,"accepted"|"declined">>;
+  organizer?:WorldPerson|null; rsvps?:Partial<Record<WorldPerson,CalendarResponse>>;
   repeat_interval?:"daily"|"weekly"|null; occurrence_of?:string|null; action?:"send_follow_up"|null;
   photo_paths?:string[];
   starts_at:string|null; ends_at:string|null; source:string; recorded_at?:string;
@@ -32,7 +35,10 @@ export function validWorldEntry(input:unknown):input is WorldEntry {
       entry.photo_paths.every(path=>typeof path==="string" && /^\/api\/photos\/[a-z0-9_-][a-z0-9_.-]*\.(jpg|jpeg|png|webp)$/i.test(path)))) &&
     (entry.action==null || (entry.action==="send_follow_up" && entry.kind==="commitment" && !!entry.starts_at && entry.audience.includes("alex") && !!entry.organizer)) &&
     (entry.rsvps===undefined || (!!entry.rsvps && !Array.isArray(entry.rsvps) && typeof entry.rsvps==="object" &&
-      Object.entries(entry.rsvps).every(([person,response])=>entry.participants?.includes(person as WorldPerson) && entry.audience.includes(person as WorldPerson) && (response==="accepted" || response==="declined")))) &&
+      Object.entries(entry.rsvps).every(([person,response])=>entry.participants?.includes(person as WorldPerson) && entry.audience.includes(person as WorldPerson) && (response==="accepted" || response==="declined" || (person!=="alex" && (response==="tentative_defer" ||
+        (!!response && typeof response==="object" && response.decision==="counter_propose" &&
+          !!response.starts_at && !!response.ends_at && timestamp(response.starts_at) && timestamp(response.ends_at) &&
+          Date.parse(response.ends_at)>Date.parse(response.starts_at)))))))) &&
     people(entry.participants) && timestamp(entry.starts_at) && timestamp(entry.ends_at) &&
     (!entry.ends_at || (!!entry.starts_at && Date.parse(entry.ends_at)>=Date.parse(entry.starts_at)));
 }

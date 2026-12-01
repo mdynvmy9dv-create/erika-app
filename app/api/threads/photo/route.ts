@@ -1,7 +1,7 @@
 import {personalPhotoQuery} from "@/lib/photo-assessment";
 import {readErikaScene,readSocialScene} from "@/lib/character-scene";
 import {phonePhotoPrompt,resolvePhotoPlan,type PhotoMoment} from "@/lib/phone-photography";
-import {gymOutfitChangeRequested,looksLikePhotoRequest} from "@/lib/photo-request-intent";
+import {looksLikePhotoRequest} from "@/lib/photo-request-intent";
 import {activeCharacterPhoto} from "@/lib/character-photo-identity";
 import {companionDb,companionRpc} from "@/lib/companion-storage";
 import {requireOwner} from "@/lib/owner-auth";
@@ -35,8 +35,8 @@ export async function POST(request:Request) {
     if (!await activeCharacterPhoto(thread)) return Response.json({error:"This character’s photo model is unavailable."},{status:409});
     let moment:PhotoMoment;
     if (thread==="erika") {
-      const {outfit,environment,activity}=await readErikaScene(new Date(),!camera && gymOutfitChangeRequested(message),undefined,camera);
-      moment={request:message,activity,location:environment ? environment.name+". "+environment.description : "",outfit:outfit?.description ?? ""};
+      const {clothing,location,environment,activity}=await readErikaScene(new Date());
+      moment={request:message,activity,location:environment ? environment.name+". "+environment.description : location,outfit:clothing};
     } else {
       const context=await readSocialScene(thread==="bella" ? "Bella" : "Mia");
       moment={request:message,activity:context.activity,location:context.environment?.description ?? context.location,outfit:context.outfit};

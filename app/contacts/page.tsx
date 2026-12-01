@@ -11,7 +11,7 @@ const chat = (name:typeof names[number]) => "/threads?chat="+name.toLowerCase();
 export default async function Contacts({searchParams}:{searchParams:Promise<{person?:string;group?:string}>}) {
   const {person,group} = await searchParams;
   const chosen = names.find(name=>name.toLowerCase()===person);
-  const scene=chosen==="Erika" ? await readErikaScene(new Date(),false,undefined,true).then(scene=>({
+  const scene=chosen==="Erika" ? await readErikaScene(new Date()).then(scene=>({
     location:scene.environment?.name ?? "",outfit:scene.outfit?.description ?? "",activity:scene.activity,
   })).catch(()=>null) : chosen ? await readSocialScene(chosen).catch(()=>null) : null;
   return <main className="chat-shell grouped-screen">

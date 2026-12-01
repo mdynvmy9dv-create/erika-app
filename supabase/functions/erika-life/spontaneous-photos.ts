@@ -28,7 +28,7 @@ export async function queueSpontaneousPhotos(now:Date) {
       const scene=await readErikaScene(now);
       if (scene.outfit?.occasion==="swim") continue;
       const privateMoment=scene.outfit?.occasion==="lounge";
-      moment={request:privateMoment ? "Just the room, no people in frame." : "",activity:scene.activity,location:scene.environment?.description ?? "",outfit:scene.outfit?.description ?? ""};
+      moment={request:privateMoment ? "Just the room, no people in frame." : "",activity:scene.activity,location:scene.environment?.description ?? scene.location,outfit:scene.clothing};
     } else {
       const [share]=await companionDb<{day:string}[]>("erika_character_outreach?character_id=eq."+thread+"&day=eq."+day+"&select=day");
       if (!share) continue;

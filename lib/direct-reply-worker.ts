@@ -4,10 +4,9 @@ import {formatMainTranscript,readMainTranscript} from "./main-conversation.ts";
 import {supportedStagingText} from "./grok-staging.ts";
 import {groundedMessage} from "./grounded-message.ts";
 import {displayableChatText} from "./chat-text.ts";
-import {gymOutfitChangeRequested} from "./photo-request-intent.ts";
 import {conversationPlan,planInstructions} from "./conversation-plan.ts";
 import {textingStyle} from "./chat-style.ts";
-import {phoneUnavailableUntil,saveConversationPlan,worldContext,worldId} from "./shared-world-store.ts";
+import {persistErikaState,phoneUnavailableUntil,saveConversationPlan,worldContext,worldId} from "./shared-world-store.ts";
 import {recallCharacter} from "./character-memory.ts";
 import {readErikaScene} from "./character-scene.ts";
 import { learnOutfitPreference } from "./wardrobe-store.ts";
@@ -25,10 +24,9 @@ import {
   formatWardrobe,
   giftFromUserText,
   loadDiary,
-  loadOrResetState,
+  loadState,
   loadWardrobe,
   patchFromUserText,
-  saveState,
 } from "./erika.ts";
 
 import { recentLife, erikaLifeContext } from "./life-engine.ts";
@@ -64,7 +62,7 @@ export async function resolveDirectReply(requestId:string|null=null) {
     const userText=latest.text;
     const isPlanOrRecall=/\b(?:plan|remember|promis\w*|yesterday|earlier|tomorrow|hike|calendar|cancel|reschedul\w*|wear|closet)\b/i.test(userText);
     const [initialState, diaryRows, initialWardrobe, profile, life, imported, recollections, world, routes, transcript] = await Promise.all([
-      loadOrResetState(),
+      loadState(),
       isPlanOrRecall ? optionalContext("diary",()=>loadDiary(8),[]) : [],
       loadWardrobe(),
       readProfile(),
@@ -93,12 +91,16 @@ export async function resolveDirectReply(requestId:string|null=null) {
     const codePatch = patchFromUserText(userText, wardrobe);
 
     if (Object.keys(codePatch).length) {
-      state = applyPatch(state, codePatch);
-      await saveState(state);
+      const patched = applyPatch(state,codePatch);
+      if (!await persistErikaState(state.updated_at,{...codePatch,scene_at:patched.scene_at})) {
+        await release(new Date());
+        return {type:"deferred" as const};
+      }
+      state=patched;
     }
 
-    const {outfit:wear,environment,activity}=await readErikaScene(new Date(),gymOutfitChangeRequested(userText),state.location,false,true);
-    const outfit = wear?.description ?? clothingLine(state);
+    const {outfit:wear,environment,activity,location,clothing}=await readErikaScene(new Date(),state);
+    const outfit = clothing || clothingLine(state);
 
     const conversationContext = formatMainTranscript(transcript.slice(-7),250).slice(-1500);
     const now = new Date();
@@ -118,7 +120,7 @@ export async function resolveDirectReply(requestId:string|null=null) {
 ${textingStyle}
 As Erika, use familiar affection sparingly and dry humor when it fits. A short "okay babe ❤️" can be the whole reply. Use a second short line if it sounds natural. A casual "thanks" can end the exchange silently.
 You call him ${state.name_for_user}.
-Current location: ${environment ? environment.name + ". " + environment.description : state.location}.
+Current location: ${environment ? environment.name + ". " + environment.description : location}.
 Current scheduled activity: ${activity}.
 You are wearing: ${outfit}.
 Never describe different clothes than that unless he just told you to change.

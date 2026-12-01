@@ -15,6 +15,7 @@ test("two Portland days preserve outfits between changes and record distinct act
     if (String(input).includes("api.weather.gov/gridpoints")) return Response.json({properties:{periods:[
       {startTime:"2026-11-27T00:00:00Z",endTime:"2026-11-30T00:00:00Z",temperature:50,temperatureUnit:"F"}
     ]}});
+    if (String(input).includes("/erika_room_sessions")) return Response.json([]);
     if (init.method === "PATCH") {
       const next = JSON.parse(init.body);
       Object.assign(row,next);

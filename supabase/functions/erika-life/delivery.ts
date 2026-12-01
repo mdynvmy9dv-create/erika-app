@@ -1,8 +1,7 @@
+import {readErikaScene} from "../../../lib/character-scene.ts";
 import {planPhonePhoto} from "../../../lib/photo-planning.ts";
 import {phonePhotoPrompt} from "../../../lib/phone-photography.ts";
 import {activePhotoStyle} from "../../../lib/photo-style-store.ts";
-import {getVisualEnvironment} from "../../../lib/visual-environments.ts";
-import {resolveOutfit} from "../../../lib/wardrobe-store.ts";
 import {downloadPhoto} from "../../../lib/photo-download.ts";
 import {activePhotoConfig} from "../../../lib/photo-model-config.ts";
 import webpush from "npm:web-push@3.6.7";
@@ -81,7 +80,7 @@ async function photo(day:string, state:State, settings:Settings, moment:string) 
   if(state.photo_status==="none"){
     const weekday=new Date(day+"T12:00:00Z").getUTCDay();
     if(weekday!==2 && weekday!==5) return false;
-    const outfit = await resolveOutfit(day).catch(() => null);
+    const {outfit,environment} = await readErikaScene();
     if (outfit && ["swim", "lounge"].includes(outfit.occasion)) return false;
     if(!await claim(day,"photo_status","none",{photo_status:"starting"})) return false;
     try{
@@ -89,7 +88,6 @@ async function photo(day:string, state:State, settings:Settings, moment:string) 
         await claim(day,"photo_status","starting",{photo_status:"failed"});
         return false;
       }
-      const environment = await getVisualEnvironment(outfit).catch(() => null);
       const context={request:"",activity:moment,location:environment?.description ?? "",outfit:outfit?.description ?? ""};
       const [plan,style]=await Promise.all([planPhonePhoto("erika",context,"photo-direction:daily:"+day),activePhotoStyle()]);
       const prompt=phonePhotoPrompt(context,plan,style);

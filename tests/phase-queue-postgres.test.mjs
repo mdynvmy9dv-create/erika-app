@@ -16,6 +16,10 @@ async function fixture(t) {
     create unique index fixture_message_id on public.messages((metadata->>'erika_source_id'))
       where metadata->>'erika_source_id' is not null;
     create table public.erika_diary(summary text,outfit text);
+    create table public.erika_state(id integer primary key,location text,top text,bottom text,underwear text,shoes text);
+    insert into public.erika_state values (1,'home',null,null,null,null);
+    create table public.erika_closet(id integer primary key,current_outfit jsonb);
+    insert into public.erika_closet values (1,'{"description":"Outdoor outfit"}');
     create table public.erika_visual_environments(id text primary key);
     insert into public.erika_visual_environments values ('fixture-room');
   `);
@@ -28,7 +32,7 @@ async function fixture(t) {
     alter table public.erika_social_turns drop constraint erika_social_turns_status_check;
     alter table public.erika_social_turns add constraint erika_social_turns_status_check check(status in ('pending','done','failed','silent'));`);
   for (const file of ["20261201090000_conversation_revision_guards.sql","20261201100000_direct_reply_queue.sql",
-    "20261201100100_activity_outcomes.sql"]) await db.exec(await migration(file));
+    "20261201100100_activity_outcomes.sql","20261201120000_world_room_validation.sql"]) await db.exec(await migration(file));
   return async (sql, params=[]) => (await db.query(sql,params)).rows;
 }
 
@@ -86,4 +90,28 @@ test("scheduled activity completion requires recorded evidence and respects canc
   assert.equal((await q("select erika_close_scheduled_activity($1,1) outcome",[ids[0]]))[0].outcome,"completed");
   assert.equal((await q("select erika_close_scheduled_activity($1,1) outcome",[ids[0]]))[0].outcome,null);
   assert.deepEqual(await q("select character_id,source_key from erika_character_memories"),[{character_id:"erika",source_key:ids[0]}]);
+});
+
+test("room and calendar writes reject incompatible presence and stale revisions",async t=>{
+  const q=await fixture(t);
+  const start=new Date(Date.now()-10*60_000).toISOString();
+  const end=new Date(Date.now()+10*60_000).toISOString();
+  const event={...activity(ids[1],"Fictional meeting","confirmed"),kind:"event",starts_at:start,ends_at:end};
+  const [saved]=await q("select * from erika_confirm_world_schedule($1,0)",[JSON.stringify(event)]);
+  assert.equal(saved.revision,1);
+  assert.deepEqual(await q("select * from erika_confirm_world_schedule($1,0)",[JSON.stringify(event)]),[]);
+  const open=people=>q("select * from erika_open_world_room($1,'fixture-room',$2,'Reading')",[ids[0],people]);
+  assert.deepEqual(await open(["erika"]),[]);
+  assert.deepEqual(await open(["mia","mia"]),[]);
+  const [room]=await open(["mia"]);
+  assert.deepEqual(room.participants,["mia"]);
+  const incompatible={...event,id:ids[2],participants:["mia"],audience:["mia"]};
+  assert.deepEqual(await q("select * from erika_confirm_world_schedule($1,0)",[JSON.stringify(incompatible)]),[]);
+  await q("update erika_room_sessions set ended_at=clock_timestamp() where id=$1",[ids[0]]);
+  await q("update erika_world_revisions set state='canceled' where id=$1",[ids[1]]);
+  assert.equal((await q("select * from erika_open_world_room($1,'fixture-room',array['erika'],'Reading')",[ids[3]])).length,1);
+  assert.deepEqual(await q("update erika_state set location='gym' returning location"),[]);
+  assert.deepEqual(await q("update erika_closet set current_outfit='null'::jsonb returning current_outfit"),[]);
+  await q("update erika_room_sessions set ended_at=clock_timestamp() where id=$1",[ids[3]]);
+  assert.deepEqual(await q("update erika_state set location='gym' returning location"),[{location:"gym"}]);
 });

@@ -2,7 +2,7 @@ import {closeRecordedActivities} from "./activity-outcomes.ts";
 import {directQueueEnabled} from "./direct-queue-policy.ts";
 import {conversationRevision,optionalContext} from "./conversation-revision.ts";
 import {companionRpc} from "./companion-storage.ts";
-import {scheduledActivity,worldContext} from "./shared-world-store.ts";
+import {finishWorldLife,scheduledActivity,worldContext} from "./shared-world-store.ts";
 import {characterAudience} from "./shared-world.ts";
 import {establishRoutinePlaces} from "./visual-environments.ts";
 import {memoriesFromSharedExchange,recallCharacter} from "./character-memory.ts";
@@ -29,7 +29,7 @@ export type LifeEvent = {day:string; created_at?:string; task:Phase; content:Eve
 const phases:Phase[] = ["background","social","memory"];
 const canon = "Preserve established events and the supplied character profile. Never invent actions, attendance, dialogue or commitments for Alex. A schedule does not establish an experience. Keep ordinary days ordinary.";
 const instructions:Record<Phase,string> = {
-  background:'Continue a plan from the prior days when appropriate. Choose a plausible activity for today. Use past preferences as tentative context. Revisit an interest when it fits and occasionally try something new. Return JSON with string fields activity, mood, energy, nextPlan. Include occasion (casual, work, gym, swim, lounge, or evening) and weather (warm, cool, wet, or empty if weather is unknown). Set busy to true only for a genuinely occupied activity such as being in a meeting, yoga class, or on a hike. Add outreach when there is a natural reason for Erika to initiate a short text to Alex, such as sharing an experience, affection, or proposing a plan. Add photoMoment only for an occasional non-explicit, everyday moment that would be worth sharing.',
+  background:'Continue a plan from the prior days when appropriate. Choose a plausible activity for today. Use past preferences as tentative context. Revisit an interest when it fits and occasionally try something new. Return JSON with string fields activity, mood, energy, nextPlan. These fields describe only fictional character state and proposals. Never invent Alex’s presence, actions, words, or commitments. Include occasion (casual, work, gym, swim, lounge, or evening) and weather (warm, cool, wet, or empty if weather is unknown). Set busy to true only for a genuinely occupied activity such as being in a meeting, yoga class, or on a hike. Add outreach when there is a natural reason for Erika to initiate a short text to Alex, such as sharing an experience, affection, or proposing a plan. Add photoMoment only for an occasional non-explicit, everyday moment that would be worth sharing.',
   social:'Write a short fictional conversation among Erika, Bella or Mia in their shared group thread, using only the shared history and public character facts in the context. Alex does not participate. A character can tell friends about an ordinary new experience from their own schedule. Never invent that they know private discussions. Include all three characters as speakers so each receives the exchange. Each person has independent interests and may agree or disagree. Return JSON with topic, turns (2 to 8 objects, each with speaker and text), and outcome. Carry open plans forward.',
   memory:'Using only the supplied events and chat excerpts, record one concrete new fact worth recalling. Treat plans as tentative. Do not repeat a fact already present in memory. If nothing new is worth recording, return JSON with fact set to null and participants set to an empty array. Otherwise return JSON with fact and participants (an array of names). If Erika’s own choice or reaction supports a new preference, include preference with subject, tendency (likes, dislikes, or curious), and evidence from the events. Leave it out when evidence is weak. A preference is provisional and does not supersede the character profile.',
 };
@@ -185,7 +185,7 @@ export async function advanceLife(now=new Date(), allowed?: Selection | Partial<
       if(!failed.ok) throw Error("Could not record worker failure");
       throw error;
     }
-    const saved=await companionRpc<boolean>("erika_finish_life_revision",{
+    const saved=await finishWorldLife({
       expected,event_day:day,event_task:phase,owned_at:lease.created_at,body:content,plans,
       recollections:phase==="social" && "turns" in content ? memoriesFromSharedExchange(day,content.turns) : [],
     });

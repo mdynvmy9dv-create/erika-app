@@ -1,4 +1,5 @@
 import {clothingActivity, portlandOutfitWeather} from "./wardrobe-routine.ts";
+import {persistClosetRevision,activeRoom,WorldValidationError} from "./shared-world-store.ts";
 import {companionDb} from "./companion-storage.ts";
 import {chooseOutfit, type Closet, type Wear} from "./wardrobe.ts";
 
@@ -11,11 +12,21 @@ export async function readCloset() {
 }
 
 export async function reviseCloset(revision: number, patch: Partial<Omit<ClosetRow, "revision">>) {
-  const [row] = await companionDb<ClosetRow[]>(path + "&revision=eq." + revision, {
-    method:"PATCH", headers:{Prefer:"return=representation"},
-    body:JSON.stringify({...patch, revision: revision + 1}),
-  });
-  return row;
+  if (patch.current_outfit) {
+    const current=await readCloset();
+    if (!current || current.revision!==revision) return;
+    const outfit=patch.current_outfit;
+    const owned=(patch.catalog ?? current.catalog).items.filter(item=>item.approved && item.occasions.includes(outfit.occasion));
+    const worn=outfit.items.map(id=>owned.find(item=>item.id===id));
+    const garments=worn.filter(item=>item && ["dress","top","bottom"].includes(item.slot));
+    const complete=garments.length===1 && garments[0]?.slot==="dress" ||
+      garments.length===2 && garments.some(item=>item?.slot==="top") && garments.some(item=>item?.slot==="bottom");
+    if (!complete || new Set(outfit.items).size!==outfit.items.length || worn.some(item=>!item) ||
+        (current.current_outfit && current.current_outfit.day>outfit.day))
+      throw new WorldValidationError("Invalid equipped outfit");
+    if (await activeRoom("erika")) return current;
+  }
+  return persistClosetRevision<ClosetRow>(revision,patch);
 }
 
 export async function resolveOutfit(day: string, occasion: Wear["occasion"] = "casual", weather = "", change = false, automatic?: {now:Date; reason:string}) {
@@ -81,14 +92,4 @@ export async function learnOutfitPreference(wear: Wear, reply: string) {
 
 export async function recentOutfits() {
   return companionDb<{changed_at:string;outfit:Wear}[]>("erika_outfit_history?select=changed_at,outfit&order=revision.desc&limit=40");
-}
-
-
-export async function requestedGymOutfit(now=new Date()) {
-  const {day}=clothingActivity(now);
-  const current=(await readCloset())?.current_outfit;
-  if (current?.day===day && current.occasion==="gym" && !/\b(?:boots?|heels?|slippers?)\b/i.test(current.description)) return current;
-  const weather=await portlandOutfitWeather(now);
-  const wear=await resolveOutfit(day,"gym",weather,true) ?? (weather ? await resolveOutfit(day,"gym","",true) : null);
-  return wear?.occasion==="gym" ? wear : null;
 }

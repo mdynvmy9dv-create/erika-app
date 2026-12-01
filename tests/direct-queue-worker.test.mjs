@@ -35,7 +35,7 @@ async function workerFixture(t,mode) {
       ]);
       if (endpoint==="erika_state") return Response.json([{scene_at:new Date().toISOString(),location:"Fixture home",name_for_user:"Alex",top:"Shirt",bottom:"Jeans"}]);
       if (endpoint==="erika_diary") return new Response(null,{status:503});
-      if (["erika_wardrobe","erika_profile","erika_imported_memories","erika_character_memories","erika_visual_environments","erika_life_events"].includes(endpoint)) return Response.json([]);
+      if (["erika_room_sessions","erika_wardrobe","erika_profile","erika_imported_memories","erika_character_memories","erika_visual_environments","erika_life_events"].includes(endpoint)) return Response.json([]);
       if (endpoint==="erika_closet") return Response.json([{current_outfit:{...clothingActivity(new Date()),description:"Shirt and jeans"}}]);
       if (endpoint==="erika_model_routes") return Response.json([{task:"direct",provider:"xai",model:"grok-4.3"}]);
       if (["erika_start_direct_attempt","erika_reserve_text","erika_settle_text","erika_finish_queued_direct"].includes(endpoint)) return Response.json(true);

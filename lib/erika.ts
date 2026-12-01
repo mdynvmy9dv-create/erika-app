@@ -254,34 +254,6 @@ export async function loadState(): Promise<ErikaState> {
   return rows[0] as ErikaState;
 }
 
-export async function saveState(state: ErikaState) {
-  const response = await fetch(`${SUPABASE_URL}/rest/v1/erika_state?id=eq.1`, {
-    method: "PATCH",
-    headers: {
-      ...(await supabaseHeaders()),
-      Prefer: "return=representation",
-    },
-    body: JSON.stringify({
-      location: state.location,
-      top: state.top,
-      bottom: state.bottom,
-      underwear: state.underwear,
-      shoes: state.shoes,
-      pose: state.pose,
-      name_for_user: state.name_for_user,
-      last_photo_url: state.last_photo_url,
-      scene_at: state.scene_at,
-      updated_at: new Date().toISOString(),
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error("SAVE STATE ERROR:", errorText);
-    throw new Error("Could not save Erika state");
-  }
-}
-
 export async function addDiary(summary: string, outfit: string) {
   const response = await fetch(`${SUPABASE_URL}/rest/v1/erika_diary`, {
     method: "POST",
@@ -353,21 +325,4 @@ export async function addWardrobeItem(slot: WardrobeItem["slot"], name: string) 
 export function formatWardrobe(items: WardrobeItem[]) {
   if (!items.length) return "(empty closet)";
   return items.map((item) => `- ${item.slot}: ${item.name}`).join("\n");
-}
-
-export async function loadOrResetState(): Promise<ErikaState> {
-  let state = await loadState();
-
-  if (sceneIsStale(state)) {
-    const preset = presetForNow();
-    state = applyPatch(state, preset);
-    await saveState(state);
-    await addDiary(
-      "Time passed, so she got dressed for the time of day.",
-      clothingLine(state)
-    );
-    console.log("CLOCK DRESSED ERIKA:", clothingLine(state));
-  }
-
-  return state;
 }

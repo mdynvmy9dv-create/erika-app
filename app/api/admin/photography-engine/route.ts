@@ -54,8 +54,8 @@ export async function POST(request:Request) {
     const character=input.character;
     const token=process.env.REPLICATE_API_TOKEN;
     if (!token) return fail("Replicate schema access is unavailable.",503);
-    const context=character==="erika" ? await readErikaScene(new Date(),false,undefined,true) : await readSocialScene(character==="bella" ? "Bella" : "Mia");
-    const outfit=typeof context.outfit==="string" ? context.outfit : context.outfit?.description ?? "";
+    const context=character==="erika" ? await readErikaScene(new Date()) : await readSocialScene(character==="bella" ? "Bella" : "Mia");
+    const outfit=context.clothing;
     const moment={request:ownerRequest,activity:context.activity,location:context.environment?.description ??
       ("location" in context ? context.location : ""),outfit};
     const eventId=input.useGrok===true && typeof input.id==="string" && /^[a-f0-9-]{36}$/.test(input.id)

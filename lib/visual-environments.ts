@@ -9,6 +9,7 @@ export function environmentId(occasion:Wear["occasion"] | undefined, activity?:s
   if (occasion === "work") return "workplace";
   if (occasion === "gym") return "gym";
   const place = location?.trim().toLowerCase().replaceAll(" ","-");
+  if (place === "home") return "apartment";
   if (place && ["apartment","bedroom","bathroom","living-room","kitchen","gym","workplace","car","neighborhood"].includes(place)) return place;
   if (occasion === "lounge") return /bedtime|sleep/i.test(activity ?? "") ? "bedroom" : "living-room";
   if (occasion === "casual") return "neighborhood";
@@ -18,7 +19,11 @@ export function environmentId(occasion:Wear["occasion"] | undefined, activity?:s
 export async function getVisualEnvironment(outfit:Wear|null, location?:string) {
   const id = environmentId(outfit?.occasion,outfit?.reason,location);
   if (!id) return null;
-  const [row] = await companionDb<VisualEnvironment[]>(environments+"?id=eq."+id+"&select=id,name,description,revision");
+  return getEnvironmentById(id);
+}
+
+export async function getEnvironmentById(id:string) {
+  const [row] = await companionDb<VisualEnvironment[]>(environments+"?id=eq."+encodeURIComponent(id)+"&select=id,name,description,revision");
   return row ?? null;
 }
 
