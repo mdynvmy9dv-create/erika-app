@@ -1,0 +1,196 @@
+name: Erika Feature Preview E2E
+
+on:
+  push:
+    branches: [feat/phase-01-02a-reliability-latency]
+    paths: [.github/workflows/erika-feature-preview-e2e.yml]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: erika-phase-feature-e2e
+  cancel-in-progress: false
+
+jobs:
+  staging:
+    if: github.ref == 'refs/heads/feat/phase-01-02a-reliability-latency' && github.repository == 'mdynvmy9dv-create/erika-app'
+    runs-on: ubuntu-24.04
+    environment: staging-e2e
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify isolated synthetic fixtures
+        run: |
+          python3 tests/staging-test-policy.test.py
+          node --test tests/photography-engine.test.mjs tests/phone-photography.test.mjs tests/photo-assessment.test.mjs tests/social-reply-retry.test.mjs tests/requested-photo-worker.test.mjs tests/independent-life.test.mjs
+      - name: Install WebKit for viewer regression
+        run: |
+          python3 -m venv "$RUNNER_TEMP/erika-browser"
+          "$RUNNER_TEMP/erika-browser/bin/pip" -q install playwright==1.51.0
+          "$RUNNER_TEMP/erika-browser/bin/playwright" install --with-deps webkit
+      - name: Check protected staging and private media
+        env:
+          OWNER_PASSWORD: ${{ secrets.ERIKA_E2E_OWNER_PASSWORD }}
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/erika-browser/bin/python" - <<'PY'
+          import base64, json, os, time, urllib.request, urllib.error, urllib.parse, re
+
+          import sys
+          sys.path.insert(0,"scripts")
+          from importlib import import_module
+          from staging_test_policy import permitted_staging_request
+          verify_viewer_save = import_module("verify-viewer-save").verify_viewer_save
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *args, **kwargs):
+                  return None
+
+          base = None
+          http = urllib.request.build_opener(NoRedirect)
+          def request(url, headers, body=None):
+              if body is not None and (not base or not permitted_staging_request(base, url, "POST", check_session=True)):
+                  raise SystemExit("Blocked staging write in verification")
+              req = urllib.request.Request(url, data=body if isinstance(body,bytes) else None if body is None else json.dumps(body).encode(),
+                  headers={"Content-Type": "application/json", **headers})
+              try:
+                  with http.open(req, timeout=42) as res:
+                      return res.status, res.headers, res.read(8_500_000)
+              except urllib.error.HTTPError as res:
+                  return res.code, res.headers, b""
+              except Exception:
+                  raise SystemExit("Network request failed") from None
+
+          base = "https://erika-4n2fbous2-erika-app.vercel.app"
+          print("Read-only feature regression for e54a898 on " + base)
+
+          password = os.environ.get("OWNER_PASSWORD")
+          if not password:
+              raise SystemExit("Missing GitHub staging-e2e owner secret")
+          if not os.environ.get("ACTIONS_ID_TOKEN_REQUEST_URL") or not os.environ.get("ACTIONS_ID_TOKEN_REQUEST_TOKEN"):
+              raise SystemExit("Missing GitHub Actions OIDC permission")
+          status, _, data = request(os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"],
+              {"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
+          if status != 200:
+              raise SystemExit(f"GitHub OIDC request failed ({status})")
+          token = json.loads(data)["value"]
+          oidc = {"x-vercel-trusted-oidc-idp-token": token}
+          auth = {**oidc, "Authorization": "Basic " + base64.b64encode(("erika:" + password).encode()).decode()}
+          status, headers, _ = request(base + "/api/inbox", oidc)
+          if status != 401 or "vercel.com" in headers.get("Location", ""):
+              raise SystemExit(f"Owner-only request expected 401, got {status}")
+          def api(path):
+              status, headers, data = request(base + path, auth)
+              if not 200 <= status < 300 or "application/json" not in headers.get("Content-Type", ""):
+                  raise SystemExit(f"{path.split('?')[0]} failed ({status})")
+              return json.loads(data)
+          api("/api/inbox")
+          photography_engine = api("/api/admin/photography-engine")
+          if len(photography_engine["profiles"]) != 11:
+              raise SystemExit("Photography profile catalog did not load")
+          print("Owner photography engine profiles and revision state verified")
+          photo_report = api("/api/admin/photo-diagnostics")
+          if photo_report["provider"] != "Replicate" or {row["character"] for row in photo_report["models"]} != {"erika","bella","mia"}:
+              raise SystemExit("Owner photography diagnostics did not resolve all three identities")
+          for row in photo_report["models"]:
+              if not row["available"] or not row["checker"]["supported"]:
+                  raise SystemExit("The pinned model checker schema was unavailable")
+              checker = row["checker"]
+              expected = checker["default"] if checker["application"] == "inherited" else checker["application"]
+              if expected not in ("enabled","disabled") or checker["effective"] != expected:
+                  raise SystemExit("Effective checker setting did not match the pinned model and app configuration")
+          print("Owner photography diagnostics verified pinned model schemas for all three identities")
+          study_path = "/api/admin/photo-diagnostics?study=engine"
+          if request(base + study_path, oidc)[0] != 401:
+              raise SystemExit("Owner-only study did not enforce the owner gate")
+          study = api(study_path)["jobs"]
+          if not study or any(row["purpose"] != "assessment" or not row["studyFixture"] for row in study):
+              raise SystemExit("Private photography study was missing its isolated fixture records")
+          if not {"baseline", "candidate"}.issubset({row["assessmentCase"].split("-")[-2] for row in study}):
+              raise SystemExit("The photography study did not return both comparison groups")
+          print("GitHub OIDC and Erika owner authentication passed")
+          form = urllib.parse.urlencode({"username":"erika","password":password,"next":"/threads"}).encode()
+          form_headers = {**oidc,"Origin":base,"Content-Type":"application/x-www-form-urlencoded"}
+          status, headers, _ = request(base + "/auth/owner",form_headers,form)
+          cookie = headers.get("Set-Cookie","")
+          if status != 303 or headers.get("Location") != "/threads" or "Max-Age=1209600" not in cookie:
+              raise SystemExit("Preview sign-in did not issue the expected persistent session")
+          if not all(flag in cookie for flag in ("Secure","HttpOnly","SameSite=Strict","Path=/")):
+              raise SystemExit("Owner cookie security attributes were missing")
+          cookie_auth = {**oidc,"Cookie":cookie.split(";",1)[0]}
+          for path in ("/api/inbox","/api/messages?page=recent","/api/threads?thread=bella",
+                       "/api/threads?thread=mia","/api/threads?thread=group"):
+              if request(base + path,cookie_auth)[0] != 200:
+                  raise SystemExit("Owner cookie did not authenticate a conversation")
+          verify_viewer_save(base, oidc, cookie.split(";",1)[0])
+          for thread in ("bella","mia","group"):
+              endpoint = "/api/threads?thread=" + thread
+              if request(base + endpoint + "&before=invalid",cookie_auth)[0] != 400:
+                  raise SystemExit("Invalid conversation cursor was accepted")
+              turns = api(endpoint)["turns"]
+              if turns:
+                  newest = turns[-1]
+                  before = urllib.parse.quote(newest["created_at"] + "|" + newest["id"],safe="")
+                  older = api(endpoint + "&before=" + before)["turns"]
+                  if len(older) > 30 or any(turn["id"] == newest["id"] for turn in older):
+                      raise SystemExit("Earlier social thread messages repeated the cursor boundary")
+          print("Earlier messages endpoints verified in Bella, Mia and group threads")
+          status, headers, _ = request(base + "/auth/logout",{**cookie_auth,"Origin":base},b"")
+          if status != 303 or "Max-Age=0" not in headers.get("Set-Cookie",""):
+              raise SystemExit("Preview sign-out did not expire the owner cookie")
+          print("Persistent sign-in, authenticated reads in all four conversations, and sign-out passed")
+          def receipt(check):
+              print(check)
+
+          results = api("/api/admin/photo-comparisons")["comparisons"]
+          expected = {(t,s) for t in ("erika","bella","mia") for s in ("everyday-v1","everyday-v2")}
+          rows = [r for r in results if (r["thread"],r["comparison_label"]) in expected]
+          if len(rows) != 6 or any(r["status"] != "done" for r in rows):
+              raise SystemExit("The six approved comparison jobs are not complete")
+          gallery_ids = {r["id"] for r in api("/api/threads/photo")["photos"]}
+          assessments = [r for r in photo_report["jobs"] if r["purpose"] == "assessment"]
+          for row in assessments:
+              personal_path = "/api/messages?page=recent" if row["character"] == "erika" else "/api/threads?thread=" + row["character"]
+              if row["id"] in gallery_ids or any(p["id"] == row["id"] for p in api(personal_path)["photos"]):
+                  raise SystemExit("Assessment leaked into personal media")
+              if row["image"]:
+                  result = api("/api/admin/photo-diagnostics?job=" + row["id"])
+                  pixels = result["outputDimensions"]
+                  if not pixels or min(pixels["width"],pixels["height"]) < 1:
+                      raise SystemExit("Private assessment original dimensions were unavailable")
+                  print(f'Private {row["character"]} assessment original {pixels["width"]} x {pixels["height"]}')
+          if assessments:
+              print("Controlled photo records are isolated from personal media")
+
+          for thread in ("erika","bella","mia"):
+              path = "/api/messages?page=recent" if thread == "erika" else "/api/threads?thread=" + thread
+              thread_ids = {r["id"] for r in api(path)["photos"]}
+              for row in [r for r in rows if r["thread"] == thread]:
+                  path = row.get("image_path")
+                  if row["id"] not in gallery_ids or row["id"] not in thread_ids or not path or not path.startswith("/api/photos/") or "/" in path[12:] or "?" in path:
+                      raise SystemExit("A comparison is missing from its conversation or gallery")
+                  for suffix in ("","?thumb=1"):
+                      status, headers, _ = request(base + path + suffix, auth)
+                      if status != 200 or not headers.get("Content-Type", "").startswith("image/"):
+                          raise SystemExit(f"Comparison private image failed ({status})")
+                      if request(base + path + suffix, oidc)[0] != 401:
+                          raise SystemExit("Comparison photo owner gate was not enforced")
+          receipt("Six comparison images and thumbnails verified in private Studio, chat and gallery")
+
+          settings = api("/api/admin/photo-comparisons")["settings"]
+          if not settings["auto_requested_photos"]:
+              raise SystemExit("Automatic requested photo setting was not active")
+          caps = settings["spontaneous_photo_policy"]["byCharacter"]
+          if any(not isinstance(cap,int) or not 0 <= cap <= 3 for cap in caps.values()):
+              raise SystemExit("Invalid spontaneous photo cap")
+          if request(base + "/admin/studio", auth)[0] != 200:
+              raise SystemExit("Owner Appearance Studio page was unavailable")
+          receipt("Phase 2 final owner Studio and authorized photo preferences loaded")
+
+          PY
