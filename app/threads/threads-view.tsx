@@ -79,7 +79,7 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
     }
     const check = ()=>void refresh();
     check();
-    const interval = setInterval(check,thread ? 2000 : 3000);
+    const interval = setInterval(check,thread ? 2000 : 12000);
     window.addEventListener("focus",check);
     window.addEventListener("online",check);
     document.addEventListener("visibilitychange",check);
@@ -298,10 +298,6 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
           {!turn.initiated_by_character && <div><p className="chat-bubble chat-outgoing">{turn.message}</p><time className="block text-right text-[10px] text-[var(--hint)]" dateTime={at}>{clock(at)}</time></div>}
           {turn.reply && <>{thread==="group" && <div className="flex items-center gap-2 px-1 text-xs font-semibold text-[var(--hint)]"><span className="group-speaker"><ContactAvatar name={turn.speaker}/></span>{turn.speaker}</div>}
             <p className="chat-bubble chat-incoming">{turn.reply}</p></>}
-          {turn.status==="pending" && turn.id!==pending?.id && !turn.initiated_by_character &&
-            <p className="text-right text-xs text-[var(--hint)]">
-              {socialReplyProgress(turn,timelineNow)==="scheduled" ? "Reply scheduled" : "Waiting for reply"}
-            </p>}
           {turn.status==="failed" && <div className="flex justify-end gap-2 text-xs text-[var(--hint)]">
             <span>{turn.failure_code==="budget_or_duplicate" ? "Text allowance unavailable. Your message is saved." : "Your message is saved. The reply couldn’t load."}</span>
             {allowReplyRetry && !turn.initiated_by_character && turn.failure_code==="budget_or_duplicate" &&

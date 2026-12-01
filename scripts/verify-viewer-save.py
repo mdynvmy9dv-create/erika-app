@@ -1,4 +1,6 @@
 from urllib.parse import urlsplit
+from pathlib import Path
+import os
 
 from playwright.sync_api import expect, sync_playwright
 from staging_test_policy import permitted_staging_request
@@ -33,6 +35,21 @@ def verify_viewer_save(base, oidc, signed_cookie):
             route.abort()
 
         context.route("**/*", isolated_route)
+        preview = context.new_page()
+        startup_api = []
+        preview.on("request", lambda req: startup_api.append(urlsplit(req.url).path)
+                   if urlsplit(req.url).path.startswith("/api/") else None)
+        for width, height in ((375, 667), (390, 844), (430, 932)):
+            preview.set_viewport_size({"width": width, "height": height})
+            response = preview.goto(base + "/home-preview", wait_until="networkidle")
+            assert response and response.ok
+            expect(preview.get_by_role("navigation", name="Applications")).to_be_visible()
+            assert preview.evaluate("document.documentElement.scrollWidth === innerWidth")
+            if width == 390:
+                preview.screenshot(path=str(Path(os.environ["RUNNER_TEMP"]) / "erika-home-screen.png"))
+        assert not startup_api, startup_api
+        print("Phone preview rendered at three iPhone sizes with zero application API requests.")
+        preview.close()
         page = context.new_page()
         page.add_init_script("""
             window.savedPhotoSizes = [];

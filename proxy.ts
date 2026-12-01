@@ -32,5 +32,5 @@ export function proxy(request: Request) {
 }
 
 export const config = {
-  matcher: ["/", "/admin/:path*", "/photos", "/history", "/threads", "/calls", "/settings", "/contacts", "/api/:path*", "/app/api/:path*"],
+  matcher: ["/", "/home-preview", "/admin/:path*", "/photos", "/history", "/threads", "/calls", "/settings", "/contacts", "/api/:path*", "/app/api/:path*"],
 };
