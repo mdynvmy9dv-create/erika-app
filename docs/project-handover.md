@@ -97,3 +97,4 @@
 ### Grok photography engine
 
 - [Implementation and audit](photography-engine.md) covers the new model-independent compiler, Grok scene contract, Replicate validation, private Studio profile drafts and rollback. Canadian staging keeps the approved baseline as its active pipeline pending owner review. The new staging allowance is $17.
+- Worker 64 and [authenticated exact-build verification](https://github.com/mdynvmy9dv-create/erika-app/actions/runs/46551454382) validated the initial engine rollout. All 12 live Grok dry runs matched the baseline pin, seed and non-prompt parameters. They settled $0.0069778 in planning with zero image submissions. The Replicate model pages identify H100 hardware for each pin and the provider lists $0.001525 per second. Twelve isolated baseline/candidate renders were admitted after the dry-run verification. The approved baseline pointer is null and no experimental revision was activated.

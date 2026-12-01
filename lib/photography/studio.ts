@@ -1,10 +1,12 @@
-import {activeCharacterPhoto} from "../character-photo-identity.ts";
+import {activeCharacterPhoto,photoCharacters} from "../character-photo-identity.ts";
 import {companionDb} from "../companion-storage.ts";
 import type {Photographer,PhotoMoment} from "../phone-photography.ts";
+import {erikaPhotoPrediction} from "../erika-photo.ts";
+import {phonePhotoPrompt,resolvePhotoPlan} from "../phone-photography.ts";
 import {activePhotoStyle} from "../photo-style-store.ts";
 import {preparePhotograph} from "./engine.ts";
 import {directPhotoWithGrok} from "./grok.ts";
-import {parseEngineConfig,type EngineConfig} from "./profiles.ts";
+import {applyProfileParameters,parseEngineConfig,photoProfileIds,resolveProfile,type EngineConfig} from "./profiles.ts";
 import {loadReplicateInputSchema,replicatePhotoPayload} from "./replicate.ts";
 import type {GrokPhotoScene} from "./scene.ts";
 
@@ -26,6 +28,19 @@ export async function activeEngineRevision() {
   return revision;
 }
 
+export async function validateEngineRevision(config:EngineConfig,token:string) {
+  await Promise.all(photoCharacters.map(async character=>{
+    const identity=await activeCharacterPhoto(character);
+    if (!identity) throw Error("The approved identity is unavailable.");
+    const schema=await loadReplicateInputSchema(identity.model,identity.version,token);
+    const probe=preparePhotograph(character,{request:"",activity:"",location:"",outfit:""},identity);
+    for (const id of photoProfileIds) {
+      const profile=resolveProfile(id,character,config);
+      replicatePhotoPayload({...probe,identity:applyProfileParameters(identity,profile.parameters)},schema);
+    }
+  }));
+}
+
 export async function previewPhotograph(character:Photographer,moment:PhotoMoment,token:string,config:EngineConfig={},
     options:{eventId?:string;draft?:GrokPhotoScene;seed?:number}={}) {
   const [identity,style]=await Promise.all([activeCharacterPhoto(character),activePhotoStyle()]);
@@ -36,6 +51,10 @@ export async function previewPhotograph(character:Photographer,moment:PhotoMomen
   ]);
   const prepared=preparePhotograph(character,moment,identity,draft,config,style);
   const payload=replicatePhotoPayload(prepared,schema,options.seed);
-  return {request:moment.request,character,profile:prepared.profile,plan:prepared.scene.plan,subjects:prepared.scene.subjects,
+  const baselinePlan=resolvePhotoPlan(character,moment,draft?.plan);
+  const baseline=erikaPhotoPrediction(phonePhotoPrompt(moment,baselinePlan,style),
+    {...identity,parameters:{...identity.parameters,...(options.seed!==undefined ? {seed:options.seed} : {})}},true,
+    baselinePlan.subject==="character");
+  return {baseline,request:moment.request,character,profile:prepared.profile,plan:prepared.scene.plan,subjects:prepared.scene.subjects,
     model:identity.model,trigger:identity.trigger,style,structured:draft ?? null,payload,renderEnabled:false as const};
 }

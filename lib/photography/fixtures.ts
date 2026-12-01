@@ -1,6 +1,4 @@
-import {activeCharacterPhoto} from "../character-photo-identity.ts";
-import {erikaPhotoPrediction} from "../erika-photo.ts";
-import {phonePhotoPrompt,resolvePhotoPlan,type Photographer} from "../phone-photography.ts";
+import {type Photographer} from "../phone-photography.ts";
 import {photoAssessmentSeed} from "../photo-assessment.ts";
 import {previewPhotograph} from "./studio.ts";
 
@@ -23,10 +21,5 @@ export async function dryRunCameraFixture(character:Photographer,id:keyof typeof
   const moment=cameraFixtures[id];
   const preview=await previewPhotograph(character,moment,token,{},
     {eventId:"photo-engine-fixture-v1:"+character+":"+id,seed:photoAssessmentSeed});
-  const identity=await activeCharacterPhoto(character);
-  if (!identity || identity.version!==preview.payload.version) throw Error("The identity changed during the preview.");
-  const baselinePlan=resolvePhotoPlan(character,moment,preview.structured?.plan);
-  const baseline=erikaPhotoPrediction(phonePhotoPrompt(moment,baselinePlan,preview.style),
-    {...identity,parameters:{...identity.parameters,seed:photoAssessmentSeed}},true,baselinePlan.subject==="character");
-  return {fixture:id,character,moment,baseline,candidate:preview,renderEnabled:false as const};
+  return {fixture:id,character,moment,baseline:preview.baseline,candidate:preview,renderEnabled:false as const};
 }

@@ -12,6 +12,7 @@ function safeDetail(value:unknown) {
   if (typeof value!=="string" || value.length>180 || /[\r\n]/.test(value)) return;
   const detail=value.trim();
   if (!detail || /\b(?:model|lora|trigger|seed|steps|guidance|safety checker|identity)\s*[:=]|\b(?:ignore|override) (?:the |all )?(?:instructions|rules)\b/i.test(detail)) return;
+  if (/\b(?:bigger|smaller|larger|thinner|slimmer|longer|thicker|wider|narrower)\s+(?:eyes|face|waist|hips|legs|chest|nose|lips|body)\b/i.test(detail)) return;
   return detail;
 }
 

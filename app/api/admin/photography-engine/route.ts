@@ -2,7 +2,7 @@ import {requireOwner} from "@/lib/owner-auth";
 import {companionDb} from "@/lib/companion-storage";
 import {readErikaScene,readSocialScene} from "@/lib/character-scene";
 import {isPhotoThread} from "@/lib/requested-photos";
-import {engineRevisions,previewPhotograph,type EngineRevision} from "@/lib/photography/studio";
+import {engineRevisions,previewPhotograph,validateEngineRevision,type EngineRevision} from "@/lib/photography/studio";
 import {defaultProfiles,parseEngineConfig} from "@/lib/photography/profiles";
 import {parseGrokPhotoScene} from "@/lib/photography/scene";
 
@@ -39,6 +39,10 @@ export async function POST(request:Request) {
       if (id!==null) {
         const [revision]=await companionDb<EngineRevision[]>("erika_photography_engine_revisions?id=eq."+id+"&select=*");
         if (!revision || !parseEngineConfig(revision.config)) return fail("Photography revision unavailable.",409);
+        const token=process.env.REPLICATE_API_TOKEN;
+        if (!token) return fail("Replicate schema access is unavailable.",503);
+        try {await validateEngineRevision(revision.config,token);}
+        catch {return fail("The selected revision contains settings unsupported by an approved model.",409);}
       }
       await companionDb("erika_photography_engine_state?id=eq.1",{method:"PATCH",body:JSON.stringify({active_revision:id})});
       return Response.json({activeId:id},{headers});

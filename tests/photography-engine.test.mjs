@@ -7,7 +7,7 @@ import {replicatePhotoPayload} from "../lib/photography/replicate.ts";
 import {parseGrokPhotoScene} from "../lib/photography/scene.ts";
 
 const changes={camera:"rear",framing:"wide",subject:"character",pose:"side profile",
-  clothing:"Purple coat",location:"unrelated store",environment:"A new turquoise wall",steps:99,identity:"A different person"};
+  clothing:"Purple coat",location:"unrelated store",environment:"A new turquoise wall",steps:99,identity:"A different person",bodyPosition:"Wider hips"};
 const scene=parseGrokPhotoScene(changes);
 const schema={prompt:{type:"string"},seed:{type:"integer"},guidance_scale:{type:"number",minimum:1,maximum:8},
   num_inference_steps:{type:"integer"},disable_safety_checker:{type:"boolean"}};
@@ -19,6 +19,7 @@ test("12 dry plans preserve identity, explicit clothing, composition and matchin
   assert.equal(photoProfileIds.length,11);
   assert.equal(Object.hasOwn(scene.details,"identity"),false);
   assert.equal(Object.hasOwn(scene.details,"steps"),false);
+  assert.equal(Object.hasOwn(scene.details,"bodyPosition"),false);
   for (const [character,trigger] of Object.entries(ids)) {
     for (const [name,moment] of Object.entries(cameraFixtures)) {
       const prepared=preparePhotograph(character,moment,identity(trigger),scene);
