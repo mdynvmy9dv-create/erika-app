@@ -4,6 +4,7 @@ import os
 
 from playwright.sync_api import expect, sync_playwright
 from staging_test_policy import permitted_staging_request
+from mobile_layout_checks import assert_screen_fits, assert_room_sheet_fits
 
 
 def verify_viewer_save(base, oidc, signed_cookie):
@@ -45,7 +46,7 @@ def verify_viewer_save(base, oidc, signed_cookie):
             response = preview.goto(base + "/", wait_until="networkidle")
             assert response and response.ok
             expect(preview.get_by_role("navigation", name="Applications")).to_be_visible()
-            assert preview.evaluate("document.documentElement.scrollWidth === innerWidth")
+            assert_screen_fits(preview)
             if width == 390:
                 preview.screenshot(path=str(Path(os.environ["RUNNER_TEMP"]) / "erika-home-screen.png"))
         assert not startup_api, startup_api
@@ -99,7 +100,10 @@ def verify_viewer_save(base, oidc, signed_cookie):
             nonlocal sample_room
             if route.request.method == "GET":
                 return route.fulfill(json={
-                    "places": [{"id": "sample-living-room", "name": "Sample living room"}], "room": sample_room,
+                    "places": [{"id": "sample-living-room", "name": "Sample living room",
+                                "description": "Windward" * 32},
+                               *[{"id": f"sample-place-{i}", "name": "Hillside" * 15}
+                                 for i in range(6)]], "room": sample_room,
                 })
             data = route.request.post_data_json
             if route.request.method == "POST":
@@ -118,10 +122,13 @@ def verify_viewer_save(base, oidc, signed_cookie):
         for name in ("Camera","Rooms","Calendar"):
             preview.get_by_role("navigation", name="Applications").get_by_role("link", name=name, exact=True).click()
             expect(preview.get_by_role("heading", name=name, exact=True)).to_be_visible()
+            assert_screen_fits(preview)
             if name == "Rooms":
                 expect(preview.get_by_text("No active room",exact=True)).to_be_visible()
                 preview.get_by_role("button",name="Start a room").click()
-                expect(preview.get_by_role("dialog",name="New room")).to_be_visible()
+                for width, height in ((390, 844), (430, 932)):
+                    preview.set_viewport_size({"width": width, "height": height})
+                    assert_room_sheet_fits(preview)
                 expect(preview.get_by_role("button", name="Sample living room")).to_have_attribute("aria-pressed","true")
                 preview.get_by_label("Activity").fill("Sample activity")
                 preview.get_by_role("button", name="Open room").click()
@@ -152,6 +159,7 @@ def verify_viewer_save(base, oidc, signed_cookie):
         preview.route(base + "/api/photos/sample-library-*", lambda route:route.fulfill(path="public/phone-coast.webp",content_type="image/webp"))
         preview.get_by_role("link",name="Photos",exact=True).click()
         expect(preview.locator(".photo-date-grid")).to_have_count(4)
+        assert_screen_fits(preview)
         expect(preview.get_by_role("button",name="Photo from Erika").first).to_be_visible()
         preview.screenshot(path=str(Path(os.environ["RUNNER_TEMP"]) / "erika-photos.png"))
         tile=preview.get_by_role("button",name="Photo from Erika").nth(16)

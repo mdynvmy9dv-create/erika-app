@@ -1,0 +1,205 @@
+/* Everyday screens share these tokens. Owner tools keep their own presentation. */
+.user-surface {
+  color-scheme: dark;
+  --surface: #151e25;
+  --panel: #202d35;
+  --raised: #25343d;
+  --foreground: #f3f7f6;
+  --hint: #b6c4cb;
+  --line: #b4c7d427;
+  --accent: #b5dfcd;
+  --received: #283741;
+  --sent: #34564f;
+  --gutter: 16px;
+  position: relative;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  color: var(--foreground);
+  background: var(--surface);
+}
+html[data-theme="light"] .user-surface:not(.dark-glass) {
+  color-scheme: light;
+  --surface: #f4f7f6;
+  --panel: #e8efee;
+  --raised: #ffffff;
+  --foreground: #1b2b30;
+  --hint: #4f6470;
+  --line: #395f652b;
+  --accent: #285e50;
+  --received: #e2eceb;
+  --sent: #d4eade;
+}
+.user-surface .screen-header, .user-surface .directory-header {
+  background: var(--surface);
+  border-color: var(--line);
+  box-shadow: none;
+  padding-inline: max(var(--gutter), env(safe-area-inset-left)) max(var(--gutter), env(safe-area-inset-right));
+}
+.user-surface .screen-header-large h1, .user-surface .directory-heading { font-weight: 680; letter-spacing: -.04em; }
+.user-surface .screen-header-controls { margin-inline-start: -9px; }
+.user-surface .icon-control { min-inline-size: 44px; min-block-size: 44px; }
+.user-surface .chat-scroll:not(.photo-library) {
+  min-inline-size: 0;
+  padding-inline: max(var(--gutter), env(safe-area-inset-left)) max(var(--gutter), env(safe-area-inset-right));
+  overflow-wrap: anywhere;
+}
+.user-surface .settings-group, .user-surface .ios-list, .user-surface .ios-group {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 21px;
+}
+.user-surface .settings-row { min-block-size: 53px; min-inline-size: 0; }
+.user-surface .ios-segments { background: var(--panel); border-radius: 15px; }
+.user-surface .ios-segments button[aria-pressed="true"] { background: var(--raised); box-shadow: none; }
+.user-surface .messenger-tabs, .user-surface .room-controls {
+  background: color-mix(in srgb, var(--panel) 93%, transparent);
+  border-color: var(--line);
+}
+.user-surface .messenger-tabs { padding-inline: max(.5rem, env(safe-area-inset-left)) max(.5rem, env(safe-area-inset-right)); }
+.user-surface :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.user-surface .directory-search { background: var(--panel); border: 1px solid var(--line); border-radius: 15px; }
+.user-surface .directory-search input { min-block-size: 32px; font-size: 16px; }
+.user-surface .conversation-row { min-block-size: 75px; }
+.user-surface .conversation-row:last-child { border-color: var(--line); }
+.user-surface .conversation-actions { background: var(--panel); border-radius: 12px; }
+.user-surface .unread-count { background: #b5dfcd; color: #17382e; }
+
+.user-surface .chat-bubble {
+  max-inline-size: min(84%, 32rem);
+  font-size: 16px;
+  line-height: 1.46;
+  padding: .57rem .77rem;
+  border-radius: 17px;
+  color: var(--foreground);
+}
+.user-surface .chat-incoming { background: var(--received); border-end-start-radius: 7px; }
+.user-surface .chat-outgoing { background: var(--sent); border-end-end-radius: 7px; }
+.user-surface [data-grouped="true"] { margin-block-start: 3px; }
+.user-surface [data-grouped="true"] .chat-incoming { border-start-start-radius: 7px; }
+.user-surface [data-grouped="true"] .chat-outgoing { border-start-end-radius: 7px; }
+.user-surface .message-day { padding-block: 12px 6px; font-size: .75rem; font-weight: 560; }
+.user-surface .message-time { display: block; margin-block-start: 3px; padding-inline: 4px; color: var(--hint); font-size: .7rem; }
+.user-surface .chat-composer {
+  gap: 6px;
+  background: var(--surface);
+  padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+}
+.user-surface .chat-composer :is(input,textarea) {
+  border-color: var(--line);
+  background: var(--panel);
+  color: var(--foreground);
+  font-size: 16px;
+}
+.user-surface .chat-composer button[aria-label="Send"] {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  background: #b5dfcd;
+  color: #17382e;
+}
+.user-surface .chat-jump {
+  position: static;
+  margin: 4px auto 6px;
+  min-block-size: 36px;
+  background: var(--panel);
+  color: var(--accent);
+  border: 1px solid var(--line);
+}
+.camera-submit { inline-size: 100%; }
+.camera-result { display: grid; gap: 8px; }
+.weather-heading { background-image: linear-gradient(150deg, #57738136, transparent); }
+.weather-heading p, .weather-source { color: var(--hint); }
+.weather-source { display: inline-flex; min-block-size: 44px; align-items: center; margin-inline: 14px; }
+
+.user-surface.rooms-screen { background: linear-gradient(175deg, #1f3039, var(--surface) 37%); }
+.user-surface .presence-scene {
+  background: linear-gradient(155deg, #344d53, #283840);
+  box-shadow: none;
+  border-color: var(--line);
+}
+.user-surface .presence-scene[data-active="false"] { min-block-size: 0; flex-direction: row; align-items: center; justify-content: flex-start; gap: 12px; padding: 12px 16px; }
+.user-surface .presence-scene[data-active="false"] .presence-icon { margin: 0; }
+.user-surface .presence-list { background: var(--panel); border-color: var(--line); }
+.user-surface .presence-description { overflow-wrap: anywhere; }
+.user-surface .glass-primary, .room-sheet .glass-primary { background: #b5dfcd; color: #17382e; }
+.user-surface .glass-button, .room-sheet .glass-button { background: #2a3b44; border-color: #b4c7d42e; color: #edf5f4; }
+.user-surface .room-controls > * { min-inline-size: 0; }
+.user-surface .library-albums { background: var(--panel); }
+.user-surface .library-albums button[aria-pressed="true"] { background: #3b544f; box-shadow: none; }
+.user-surface .photo-library { scrollbar-width: none; }
+
+/* Fieldsets have a UA min-content width. Contain them before sizing the place track. */
+.room-sheet {
+  box-sizing: border-box;
+  inline-size: min(100%, 42rem);
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: #1d2b33;
+  padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+}
+.room-sheet form { inline-size: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.room-sheet :is(form > *, fieldset, header > *, label, input, .room-people, .room-place-picker, .room-place-picker button, .room-place-picker span) {
+  min-width: 0;
+  max-width: 100%;
+}
+.room-sheet :is(fieldset, label) { margin-inline: 0; }
+.room-sheet header, .room-sheet .presence-description { overflow-wrap: anywhere; }
+.room-sheet header button { flex: none; }
+.room-sheet .room-place-picker {
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  inline-size: 100%;
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+.room-sheet .room-place-picker button {
+  flex: 0 0 clamp(116px, 45%, 170px);
+  overflow-wrap: anywhere;
+}
+.room-sheet .room-place-picker svg { flex: 0 0 20px; width: 20px; }
+.room-sheet .room-activity-label input { inline-size: 100%; }
+.room-sheet .glass-primary { inline-size: 100%; }
+
+.user-surface .thread-directory { padding-block: 5px 12px; }
+.user-surface .thread-directory > div { min-width: 0; }
+.user-surface .thread-directory small { min-width: 0; overflow-wrap: anywhere; }
+
+.photo-viewer-header { padding-bottom: 6px; }
+.photo-viewer-actions { background: #18242a; }
+.photo-viewer :is(button,a) { background: #293b44; }
+.photo-viewer-actions button:last-child:not([aria-label]) {
+  background: #b5dfcd;
+  color: #17382e;
+}
+
+.room-sheet { overflow-y: hidden; }
+.room-sheet form {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-block-size: calc(86dvh - 18px - max(20px, env(safe-area-inset-bottom)));
+  gap: 12px;
+}
+.room-sheet-fields {
+  display: grid;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-block-size: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-block: contain;
+}
+.room-sheet-fields > * { min-width: 0; }
+.room-sheet .room-place-picker button {
+  min-block-size: 60px;
+  max-block-size: 72px;
+}
+.room-sheet .room-place-picker button span {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.room-sheet-footer .glass-status { padding: 0 2px 6px; overflow-wrap: anywhere; }

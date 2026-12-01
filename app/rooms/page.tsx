@@ -83,10 +83,10 @@ export default function Rooms(){
   }
   const status=room ? "Room open" : presence ? "No active room" : loadError ? "Presence unavailable" : "Checking presence…";
 
-  return <main className="chat-shell dark-glass rooms-screen">
+  return <main className="chat-shell user-surface dark-glass rooms-screen">
     <ScreenHeader large title="Rooms" back={{href:"/",label:"Back to Home Screen"}}/>
     <div className="chat-scroll rooms-scroll">
-      <section className="presence-scene" aria-label="Current room">
+      <section className="presence-scene" data-active={!!room} aria-label="Current room">
         <span className="presence-icon"><MessengerIcon name="location"/></span>
         <p className="presence-status" data-active={!!room}><i aria-hidden="true"/>{status}</p>
         {room && <><h2>{activePlace?.name ?? "Open room"}</h2>
@@ -124,27 +124,31 @@ export default function Rooms(){
         <header><h2 id="room-sheet-title">New room</h2>
           <button className="glass-button" type="button" aria-label="Close room setup" disabled={busy} onClick={()=>dialog.current?.close()}>✕</button>
         </header>
-        <fieldset disabled={busy}><legend>Place</legend>
-          <div className="room-place-picker">{places.map(item=><button key={item.id} type="button" aria-pressed={place===item.id}
-            onClick={()=>{attempt.current=undefined;setPlace(item.id);}}>
-            <MessengerIcon name="location"/><span>{item.name}</span>
-          </button>)}</div>
-          {draftPlace?.description && <p className="presence-description">{draftPlace.description}</p>}
-        </fieldset>
-        <fieldset disabled={busy}><legend>Participants</legend>
-          <div className="room-people">{characters.map(name=><button key={name} type="button" aria-pressed={participants.includes(name)}
-            onClick={()=>{attempt.current=undefined;setParticipants(current=>current.includes(name) ? current.filter(item=>item!==name) : [...current,name]);}}>
-            <ContactAvatar name={title(name)}/><span>{title(name)}</span>
-          </button>)}</div>
-        </fieldset>
-        <label className="room-activity-label">Activity
-          <input value={activity} maxLength={180} onChange={event=>{attempt.current=undefined;setActivity(event.target.value);}}
-            disabled={busy} placeholder="What are you doing together?"/>
-        </label>
-        {error && <p role="alert" className="glass-status">{error}</p>}
-        <button className="glass-primary" type="submit" disabled={busy || !place || !participants.length || !activity.trim()}>
-          {busy ? "Opening…" : "Open room"}
-        </button>
+        <div className="room-sheet-fields">
+          <fieldset disabled={busy}><legend>Place</legend>
+            <div className="room-place-picker" role="group" aria-label="Choose a place">{places.map(item=><button key={item.id} type="button" aria-pressed={place===item.id}
+              onClick={()=>{attempt.current=undefined;setPlace(item.id);}}>
+              <MessengerIcon name="location"/><span>{item.name}</span>
+            </button>)}</div>
+            {draftPlace?.description && <p className="presence-description">{draftPlace.description}</p>}
+          </fieldset>
+          <fieldset disabled={busy}><legend>Participants</legend>
+            <div className="room-people">{characters.map(name=><button key={name} type="button" aria-pressed={participants.includes(name)}
+              onClick={()=>{attempt.current=undefined;setParticipants(current=>current.includes(name) ? current.filter(item=>item!==name) : [...current,name]);}}>
+              <ContactAvatar name={title(name)}/><span>{title(name)}</span>
+            </button>)}</div>
+          </fieldset>
+          <label className="room-activity-label">Activity
+            <input value={activity} maxLength={180} onChange={event=>{attempt.current=undefined;setActivity(event.target.value);}}
+              disabled={busy} placeholder="What are you doing together?"/>
+          </label>
+        </div>
+        <footer className="room-sheet-footer">
+          {error && <p role="alert" className="glass-status">{error}</p>}
+          <button className="glass-primary" type="submit" disabled={busy || !place || !participants.length || !activity.trim()}>
+            {busy ? "Opening…" : "Open room"}
+          </button>
+        </footer>
       </form>
     </dialog>
   </main>;

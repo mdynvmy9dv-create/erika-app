@@ -10,18 +10,18 @@ async function PortlandForecast() {
   return <section className="ios-list">
     {!periods.length && <p role="status">Forecast unavailable right now. Check again later.</p>}
     {periods.map(period=><article key={period.number} className="ios-list-row">
-      <div><h2 className="font-semibold">{period.name}</h2><p>{period.shortForecast}</p></div>
-      <strong className="text-2xl">{period.temperature}°{period.temperatureUnit}</strong>
+      <div className="min-w-0"><h2 className="font-semibold">{period.name}</h2><p>{period.shortForecast}</p></div>
+      <strong className="shrink-0 text-xl">{period.temperature}°{period.temperatureUnit}</strong>
     </article>)}
-    <a className="text-sm underline" href="https://www.weather.gov/pqr/">National Weather Service</a>
+    <a className="weather-source text-sm underline" href="https://www.weather.gov/pqr/">National Weather Service</a>
   </section>;
 }
 
 export default function Weather() {
-  return <main className="chat-shell grouped-screen">
+  return <main className="chat-shell user-surface grouped-screen">
     <ScreenHeader large title="Weather" back={{href:"/",label:"Back to Home Screen"}}/>
     <div className="chat-scroll space-y-4">
-      <div className="rounded-2xl bg-gradient-to-br from-sky-700 to-slate-800 p-5 text-white">
+      <div className="ios-group weather-heading">
         <h2 className="text-2xl font-semibold">Portland, Oregon</h2>
         <p>Forecast for the characters’ home city</p>
       </div>

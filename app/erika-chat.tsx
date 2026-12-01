@@ -1,5 +1,7 @@
 "use client";
 
+import {isSameMessageGroup} from "@/lib/message-grouping";
+
 import { useEffect, useRef, useState } from "react";
 import { ListenToReply, VoiceDraft } from "./voice-tools";
 import {ContactAvatar,PhotoViewer,TypingDots} from "./thread-ui";
@@ -591,7 +593,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
 
   if (voiceActive || voiceConnecting) {
     return (
-      <main className="chat-shell items-center justify-between px-5 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
+      <main className="chat-shell user-surface items-center justify-between px-5 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
         <div className="contact-profile flex w-full flex-col items-center gap-4 rounded-3xl bg-[var(--panel)] p-8">
           <ContactAvatar name="Erika"/>
           <h1 className="text-xl font-semibold">Erika</h1>
@@ -602,7 +604,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
     );
   }
 
-  if (callsOnly) return <main className="chat-shell">
+  if (callsOnly) return <main className="chat-shell user-surface">
     <ScreenHeader title="Calls"/>
     <div className="chat-scroll space-y-4">
       <button onClick={startVoice} className="settings-row settings-group w-full text-left"><ContactAvatar name="Erika"/><strong className="flex-1">Call Erika</strong><MessengerIcon name="call"/></button>
@@ -624,7 +626,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
   ])].sort((a,b)=>(a.createdAt ?? "9999").localeCompare(b.createdAt ?? "9999"));
 
   return (
-    <main className="chat-shell">
+    <main className="chat-shell user-surface">
       <header className="screen-header">
         <Link href="/threads" className="icon-control" aria-label="Back to chats"><MessengerIcon name="back"/></Link>
         <Link href="/contacts?person=erika" className="flex min-w-0 flex-1 items-center gap-2.5"><ContactAvatar name="Erika"/><h1>Erika</h1></Link>
@@ -636,10 +638,15 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
           onClick={()=>void loadEarlier()}>{paging ? "Loading…" : "Earlier messages"}</button>}
         {timeline.map((message, index)=>{
           const day = message.createdAt && localDay(message.createdAt);
-          const previous = timeline[index-1]?.createdAt;
-          const showDay = day && (!previous || localDay(previous)!==day);
+          const previous = timeline[index-1];
+          const next = timeline[index+1];
+          const showDay = day && (!previous?.createdAt || localDay(previous.createdAt)!==day);
+          const grouped=message.type==="text" && previous?.type==="text" && previous.role===message.role &&
+            !previous.request && !message.request && isSameMessageGroup(previous.createdAt,message.createdAt);
+          const continues=message.type==="text" && next?.type==="text" && next.role===message.role &&
+            !next.request && !message.request && isSameMessageGroup(message.createdAt,next.createdAt);
           const key=(message.type==="text" ? message.clientKey : undefined) ?? message.deliveryId ?? message.role+":"+(message.createdAt ?? index);
-          return <div key={key}>
+          return <div key={key} data-grouped={grouped}>
           {showDay && <p className="message-day">{day}</p>}
           {message.type==="image" ?
           <button type="button" aria-label="Open photo" className="block overflow-hidden rounded-2xl" onClick={()=>setPhoto(message.image)}>
@@ -657,7 +664,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
               <ListenToReply text={message.text}/>
               <button type="button" aria-label="Close playback actions" className="mt-2 text-sm" onClick={()=>setPlayback(undefined)}>×</button>
             </div>}
-            {message.createdAt && <time dateTime={message.createdAt} className={"text-[10px] text-[var(--hint)] "+(message.role==="user" ? "text-right" : "")}>
+            {message.createdAt && !continues && <time dateTime={message.createdAt} className={"message-time "+(message.role==="user" ? "text-right" : "")}>
               {new Date(message.createdAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}
             </time>}
           </article>}

@@ -3,7 +3,7 @@
   color: #f4f7f6;
   min-height: 100svh;
   background: #0b1417 center / cover no-repeat;
-  background-image: linear-gradient(180deg,#080f14d9 0%,#0b161aae 22%,#101c2238 54%,#081316ed 100%),var(--wallpaper);
+  background-image: linear-gradient(180deg,#1d292de8 0%,#2335397d 28%,#17282e2e 56%,#15272be8 100%),var(--wallpaper);
 }
 .home[data-palette=dusk] { background-image:linear-gradient(180deg,#1c1224e8,#2b1c3590 46%,#101220ef),var(--wallpaper); }
 .page {
@@ -12,9 +12,9 @@
   min-height:100dvh;
   display:flex;
   flex-direction:column;
-  padding:calc(env(safe-area-inset-top) + 30px) max(20px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 18px) max(20px,env(safe-area-inset-left));
+  padding:calc(env(safe-area-inset-top) + 26px) max(20px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 18px) max(20px,env(safe-area-inset-left));
 }
-.masthead { display:flex; align-items:center; gap:12px; margin:0 0 clamp(37px,7vh,68px) 6px; }
+.masthead { display:flex; align-items:center; gap:12px; margin:0 0 clamp(28px,5vh,48px) 6px; }
 .masthead h1 { font-size:clamp(28px,8vw,38px); line-height:1.02; font-weight:650; letter-spacing:-.055em; }
 .brandMark {
   display:grid; place-items:center; width:40px; height:40px; flex:none; border-radius:14px;
@@ -27,7 +27,7 @@
 .tile:focus-visible { outline:2px solid #e7fff4; outline-offset:4px; border-radius:15px; }
 .tile:active .icon { transform:scale(.94); }
 .icon {
-  display:grid; place-items:center; width:clamp(46px,15vw,65px); aspect-ratio:1; border-radius:26%;
+  display:grid; place-items:center; width:clamp(46px,15vw,65px); aspect-ratio:1; border-radius:29%;
   background:linear-gradient(148deg,var(--tile-light),var(--tile-dark));
   box-shadow:inset 0 1px 0 #fff6,inset 0 -1px 4px #060c123b,0 8px 18px #03080b62;
   transition:transform 130ms ease;
@@ -44,7 +44,7 @@
 .label { font-size:clamp(.65rem,3vw,.8rem); font-weight:560; line-height:1.2; text-shadow:0 1px 5px #000; }
 .dock {
   margin-top:auto; padding:13px 5px 12px; gap:3px; border:1px solid #d9f9ef33; border-radius:29px;
-  background:#102326c9; box-shadow:0 12px 32px #02080a60,inset 0 1px #fff1;
+  background:#273b3fbc; box-shadow:0 7px 25px #02080a45,inset 0 1px #fff1;
   -webkit-backdrop-filter:blur(24px) saturate(145%); backdrop-filter:blur(24px) saturate(145%);
 }
 .editor {

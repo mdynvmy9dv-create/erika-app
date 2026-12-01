@@ -65,7 +65,7 @@ export default function Camera() {
     finally {sending.current=false;setBusy(false);}
   }
 
-  return <main className="chat-shell grouped-screen">
+  return <main className="chat-shell user-surface grouped-screen">
     <ScreenHeader large title="Camera" back={{href:"/",label:"Back to Home Screen"}}/>
     <div className="chat-scroll space-y-5">
       <form className="ios-group space-y-3"
@@ -80,13 +80,13 @@ export default function Camera() {
           <textarea className="mt-1 block w-full rounded-lg bg-[var(--panel)] p-3" rows={4} maxLength={1200}
             value={draft.message} disabled={busy} onChange={event=>update({...draft,message:event.target.value})}/>
         </label>
-        <button type="submit" className="rounded-xl bg-[#2858ce] px-4 py-3 text-white disabled:opacity-50"
+        <button type="submit" className="glass-primary camera-submit"
           disabled={busy || !draft.message.trim()}>{busy ? "Submitting…" : "Generate photo"}</button>
         {error && <p role="status">{error}</p>}
       </form>
       <section aria-label="Camera creations" className="space-y-3">
         <h2 className="text-lg font-semibold">Camera creations</h2>
-        {jobs.map(job=><article key={job.id} className="rounded-xl border border-[var(--line)] p-3">
+        {jobs.map(job=><article key={job.id} className="ios-group camera-result">
           {job.image_path && <button type="button" aria-label="View Camera original" onClick={()=>setPhoto(job.image_path ?? undefined)}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={job.image_path+"?thumb=1"} alt="" loading="lazy" className="max-h-52 rounded-lg"/>

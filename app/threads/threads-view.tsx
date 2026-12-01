@@ -1,5 +1,7 @@
 "use client";
 
+import {isSameMessageGroup} from "@/lib/message-grouping";
+
 import {useHoldAction} from "../use-hold-action";
 import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
@@ -217,7 +219,7 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
       return {key,row,label:key==="erika" ? "Erika" : labels[key],text:row?.preview ?? "Start a conversation",at:row?.preview_at};
     }).filter(item=>!query || (item.label+" "+item.text).toLocaleLowerCase().includes(query))
       .sort((a,b)=>Number(!!b.row?.pinned)-Number(!!a.row?.pinned) || (b.at ?? "").localeCompare(a.at ?? ""));
-    return <main className="chat-shell">
+    return <main className="chat-shell user-surface">
       <header className="directory-header">
         <div className="flex items-center justify-between">
           <Link className="icon-control" href="/settings" aria-label="Profile and settings"><ContactAvatar name="Alex"/></Link>
@@ -228,7 +230,7 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
           <input type="search" aria-label="Search conversations" placeholder="Search chats" value={search} onChange={event=>setSearch(event.target.value)}/>
         </label>
       </header>
-      <nav className="chat-scroll !px-4 !py-1" aria-label="Conversations">
+      <nav className="chat-scroll thread-directory" aria-label="Conversations">
         {!items.length && <p className="py-6 text-sm text-[var(--hint)]">No chats match your search.</p>}
         {items.map(item=>{
           const unreadCount = item.row ? Math.max(item.row.received-item.row.read_through,item.row.forced_unread ? 1 : 0) : 0;
@@ -287,7 +289,7 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
     ]) ?? []),
   ].sort((a,b)=>a.at.localeCompare(b.at));
   const profile = thread==="group" ? "/contacts?group=1" : "/contacts?person="+thread;
-  return <main className="chat-shell">
+  return <main className="chat-shell user-surface">
     <header className="screen-header">
       <Link className="icon-control" href="/threads" aria-label="Back to chats"><MessengerIcon name="back"/></Link>
       <Link className="flex min-w-0 flex-1 items-center gap-2" href={profile}>
@@ -299,7 +301,11 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
       <div ref={scroll.content} className="space-y-2">
       {before && <button type="button" disabled={loadingEarlier} className="mx-auto block rounded-full px-3 py-2 text-sm text-[var(--accent)]"
         onClick={()=>void loadEarlier()}>{loadingEarlier ? "Loading…" : "Earlier messages"}</button>}
-      {messages.map(({at,turn,note,job,delivery},index)=><div key={note ? note.character_id+note.day : turn?.id ?? job?.id+(delivery ? ":photo" : ":request")}>
+      {messages.map(({at,turn,note,job,delivery},index)=>{
+        const prior=messages[index-1];
+        const grouped=!!turn?.initiated_by_character && !!turn.reply && !!prior?.turn?.initiated_by_character &&
+          !!prior.turn.reply && prior.turn.speaker===turn.speaker && isSameMessageGroup(prior.at,at);
+        return <div data-grouped={grouped} key={note ? note.character_id+note.day : turn?.id ?? job?.id+(delivery ? ":photo" : ":request")}>
         {(index===0 || dateLabel(messages[index-1].at)!==dateLabel(at)) && <p className="message-day">{dateLabel(at)}</p>}
         {job && !delivery && <article>
           <p className="chat-bubble chat-outgoing">{job.request_text}</p>
@@ -309,8 +315,8 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
           onClick={()=>setPhoto(job.image_path ?? "")}><img src={job.image_path+"?thumb=1"} decoding="async" loading="lazy" alt={"Photo from "+labels[thread]} className="chat-photo-thumb"/></button>}
         {note && <article><p className="chat-bubble chat-incoming">{note.message}</p></article>}
         {turn && <article className="space-y-1">
-          {!turn.initiated_by_character && <div><p className="chat-bubble chat-outgoing">{turn.message}</p><time className="block text-right text-[10px] text-[var(--hint)]" dateTime={at}>{clock(at)}</time></div>}
-          {turn.reply && <>{thread==="group" && <div className="flex items-center gap-2 px-1 text-xs font-semibold text-[var(--hint)]"><span className="group-speaker"><ContactAvatar name={turn.speaker}/></span>{turn.speaker}</div>}
+          {!turn.initiated_by_character && <div><p className="chat-bubble chat-outgoing">{turn.message}</p><time className="message-time text-right" dateTime={at}>{clock(at)}</time></div>}
+          {turn.reply && <>{thread==="group" && !grouped && <div className="flex items-center gap-2 px-1 text-xs font-semibold text-[var(--hint)]"><span className="group-speaker"><ContactAvatar name={turn.speaker}/></span>{turn.speaker}</div>}
             <p className="chat-bubble chat-incoming">{turn.reply}</p></>}
           {turn.status==="failed" && <div className="flex justify-end gap-2 text-xs text-[var(--hint)]">
             <span>{turn.failure_code==="budget_or_duplicate" ? "Text allowance unavailable. Your message is saved." : "Your message is saved. The reply couldn’t load."}</span>
@@ -318,7 +324,7 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
               <button type="button" className="text-[var(--accent)]" disabled={!!retrying} onClick={()=>void retryReply(turn)}>Retry reply</button>}
           </div>}
         </article>}
-      </div>)}
+      </div>;})}
       {pending && <TypingDots name={pending.speaker}/>}
       </div>
     </section>

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import "./user-surface.css";
 
 export const metadata: Metadata = {
   title: "Erika",
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
 
 export const viewport:Viewport = {
   width:"device-width", initialScale:1, viewportFit:"cover",
-  themeColor:[{media:"(prefers-color-scheme: light)",color:"#ffffff"},{media:"(prefers-color-scheme: dark)",color:"#141823"}],
+  themeColor:"#151e25",
 };
 
 export default function RootLayout({

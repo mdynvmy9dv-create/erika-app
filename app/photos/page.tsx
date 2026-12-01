@@ -60,7 +60,7 @@ export default function Photos() {
     setSelection(old=>old && {...old,index:old.index+direction});
   }
 
-  return <main className="chat-shell dark-glass photos-screen">
+  return <main className="chat-shell user-surface dark-glass photos-screen">
     <ScreenHeader large title="Photos"/>
     <nav aria-label="Photo albums" className="library-albums">
       {albums.map(name=><button type="button" key={name} aria-pressed={name===album}
