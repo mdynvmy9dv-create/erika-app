@@ -35,6 +35,8 @@ export default function PhotoDiagnostics() {
   const [study,setStudy]=useState(false);
   const [dimensions,setDimensions]=useState<Record<string,string>>({});
   const [assessmentPrompts,setAssessmentPrompts]=useState<Record<string,string>>({});
+  const phaseFour=report?.jobs.filter(job=>job.studyFixture==="Phase 4 prompt architecture")
+    .sort((a,b)=>(a.studyVariant ?? "").localeCompare(b.studyVariant ?? "")) ?? [];
   async function inspectDimensions(jobId:string) {
     setDimensions(current=>({...current,[jobId]:"Checking…"}));
     try {
@@ -71,6 +73,27 @@ export default function PhotoDiagnostics() {
     </div>
     {!report && <p role="status">{error || "Checking the active model versions…"}</p>}
     {report && <>
+      {!!phaseFour.length && <section aria-label="Phase 4 prompt architecture" className="space-y-3">
+        <h3 className="text-lg font-semibold">Phase 4 prompt architecture</h3>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          {phaseFour.map(job=><article key={job.id} className="space-y-2 rounded-xl border border-neutral-500/30 p-2">
+            <h4 className="font-semibold">{job.studyVariant}</h4>
+            {job.image ? <a href={job.image} aria-label={job.studyVariant+" full-resolution original"}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={job.image} alt={job.studyVariant+" full-body mirror selfie"} loading="lazy"
+                className="aspect-[9/16] w-full rounded-lg object-contain"/>
+            </a> : <p role="status">{title(job.status)}</p>}
+            <details onToggle={event=>{
+              if (event.currentTarget.open && !dimensions[job.id]) void inspectDimensions(job.id);
+            }}>
+              <summary className="text-sm">Submitted prompt and settings</summary>
+              {dimensions[job.id] && <p className="text-sm">{dimensions[job.id]}</p>}
+              <ParametersTable parameters={job.parameters}/>
+              {assessmentPrompts[job.id] && <p className="mt-2 whitespace-pre-wrap break-words text-sm">{assessmentPrompts[job.id]}</p>}
+            </details>
+          </article>)}
+        </div>
+      </section>}
       <p className="text-sm">Provider <strong>{report.provider}</strong></p>
       <p className="text-sm">Model settings apply to inference. Replicate’s usage policies and model license terms apply independently.</p>
       <p className="text-sm"><a href="https://replicate.com/docs/topics/predictions/safety-checking" className="underline">Safety checking</a>
