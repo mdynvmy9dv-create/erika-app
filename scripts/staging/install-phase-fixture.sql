@@ -103,7 +103,7 @@ grant usage on all sequences in schema erika_phase_fixture to service_role;
 grant execute on all functions in schema erika_phase_fixture to service_role;
 
 insert into erika_phase_fixture.erika_conversation_revisions(thread)
-values ('erika'),('bella'),('mia'),('group');
+values ('erika'),('bella'),('mia'),('group'),('life');
 insert into erika_phase_fixture.erika_state(id,location,pose,name_for_user)
 values (1,'home','relaxed','Alex');
 

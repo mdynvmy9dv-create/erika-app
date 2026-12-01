@@ -14,7 +14,7 @@ export async function GET(request: Request) {
   if (denied) return denied;
   try {
     const revisions = await companionDb<{thread: string}[]>("erika_conversation_revisions?select=thread");
-    if (revisions.length === 4) return respond({namespace: "erika_phase_fixture", ready: true});
+    if (revisions.length === 5) return respond({namespace: "erika_phase_fixture", ready: true});
   } catch { /* Fixture access fails closed while its schema or gateway is unavailable. */ }
   return respond({namespace: "erika_phase_fixture", ready: false}, 503);
 }
