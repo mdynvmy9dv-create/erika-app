@@ -63,6 +63,7 @@ export async function checkGrokCredential() {
 // Every workflow supplies app-owned context and receives plain text.
 export class TextBudgetUnavailable extends Error {}
 export async function generateTextWithUsage(task: ModelTask, messages: Turn[], maxTokens = 220, timeoutMs = 60000, allowed?: Selection, eventId?:string, json=false) {
+  const routerStarted=Date.now();
   const selection = (await selections())[task];
   if (allowed && (allowed.provider !== selection.provider || allowed.model !== selection.model)) {
     throw Error("Selected model is outside the scheduler budget");
@@ -90,6 +91,7 @@ export async function generateTextWithUsage(task: ModelTask, messages: Turn[], m
   });
   if (!response.ok) throw Error("The selected language model returned HTTP " + response.status);
   const payload=await response.json();
+  const upstreamProviderMs=Date.now()-start;
   const actual=payload.usage?.cost_in_usd_ticks;
   if (eventId && estimated!==undefined && Number.isSafeInteger(actual) && actual>=0) {
     if (actual>estimated) console.error("Grok text usage exceeded its reserved estimate");
@@ -99,7 +101,7 @@ export async function generateTextWithUsage(task: ModelTask, messages: Turn[], m
   const content=payload.choices?.[0]?.message?.content;
   if (typeof content !== "string" || !content.trim()) throw Error("The selected model returned no text");
   const number=(value:unknown)=>typeof value==="number" && Number.isFinite(value) && value>=0 ? value : null;
-  return {content, latencyMs:Date.now()-start, model:selection.model, usage:{
+  return {content, latencyMs:Date.now()-start, upstreamProviderMs, routerOverheadMs:Math.max(0,Date.now()-routerStarted-upstreamProviderMs), model:selection.model, usage:{
     input:number(payload.usage?.prompt_tokens), output:number(payload.usage?.completion_tokens),
     cached:number(payload.usage?.prompt_tokens_details?.cached_tokens),
     costTicks:number(payload.usage?.cost_in_usd_ticks),

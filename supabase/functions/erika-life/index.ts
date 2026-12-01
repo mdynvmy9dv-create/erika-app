@@ -1,3 +1,4 @@
+import {resolveDirectReply} from "../../../lib/direct-reply-worker.ts";
 import {dryRunCameraFixture,isCameraFixture} from "../../../lib/photography/fixtures.ts";
 import {isPhotoThread} from "../../../lib/requested-photos.ts";
 import {readAssessmentOriginal} from "./photo-assessment-review.ts";
@@ -115,6 +116,10 @@ Deno.serve(async request => {
     if (command?.check==="text_queue" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
       return Response.json(await drainSocialReplies(new Date()),{headers:{"Cache-Control":"private, no-store"}});
     }
+    if (command?.check==="direct_queue" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
+      const {type}=await resolveDirectReply();
+      return Response.json({status:type},{headers:{"Cache-Control":"private, no-store"}});
+    }
     if (command?.check === "queue") {
       const now=new Date();
       const [replies]=await Promise.all([drainSocialReplies(now),drainRequestedPhotos(now).catch(()=>undefined)]);
@@ -132,7 +137,7 @@ Deno.serve(async request => {
       return Response.json({status:Array.isArray(rows) ? "inbox_ready" : "inbox_unavailable"});
     }
     const now=new Date();
-    const socialReplies=command?.check ? null : await drainSocialReplies(now).catch(()=>null);
+    const [socialReplies]=command?.check ? [null] : await Promise.all([drainSocialReplies(now).catch(()=>null),resolveDirectReply().catch(()=>undefined)]);
     if (!command?.check && lifeWindow(now).active) await pushInbox(now).catch(()=>console.warn("Inbox push unavailable"));
     const routes = await selections();
     if (![routes.background,routes.social,routes.memory].every(supportedStagingText)) {

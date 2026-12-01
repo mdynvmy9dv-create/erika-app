@@ -1,3 +1,4 @@
+import {directQueueEnabled} from "@/lib/direct-queue-policy";
 import {companionDb,companionRpc} from "@/lib/companion-storage";
 import {recentRequestedPhotos} from "@/lib/requested-photos";
 import {inboxRows} from "@/lib/inbox";
@@ -30,6 +31,7 @@ export async function GET(request: Request) {
 
     const params=new URL(request.url).searchParams;
     const proactiveOnly=params.get("source")==="life";
+    const updates=params.get("source")==="updates";
     const recent=params.get("page")==="recent";
     const photosOnly=params.get("type")==="image";
     const before=params.get("before");
@@ -43,14 +45,16 @@ export async function GET(request: Request) {
       boundary="&or="+encodeURIComponent("(created_at.lt."+at+",and(created_at.eq."+at+",id.lt."+id+"))");
     }
     const [inbox]=before || photosOnly ? [] : await inboxRows("erika").catch(()=>[]);
-    const withRequests=!before && (recent || proactiveOnly);
-    const limit=proactiveOnly ? "12&source=eq.life" : params.get("preview")==="1" ? "1" : recent ? "41" : "250";
-    const [response,photos] = await Promise.all([
+    const withRequests=!before && (recent || proactiveOnly || updates);
+    const limit=updates ? "12&or=(source.eq.life,and(role.eq.assistant,metadata->>erika_source_id.like.direct-assistant:*))" : proactiveOnly ? "12&source=eq.life" : params.get("preview")==="1" ? "1" : recent ? "41" : "250";
+    const [response,photos,direct] = await Promise.all([
       fetch(
         `${supabaseUrl}/rest/v1/messages?select=id,created_at,role,type,text,image,source,conversation_id,metadata&conversation_id=eq.main&order=created_at.desc,id.desc&limit=${limit}${boundary}${photosOnly ? "&type=eq.image&image=not.is.null" : ""}`,
         {headers:supabaseHeaders(),cache:"no-store"},
       ),
       withRequests ? recentRequestedPhotos("erika").catch(()=>undefined) : undefined,
+      updates && directQueueEnabled() ? companionDb<{request_id:string;status:string}[]>(
+        "erika_direct_reply_queue?select=request_id,status&limit=1").catch(()=>[]) : [],
     ]);
 
     if (!response.ok) {
@@ -71,8 +75,8 @@ export async function GET(request: Request) {
     }));
 
     return Response.json({
-      messages,inbox,photos,nextBefore:oldest ? oldest.created_at+"|"+oldest.id : undefined,
-    },{headers:{"Cache-Control":"private, no-store"}});
+      messages,inbox,photos,direct:direct[0],nextBefore:oldest ? oldest.created_at+"|"+oldest.id : undefined,
+    },{headers:{"Cache-Control":"private, no-store","X-Erika-Observed-At":String(Date.now())}});
   } catch (error) {
     console.error("Message load error:", error);
 
@@ -121,7 +125,9 @@ export async function POST(req: Request) {
     }
     if (requestId) {
       const key="direct-"+role+":"+requestId;
-      const inserted=await companionRpc<boolean>("erika_append_message",{
+      const inserted=role==="user" && directQueueEnabled()
+        ? await companionRpc<boolean>("erika_enqueue_direct",{body:text,request_key:requestId})
+        : await companionRpc<boolean>("erika_append_message",{
         body:text,media:null,sent_at:new Date().toISOString(),import_key:key,message_role:role,origin:"text",
       });
       const [saved]=await companionDb<{id:number;role:string;text:string;created_at:string}[]>(

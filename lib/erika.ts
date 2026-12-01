@@ -1,4 +1,5 @@
-import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server";
+import process from "node:process";
+import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server.ts";
 export const ERIKA = {
   trigger: "ERIKAFINAL",
   name: "Erika",

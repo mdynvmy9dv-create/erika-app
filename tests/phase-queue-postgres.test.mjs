@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {test} from "node:test";
+import {PGlite} from "@electric-sql/pglite";
+
+const migration=(file)=>readFile(new URL("../supabase/migrations/"+file,import.meta.url),"utf8");
+const ids=Array.from({length:10},(_,n)=>"00000000-0000-4000-8000-"+String(n+1).padStart(12,"0"));
+
+async function fixture(t) {
+  const db=new PGlite();
+  t.after(()=>db.close());
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create table public.messages(id bigint generated always as identity primary key,role text,type text,text text,image text,
+      created_at timestamptz,source text,conversation_id text,metadata jsonb);
+    create unique index fixture_message_id on public.messages((metadata->>'erika_source_id'))
+      where metadata->>'erika_source_id' is not null;
+    create table public.erika_diary(summary text,outfit text);
+    create table public.erika_visual_environments(id text primary key);
+    insert into public.erika_visual_environments values ('fixture-room');
+  `);
+  for (const file of ["202611290002_life.sql","202611290016_social_threads.sql","202611290017_character_memories.sql",
+    "202611290020_shared_world.sql","20261201041600_private_room_sessions.sql"]) await db.exec(await migration(file));
+  const delivery=await migration("202611290006_companion_delivery.sql");
+  await db.exec(delivery.slice(delivery.indexOf("create function public.erika_append_message"),delivery.indexOf("revoke all on function public.erika_reserve_budget")));
+  await db.exec(`alter table public.erika_social_turns add column initiated_by_character boolean,
+    add column reply_due_at timestamptz,add column reply_working_at timestamptz;
+    alter table public.erika_social_turns drop constraint erika_social_turns_status_check;
+    alter table public.erika_social_turns add constraint erika_social_turns_status_check check(status in ('pending','done','failed','silent'));`);
+  for (const file of ["20261201090000_conversation_revision_guards.sql","20261201100000_direct_reply_queue.sql",
+    "20261201100100_activity_outcomes.sql"]) await db.exec(await migration(file));
+  return async (sql, params=[]) => (await db.query(sql,params)).rows;
+}
+
+test("direct messages persist with their queue slot, survive expiry and coalesce without double delivery",async t=>{
+  const q=await fixture(t);
+  const enqueue=(id,text)=>q("select erika_enqueue_direct($1,$2) ok",[text,id]);
+  assert.equal((await enqueue(ids[0],"Fixture first"))[0].ok,true);
+  assert.equal((await enqueue(ids[0],"Fixture first"))[0].ok,false);
+  const [first]=await q("select * from erika_claim_direct($1,$2)",[ids[0],ids[2]]);
+  assert.equal((await q("select erika_start_direct_attempt($1,$2) ok",[ids[2],first.target_revision]))[0].ok,true);
+  assert.deepEqual(await q("select * from erika_claim_direct(null,$1)",[ids[3]]),[]);
+  await q("update erika_direct_reply_queue set lease_until=clock_timestamp()-interval '1 second'");
+  const [recovered]=await q("select * from erika_claim_direct(null,$1)",[ids[3]]);
+  assert.equal(recovered.attempts,1);
+  assert.equal(recovered.first_message_id,first.first_message_id);
+  assert.equal((await enqueue(ids[1],"Fixture second"))[0].ok,true);
+  assert.equal((await q("select erika_finish_queued_direct($1,$2,$3) ok",[ids[3],recovered.target_revision,"obsolete"]))[0].ok,false);
+  const [latest]=await q("select * from erika_claim_direct(null,$1)",[ids[4]]);
+  assert.equal(latest.request_id,ids[1]);
+  assert.equal(latest.first_message_id,first.first_message_id);
+  assert.deepEqual((await q("select text from messages where id >= $1 order by id",[latest.first_message_id])).map(x=>x.text),
+    ["Fixture first","Fixture second"]);
+  assert.equal((await q("select erika_finish_queued_direct($1,$2,$3,$4) ok",[ids[4],latest.target_revision,"one reply","Fixture outfit"]))[0].ok,true);
+  assert.equal((await q("select erika_finish_queued_direct($1,$2,$3) ok",[ids[4],latest.target_revision,"duplicate"]))[0].ok,false);
+  assert.deepEqual((await q("select text from messages where role='assistant'")).map(row=>row.text),["one reply"]);
+  assert.equal((await q("select count(*)::int count from erika_diary"))[0].count,3);
+});
+
+const activity=(id,title,state="proposed")=>({id,kind:"activity",title,detail:"Fixture",state,
+  audience:["erika"],participants:["erika"],starts_at:"2001-01-01T10:00:00Z",ends_at:"2001-01-01T12:00:00Z",source:"Fixture"});
+
+test("a non-message override invalidates in-flight direct and background decisions",async t=>{
+  const q=await fixture(t);
+  await q("select erika_enqueue_direct('Fixture', $1)",[ids[0]]);
+  const [job]=await q("select * from erika_claim_direct(null,$1)",[ids[1]]);
+  const [{version}]=await q("select version from erika_conversation_revisions where thread='life'");
+  const [{created_at}]=await q("insert into erika_life_events(day,task) values('2026-11-28','background') returning created_at::text");
+  await q("select * from erika_world_append($1,0)",[JSON.stringify({...activity(ids[5],"Changed location"),kind:"location"})]);
+  assert.equal((await q("select erika_finish_queued_direct($1,$2,'stale') ok",[ids[1],job.target_revision]))[0].ok,false);
+  assert.equal((await q("select erika_finish_life_revision($1,'2026-11-28','background',$2,'{}','[]','[]') ok",[version,created_at]))[0].ok,false);
+  assert.deepEqual(await q("select text from messages where role='assistant'"),[]);
+});
+
+test("scheduled activity completion requires recorded evidence and respects cancellation and unknown attendance",async t=>{
+  const q=await fixture(t);
+  for (const [i,title] of [[0,"Fixture walk"],[1,"Fixture cancelled"],[2,"Fixture missed"]]) {
+    await q("select * from erika_world_append($1,0)",[JSON.stringify(activity(ids[i],title))]);
+  }
+  await q("select * from erika_world_append($1,1)",[JSON.stringify(activity(ids[1],"Fixture cancelled","canceled"))]);
+  assert.equal((await q("select erika_close_scheduled_activity($1,1) outcome",[ids[1]]))[0].outcome,null);
+  assert.equal((await q("select erika_close_scheduled_activity($1,1) outcome",[ids[2]]))[0].outcome,"missed");
+  assert.deepEqual(await q("select source_key from erika_character_memories"),[]);
+  await q(`insert into erika_room_sessions(environment_id,participants,activity,started_at,ended_at)
+    values('fixture-room',array['erika'],'Fixture walk','2001-01-01T11:00:00Z','2001-01-01T11:10:00Z')`);
+  assert.equal((await q("select erika_close_scheduled_activity($1,1) outcome",[ids[0]]))[0].outcome,"completed");
+  assert.equal((await q("select erika_close_scheduled_activity($1,1) outcome",[ids[0]]))[0].outcome,null);
+  assert.deepEqual(await q("select character_id,source_key from erika_character_memories"),[{character_id:"erika",source_key:ids[0]}]);
+});

@@ -56,7 +56,7 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
     const {day,hour}=portlandTime(now);
     const context=socialReplyContext(thread,speaker,history,currentMessage,day,remembered,outreach.slice(0,3),world,hour);
     const contextReady=performance.now();
-    const provider=await generateTextWithUsage("direct",context,220,22000,routes.direct,"social-thread:"+row.id,true);
+    const provider=await generateTextWithUsage("direct",context,220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true);
     const {reply,memory}=parseSocialReply(provider.content,message);
     const replyReady=performance.now();
     const completed:SocialTurn={...claimed,reply,status:reply===null ? "silent" : "done"};
@@ -67,7 +67,8 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
     console.info("social_reply_timing",JSON.stringify({
       thread, outcome:saved?.status ?? "stale",
       context_load_ms:Math.round(contextReady-started),
-      provider_inference_ms:provider.latencyMs,
+      provider_inference_ms:provider.latencyMs,upstream_provider_ms:provider.upstreamProviderMs,
+      router_overhead_ms:provider.routerOverheadMs,
       intentional_pacing_ms:Math.max(0,Date.parse(claimed.reply_due_at ?? lease)-Date.parse(claimed.created_at)),
       scheduler_wait_ms:Math.max(0,Date.parse(lease)-Date.parse(claimed.reply_due_at ?? lease)),
       persistence_ms:Math.round(performance.now()-replyReady),

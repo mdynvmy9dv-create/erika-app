@@ -19,7 +19,7 @@ test("only an unreserved failed turn can be requeued, once, on its original ID",
     const url=new URL(input);
     assert.equal(url.hostname,"db.fixture");
     if (url.pathname.endsWith("/erika_usage_reservations")) {
-      assert.equal(url.searchParams.get("event_key"),"eq.social-thread:"+id);
+      assert.equal(url.searchParams.get("or"),"(event_key.eq.social-thread:"+id+",event_key.like.social-thread:"+id+":*)");
       return Response.json(reserved ? [{event_key:"social-thread:"+id}] : []);
     }
     updates++;

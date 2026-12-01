@@ -49,6 +49,8 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
   useEffect(()=>{
     const controller = new AbortController();
     let reading = false;
+    const seenReplies=new Set<string>();
+    let baseline=false;
     let previousPayload="";
     async function refresh() {
       if (document.visibilityState==="hidden" || reading) return;
@@ -67,6 +69,16 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
         previousPayload=json;
         if (thread) {
           const payload:ThreadData = JSON.parse(json);
+          const serverAt=Number(response.headers.get("X-Erika-Observed-At") ?? NaN);
+          for (const turn of payload.turns) {
+            if (turn.status!=="done" || seenReplies.has(turn.id)) continue;
+            seenReplies.add(turn.id);
+            const committed=Date.parse(turn.reply_committed_at ?? "");
+            if (baseline && Number.isFinite(serverAt) && Number.isFinite(committed)) {
+              console.info("social_reply_delivery",{client_delivery_ms:Math.max(0,serverAt-committed)});
+            }
+          }
+          baseline=true;
           writeChatSnapshot("thread:"+thread,payload);
           setConversations(current=>({...current,[thread]:payload}));
         } else {

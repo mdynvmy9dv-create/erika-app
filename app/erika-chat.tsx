@@ -50,6 +50,8 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
   const [older,setOlder]=useState<string|undefined>(()=>readChatSnapshot<string>("erika:cursor"));
   const [paging,setPaging]=useState(false);
   const [savingText,setSavingText]=useState(false);
+  const observedDirect=useRef(new Set<string>());
+  const directPending=useRef<string|null>(null);
   const textSequence=useRef(0);
   const textAttempt=useRef<{text:string;id:string}|null>(null);
   const photoAttempt=useRef<{request:string;id:string}|null>(null);
@@ -101,7 +103,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       if (loading || document.visibilityState!=="visible") return;
       loading=true;
       try {
-        const response=await fetch("/api/messages?"+(initial ? "page=recent" : "source=life"),{cache:"no-store",signal:controller.signal});
+        const response=await fetch("/api/messages?"+(initial ? "page=recent" : "source=updates"),{cache:"no-store",signal:controller.signal});
         if (!response.ok) {
           if (response.status===401) clearChatSnapshots();
           if (initial && !readChatSnapshot("erika:recent")) setAvailabilityNote("Messages could not be loaded.");
@@ -110,6 +112,24 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
         const payload=await response.json();
         if (controller.signal.aborted) return;
         const incoming=convertMessages(payload.messages ?? []);
+        const observedAt=Number(response.headers.get("X-Erika-Observed-At") ?? NaN);
+        for (const row of incoming) {
+          if (row.type!=="text" || !row.clientKey?.startsWith("direct-assistant:") ||
+              observedDirect.current.has(row.clientKey)) continue;
+          observedDirect.current.add(row.clientKey);
+          const savedAt=Date.parse(row.createdAt ?? "");
+          if (loaded && Number.isFinite(observedAt) && Number.isFinite(savedAt))
+            console.info("direct_reply_delivery",{client_delivery_ms:Math.max(0,observedAt-savedAt)});
+        }
+        if (payload.direct?.request_id && directPending.current===payload.direct.request_id) {
+          if (payload.direct.status==="failed") {
+            setAvailabilityNote("Your message is saved, but Erika’s reply couldn’t load.");
+            directPending.current=null;
+          } else if (payload.direct.status==="done" && directPending.current) {
+            setAvailabilityNote("");
+            directPending.current=null;
+          }
+        }
         if (initial) {
           const firstLoad=!loaded;
           setMessages(current=>{
@@ -129,8 +149,8 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
           writeChatSnapshot("erika:cursor",payload.nextBefore);
         } else {
           setMessages(current=>{
-            const known=new Set(current.map(row=>row.deliveryId));
-            const next=incoming.filter(row=>!known.has(row.deliveryId) &&
+            const known=new Set(current.flatMap(row=>[row.deliveryId,row.type==="text" ? row.clientKey : undefined]));
+            const next=incoming.filter(row=>!known.has(row.deliveryId) && !(row.type==="text" && row.clientKey && known.has(row.clientKey)) &&
               Date.now()-Date.parse(row.createdAt ?? "")<24*60*60000);
             return next.length ? [...current,...next] : current;
           });
@@ -254,6 +274,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       return;
     }
     textAttempt.current=null;
+    directPending.current=textRequest.id;
     try {
       const sent=performance.now();
       const chatResponse = await fetch("/api/chat", {
@@ -273,13 +294,14 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       if (sequence!==textSequence.current) return;
 
       if (chatData.type === "deferred" && chatResponse.ok) {
-        setAvailabilityNote(chatData.message);
+        setAvailabilityNote("");
         return;
       }
       setAvailabilityNote("");
 
       if (!chatResponse.ok) {
         if (chatData.code==="budget_or_duplicate") {
+          directPending.current=null;
           setAvailabilityNote("Text allowance is unavailable or this message was already processed. Your message is saved.");
           return;
         }
@@ -290,8 +312,10 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       // NORMAL TEXT
       // -------------------------
 
-      if (chatData.type==="silent" || chatData.type==="superseded") return;
+      if (chatData.type==="silent" || chatData.type==="superseded") {directPending.current=null;return;}
       if (chatData.type === "text") {
+        observedDirect.current.add("direct-assistant:"+textRequest.id);
+        directPending.current=null;
         const assistantMessage: Message = {
           role: "assistant",
           type: "text",

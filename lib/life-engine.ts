@@ -1,3 +1,5 @@
+import {closeRecordedActivities} from "./activity-outcomes.ts";
+import {directQueueEnabled} from "./direct-queue-policy.ts";
 import {conversationRevision,optionalContext} from "./conversation-revision.ts";
 import {companionRpc} from "./companion-storage.ts";
 import {scheduledActivity,worldContext} from "./shared-world-store.ts";
@@ -88,6 +90,7 @@ export async function advanceLife(now=new Date(), allowed?: Selection | Partial<
   const { day, active } = lifeWindow(now);
   if (!active) return {day,status:"quiet_hours"};
   const db=database();
+  if (directQueueEnabled()) await closeRecordedActivities(now);
   for(const phase of phases){
     const claim=await fetch(db.url+"/erika_life_events?on_conflict=day,task",{method:"POST",headers:{...db.headers,Prefer:"resolution=ignore-duplicates,return=representation"},body:JSON.stringify({day,task:phase})});
     if(!claim.ok) throw Error("Could not claim life event");

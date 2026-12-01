@@ -9,7 +9,7 @@ export type SocialThread = typeof threadIds[number];
 export type SocialTurn = {
   id:string; thread:SocialThread; speaker:SocialCharacter; message:string; reply:string|null;
   failure_code?:string|null; reply_due_at?:string|null; reply_working_at?:string|null;
-  status:"pending"|"done"|"failed"|"silent"; created_at:string; initiated_by_character?:boolean;reply_parent_id?:string|null;
+  status:"pending"|"done"|"failed"|"silent"; created_at:string; initiated_by_character?:boolean;reply_parent_id?:string|null;reply_committed_at?:string|null;
 };
 const people = ["Erika","Bella","Mia"] as const;
 

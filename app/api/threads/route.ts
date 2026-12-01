@@ -30,7 +30,7 @@ export async function GET(request:Request) {
       pageSocialThread(thread),thread==="group" ? [] : recentCharacterOutreach(thread),
       thread==="group" ? [] : recentRequestedPhotos(thread).catch(()=>[]),
     ]);
-    return Response.json({...page,outreach,inbox,photos},{headers});
+    return Response.json({...page,outreach,inbox,photos},{headers:{...headers,"X-Erika-Observed-At":String(Date.now())}});
   } catch {
     return Response.json({error:"Conversation unavailable."},{status:503,headers});
   }
