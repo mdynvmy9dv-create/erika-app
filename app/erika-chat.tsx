@@ -49,6 +49,8 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
   const [photoJobs,setPhotoJobs]=useState<RequestedPhoto[]>(()=>readChatSnapshot<RequestedPhoto[]>("erika:photos") ?? []);
   const [older,setOlder]=useState<string|undefined>(()=>readChatSnapshot<string>("erika:cursor"));
   const [paging,setPaging]=useState(false);
+  const [savingText,setSavingText]=useState(false);
+  const textSequence=useRef(0);
   const textAttempt=useRef<{text:string;id:string}|null>(null);
   const photoAttempt=useRef<{request:string;id:string}|null>(null);
   const [messages,setMessages]=useState<Message[]>(()=>readChatSnapshot<Message[]>("erika:recent") ?? []);
@@ -204,9 +206,10 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
   async function sendMessage() {
     const cleaned = input.trim();
 
-    if (!cleaned || activity !== "idle") return;
+    if (!cleaned || savingText || (activity!=="idle" && activity!=="typing")) return;
 
     if (looksLikePhotoRequest(cleaned)) {
+      if (activity==="typing") return;
       const attempt=photoAttempt.current?.request===cleaned ? photoAttempt.current : {request:cleaned,id:crypto.randomUUID()};
       photoAttempt.current=attempt;
       setActivity("photo");
@@ -223,6 +226,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       } finally {setActivity("idle");}
       return;
     }
+    const sequence=++textSequence.current;
     const textRequest=textAttempt.current?.text===cleaned ? textAttempt.current : {text:cleaned,id:crypto.randomUUID()};
     textAttempt.current=textRequest;
     const userMessage: Message = {
@@ -239,7 +243,9 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
     setInput("");
     setActivity("typing");
 
+    setSavingText(true);
     const saved=await saveMessage(userMessage,{client_request_id:textRequest.id});
+    setSavingText(false);
     if (!saved) {
       setMessages(rows=>rows.filter(row=>row!==userMessage));
       setInput(cleaned);
@@ -249,6 +255,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
     }
     textAttempt.current=null;
     try {
+      const sent=performance.now();
       const chatResponse = await fetch("/api/chat", {
         method: "POST",
         headers: {
@@ -261,6 +268,9 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       });
 
       const chatData = await chatResponse.json();
+      const serverTime=chatResponse.headers.get("Server-Timing")?.match(/reply;dur=(\d+)/)?.[1];
+      if (serverTime) console.info("reply_transport_timing",{client_delivery_ms:Math.max(0,Math.round(performance.now()-sent-Number(serverTime)))});
+      if (sequence!==textSequence.current) return;
 
       if (chatData.type === "deferred" && chatResponse.ok) {
         setAvailabilityNote(chatData.message);
@@ -280,7 +290,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
       // NORMAL TEXT
       // -------------------------
 
-      if (chatData.type==="silent") return;
+      if (chatData.type==="silent" || chatData.type==="superseded") return;
       if (chatData.type === "text") {
         const assistantMessage: Message = {
           role: "assistant",
@@ -291,18 +301,16 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
           source: "text",
         };
 
-        setMessages((current) => [...current, assistantMessage]);
-        if (!await saveMessage(assistantMessage,{client_request_id:textRequest.id})) {
-          setAvailabilityNote("Erika’s reply is visible here but couldn’t be saved.");
-        }
+        setMessages(current=>current.some(row=>row.type==="text" && row.clientKey===assistantMessage.clientKey) ?
+          current : [...current,assistantMessage]);
         return;
       }
 
       throw new Error("Unexpected chat reply");
     } catch {
-      setAvailabilityNote("Your message is saved, but Erika’s reply couldn’t load.");
+      if (sequence===textSequence.current) setAvailabilityNote("Your message is saved, but Erika’s reply couldn’t load.");
     } finally {
-      setActivity("idle");
+      if (sequence===textSequence.current) setActivity("idle");
     }
   }
 
@@ -644,7 +652,7 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
           onKeyDown={event=>{if (event.key==="Enter" && !event.shiftKey && !event.nativeEvent.isComposing){event.preventDefault();void sendMessage();}}}
           rows={1} placeholder="Message" className="max-h-32 min-w-0 flex-1 resize-none rounded-full border border-neutral-500/40 px-4 py-2"/>
         <VoiceDraft compact onTranscript={text=>setInput(current=>current ? current+" "+text : text)}/>
-        <button aria-label="Send" disabled={activity!=="idle" || !input.trim()} className="size-9 shrink-0 rounded-full bg-blue-600 text-xl text-white disabled:opacity-40">↑</button>
+        <button aria-label="Send" disabled={savingText || (activity!=="idle" && activity!=="typing") || !input.trim()} className="size-9 shrink-0 rounded-full bg-blue-600 text-xl text-white disabled:opacity-40">↑</button>
       </form>
     </main>
   );

@@ -8,7 +8,7 @@ import {recentCharacterOutreach} from "@/lib/social-outreach";
 import {companionDb} from "@/lib/companion-storage";
 import {requireOwner} from "@/lib/owner-auth";
 import {isSocialThread,pickSocialSpeaker,secondGroupSpeaker,type SocialTurn} from "@/lib/social-threads";
-import {socialAvailability,socialReplyDelay} from "@/lib/reply-timing";
+import {liveReplyDueAt,socialAvailability} from "@/lib/reply-timing";
 import {recentSocialTurns,resolveSocialReply,socialTurnTable as table} from "@/lib/social-reply-worker";
 
 export const maxDuration = 60;
@@ -59,9 +59,8 @@ export async function POST(request:Request) {
     const second=thread==="group" ? secondGroupSpeaker(message,speaker,Math.random,available) : undefined;
     const extraId=second ? await worldId("group-reply:"+id) : null;
     const planned=[speaker,...(second ? [second] : [])].map((person,index)=>{
-      const delay=socialReplyDelay(person,message,now,engaged(person))+(index ? 2500 : 0);
       return {id:index===0 ? id : extraId,thread,speaker:person,message,
-        initiated_by_character:index!==0,reply_due_at:new Date(now.getTime()+delay).toISOString()};
+        initiated_by_character:index!==0,...(index ? {reply_parent_id:id} : {}),reply_due_at:liveReplyDueAt(now)};
     });
     // First writer decides the bounded participant set for this client request.
     const [claimed] = await companionDb<SocialTurn[]>(table+"?on_conflict=id",{
@@ -77,14 +76,8 @@ export async function POST(request:Request) {
       method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},
       body:JSON.stringify(planned[1]),
     }).catch(()=>[]) : [];
-    const immediate=[claimed,...(additional ? [additional] : [])].filter(row=>row.reply_due_at &&
-      Date.parse(row.reply_due_at)-now.getTime()<=15000);
-    if (immediate.length) after(async ()=>{
-      await Promise.all(immediate.map(async row=>{
-        const wait=Date.parse(row.reply_due_at ?? "")-Date.now();
-        if (wait>0) await new Promise(resolve=>setTimeout(resolve,wait+20));
-        await resolveSocialReply(row).catch(()=>undefined);
-      }));
+    after(async ()=>{
+      await Promise.all([claimed,...(additional ? [additional] : [])].map(row=>resolveSocialReply(row).catch(()=>undefined)));
     });
     return Response.json(claimed,{status:202,headers});
   } catch {
@@ -99,12 +92,12 @@ export async function PATCH(request:Request) {
       process.env.SUPABASE_URL?.replace(/\/$/,"")!=="https://mvkpgxqpcwsrdiqywohk.supabase.co") {
     return new Response(null,{status:404,headers});
   }
-  const {thread,id}=await request.json().catch(()=>({})) ?? {};
+  const {thread,id,failure}=await request.json().catch(()=>({})) ?? {};
   if (!isSocialThread(thread) || typeof id!=="string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) {
     return Response.json({error:"Invalid reply retry."},{status:400,headers});
   }
   try {
-    const row=await requeueUnstartedSocialReply(thread,id,new Date());
+    const row=await requeueUnstartedSocialReply(thread,id,new Date(),failure==="reply_failed" ? "reply_failed" : "budget_or_duplicate");
     if (!row) return Response.json({error:"This reply can’t be retried without risking a duplicate."},{status:409,headers});
     after(async()=>{await resolveSocialReply(row).catch(()=>undefined);});
     return Response.json(row,{status:202,headers});

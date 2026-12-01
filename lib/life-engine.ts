@@ -1,7 +1,9 @@
-import {recordScheduledActivity,worldContext} from "./shared-world-store.ts";
+import {conversationRevision,optionalContext} from "./conversation-revision.ts";
+import {companionRpc} from "./companion-storage.ts";
+import {scheduledActivity,worldContext} from "./shared-world-store.ts";
 import {characterAudience} from "./shared-world.ts";
 import {establishRoutinePlaces} from "./visual-environments.ts";
-import {memoriesFromExperience,memoriesFromSharedExchange,recallCharacter,recordCharacterMemories} from "./character-memory.ts";
+import {memoriesFromSharedExchange,recallCharacter} from "./character-memory.ts";
 import {readCloset,recentOutfits} from "./wardrobe-store.ts";
 import { occasions, type Wear } from "./wardrobe.ts";
 import { readProfile } from "./companion-profile.ts";
@@ -23,7 +25,7 @@ type Memory = {
 type EventData = Scene | Exchange | Memory;
 export type LifeEvent = {day:string; created_at?:string; task:Phase; content:EventData};
 const phases:Phase[] = ["background","social","memory"];
-const canon = "Preserve established events and the supplied character profile. Keep ordinary days ordinary.";
+const canon = "Preserve established events and the supplied character profile. Never invent actions, attendance, dialogue or commitments for Alex. A schedule does not establish an experience. Keep ordinary days ordinary.";
 const instructions:Record<Phase,string> = {
   background:'Continue a plan from the prior days when appropriate. Choose a plausible activity for today. Use past preferences as tentative context. Revisit an interest when it fits and occasionally try something new. Return JSON with string fields activity, mood, energy, nextPlan. Include occasion (casual, work, gym, swim, lounge, or evening) and weather (warm, cool, wet, or empty if weather is unknown). Set busy to true only for a genuinely occupied activity such as being in a meeting, yoga class, or on a hike. Add outreach when there is a natural reason for Erika to initiate a short text to Alex, such as sharing an experience, affection, or proposing a plan. Add photoMoment only for an occasional non-explicit, everyday moment that would be worth sharing.',
   social:'Write a short fictional conversation among Erika, Bella or Mia in their shared group thread, using only the shared history and public character facts in the context. Alex does not participate. A character can tell friends about an ordinary new experience from their own schedule. Never invent that they know private discussions. Include all three characters as speakers so each receives the exchange. Each person has independent interests and may agree or disagree. Return JSON with topic, turns (2 to 8 objects, each with speaker and text), and outcome. Carry open plans forward.',
@@ -111,7 +113,10 @@ export async function advanceLife(now=new Date(), allowed?: Selection | Partial<
     }
     const claimedPath = path+"&status=eq.running&created_at=eq."+encodeURIComponent(lease.created_at);
     let content:EventData;
+    let expected:number;
+    let plans:Awaited<ReturnType<typeof scheduledActivity>>[]=[];
     try {
+      expected=await conversationRevision("life");
       const [history, profile, imported] = await Promise.all([
         recentLife(), phase === "social" ? null : readProfile(),
         phase === "social" ? [] : rows<{memory:string}>("/erika_imported_memories?select=memory&order=created_at.asc&limit=16"),
@@ -129,16 +134,16 @@ export async function advanceLife(now=new Date(), allowed?: Selection | Partial<
         }
         return result;
       };
-      const wardrobe = phase === "social" ? undefined : await Promise.all([
+      const wardrobe = phase === "social" ? undefined : await optionalContext("wardrobe_history",()=>Promise.all([
         readCloset(), recentOutfits(),
       ]).then(([closet, outfits]) => ({
         current:closet?.current_outfit?.description.slice(0,280),
         changes:bounded(outfits.slice(0,4).reverse().map(({changed_at,outfit})=>({
           at:changed_at,reason:outfit.reason,clothing:outfit.description.slice(0,180),
         })),650),
-      })).catch(() => undefined);
-      const recollections = phase==="social" ? [] : await recallCharacter("erika",day).catch(()=>[]);
-      const world = await worldContext(phase==="social" ? characterAudience : ["erika","alex"]).catch(()=>[]);
+      })),undefined);
+      const recollections = phase==="social" ? [] : await recallCharacter("erika",day);
+      const world = await worldContext(phase==="social" ? characterAudience : ["erika","alex"]);
       const context = phase === "social" ? {
         day,
         characters: socialCharacters,
@@ -165,31 +170,26 @@ export async function advanceLife(now=new Date(), allowed?: Selection | Partial<
       allowed ? day+":"+phase+":"+lease.created_at : undefined,true);
       content=parseEvent(phase,reply);
       if (phase === "background" && "activity" in content) {
-        content.routines = socialRoutines(day);
+        const routines=content.routines=socialRoutines(day);
+        plans=await Promise.all([
+          scheduledActivity("erika",day,content.activity),
+          scheduledActivity("bella",day,routines.Bella.activity,routines.Bella.location),
+          scheduledActivity("mia",day,routines.Mia.activity,routines.Mia.location),
+        ]);
       }
     } catch(error) {
       const failed=await fetch(claimedPath,{method:"PATCH",headers:db.headers,body:JSON.stringify({status:"failed"})});
       if(!failed.ok) throw Error("Could not record worker failure");
       throw error;
     }
-    const saved=await fetch(claimedPath,{method:"PATCH",headers:{...db.headers,Prefer:"return=representation"},body:JSON.stringify({status:"done",content})});
-    if(!saved.ok || !(await saved.json()).length) throw Error("Could not save life event");
+    const saved=await companionRpc<boolean>("erika_finish_life_revision",{
+      expected,event_day:day,event_task:phase,owned_at:lease.created_at,body:content,plans,
+      recollections:phase==="social" && "turns" in content ? memoriesFromSharedExchange(day,content.turns) : [],
+    });
+    if (!saved) return {day,status:"superseded",phase};
     if (phase === "background" && "activity" in content) {
-      const routines = socialRoutines(day);
+      const routines=socialRoutines(day);
       await establishRoutinePlaces([routines.Bella.location,routines.Mia.location]).catch(()=>undefined);
-      await Promise.allSettled([
-        recordScheduledActivity("erika",day,content.activity),
-        recordScheduledActivity("bella",day,routines.Bella.activity,routines.Bella.location),
-        recordScheduledActivity("mia",day,routines.Mia.activity,routines.Mia.location),
-      ]);
-      await recordCharacterMemories([
-        ...memoriesFromExperience("erika",day,"Scheduled activity: "+content.activity),
-        ...memoriesFromExperience("bella",day,"Scheduled activity: "+routines.Bella.activity+" at "+routines.Bella.location),
-        ...memoriesFromExperience("mia",day,"Scheduled activity: "+routines.Mia.activity+" at "+routines.Mia.location),
-      ]).catch(()=>undefined);
-    }
-    if (phase === "social" && "turns" in content) {
-      await recordCharacterMemories(memoriesFromSharedExchange(day,content.turns)).catch(()=>undefined);
     }
   }
   return {day,status:"done"};

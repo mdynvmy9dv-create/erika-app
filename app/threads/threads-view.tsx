@@ -121,7 +121,7 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
     setStatus("");
     try {
       const response=await fetch("/api/threads",{method:"PATCH",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({id:turn.id,thread:turn.thread})});
+        body:JSON.stringify({id:turn.id,thread:turn.thread,failure:turn.failure_code})});
       const row=await response.json();
       if (!response.ok) throw Error(row.error || "Couldn’t retry the reply.");
       const replace=(item:SocialTurn)=>item.id===turn.id ? row as SocialTurn : item;
@@ -302,7 +302,7 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
             <p className="chat-bubble chat-incoming">{turn.reply}</p></>}
           {turn.status==="failed" && <div className="flex justify-end gap-2 text-xs text-[var(--hint)]">
             <span>{turn.failure_code==="budget_or_duplicate" ? "Text allowance unavailable. Your message is saved." : "Your message is saved. The reply couldn’t load."}</span>
-            {allowReplyRetry && !turn.initiated_by_character && turn.failure_code==="budget_or_duplicate" &&
+            {allowReplyRetry && !turn.initiated_by_character && ["budget_or_duplicate","reply_failed"].includes(turn.failure_code ?? "") &&
               <button type="button" className="text-[var(--accent)]" disabled={!!retrying} onClick={()=>void retryReply(turn)}>Retry reply</button>}
           </div>}
         </article>}

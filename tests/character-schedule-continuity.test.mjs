@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {currentSocialRoutine,socialRoutines} from "../lib/social-routines.ts";
-import {socialReplyDelay} from "../lib/reply-timing.ts";
+import {socialAvailability} from "../lib/reply-timing.ts";
 import {textReviewCases,textReviewPrompt} from "../lib/staging-text-review.ts";
 
 test("four weeks of projected schedules keep off-hours home and agree with availability",()=>{
@@ -17,7 +17,7 @@ test("four weeks of projected schedules keep off-hours home and agree with avail
       const midpoint=currentSocialRoutine(who,date,12);
       assert.equal(midpoint.location,planned.location);
       assert.equal(midpoint.outfit,planned.outfit);
-      assert.equal(socialReplyDelay(who,"hey",new Date(date+"T20:00:00Z"),false,()=>0)>15000,planned.busy);
+      assert.equal(socialAvailability(who,new Date(date+"T20:00:00Z")).working,planned.busy);
     }
   }
 });

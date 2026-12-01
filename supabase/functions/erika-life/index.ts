@@ -13,7 +13,6 @@ import {advanceWorldCalendar} from "../../../lib/world-calendar-worker.ts";
 import {deliverCharacterOutreach} from "../../../lib/social-outreach.ts";
 import {listVisualCandidates} from "../../../lib/visual-environments.ts";
 import {advanceWardrobe} from "../../../lib/wardrobe-store.ts";
-import { resolveDeferredReply } from "../../../lib/deferred-reply.ts";
 import { activePhotoConfig } from "../../../lib/photo-model-config.ts";
 import {deliverLife,pushInbox,setupPushKeys} from "./delivery.ts";
 import {companionRpc} from "../../../lib/companion-storage.ts";
@@ -140,14 +139,11 @@ Deno.serve(async request => {
       console.error("Erika scheduled worker has an unbudgeted model selection.");
       return Response.json({ status: "model_budget_required" }, { status: 409 });
     }
-    const deferred = resolveDeferredReply(now,routes.background).catch(() => "unavailable");
     const result = await advanceLife(now, routes);
     if (!command?.check && result.status==="done" && lifeWindow(now).active) {
       await deliverLife(result.day).catch(()=>console.warn("Daily delivery unavailable"));
       await deliverCharacterOutreach(now).catch(()=>console.warn("Character outreach unavailable"));
     }
-    const followUp = await deferred;
-    console.log(JSON.stringify({worker:"erika-deferred",status:followUp}));
     console.log(JSON.stringify({ worker: "erika-life", ...result, socialReplies }));
     return Response.json(result);
   } catch {

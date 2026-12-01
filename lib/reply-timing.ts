@@ -10,10 +10,8 @@ export function socialAvailability(speaker:SocialCharacter,now:Date) {
   return {overnight,working};
 }
 
-export function socialReplyDelay(speaker:SocialCharacter, message:string, now:Date, engaged:boolean, random=Math.random) {
-  const {overnight,working}=socialAvailability(speaker,now);
-  const pace={Erika:2300,Bella:1700,Mia:1300}[speaker];
-  const variability=random();
-  if (!engaged && (overnight || working)) return (overnight ? 90000 : 40000)+Math.floor(variability*30000);
-  return pace+(engaged ? 400 : 2900)+Math.min(4300,message.length*19)+Math.floor(variability*(engaged ? 1700 : 4500));
+// Live replies are eligible on arrival. Explicit world-state unavailability
+// is checked by the leased worker before inference.
+export function liveReplyDueAt(now:Date) {
+  return now.toISOString();
 }

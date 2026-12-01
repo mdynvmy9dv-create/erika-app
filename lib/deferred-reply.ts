@@ -6,15 +6,8 @@ import {lifeWindow} from "./life-schedule.ts";
 
 type Deferred = {day:string;due_at:string;status:string;attempts:number;lease:string|null;request:string};
 
-export async function queueReply(day: string, input: string, now = new Date()) {
-  if (!lifeWindow(new Date(now.getTime() + 40 * 60000)).active) return false;
-  const rows = await companionDb<Deferred[]>("erika_deferred_replies?on_conflict=day", {
-    method:"POST", headers:{Prefer:"resolution=ignore-duplicates,return=representation"},
-    body:JSON.stringify({day, request:input.slice(0,3000), due_at:new Date(now.getTime()+20*60000).toISOString()}),
-  });
-  return rows.length > 0;
-}
-
+// Retained for rollback and recovery of historical day-keyed jobs. New chat
+// no longer enqueues or runs this legacy workflow.
 export async function resolveDeferredReply(now: Date, allowed: Selection) {
   if (!lifeWindow(now).active) return "quiet_hours";
   const iso = encodeURIComponent(now.toISOString());
@@ -55,7 +48,7 @@ export async function resolveDeferredReply(now: Date, allowed: Selection) {
   } catch {
     await companionDb(owned,{method:"PATCH",body:JSON.stringify({
       status:item.attempts===0?"pending":"failed",
-      due_at:new Date(now.getTime()+20*60000).toISOString(),
+      due_at:now.toISOString(),
     })});
     return "failed";
   }

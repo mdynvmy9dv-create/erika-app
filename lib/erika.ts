@@ -305,8 +305,7 @@ export async function loadDiary(limit = 12): Promise<DiaryEntry[]> {
 
   const rows = await response.json();
   if (!response.ok || !Array.isArray(rows)) {
-    console.error("DIARY LOAD ERROR:", rows);
-    return [];
+    throw Error("Could not load diary context.");
   }
 
   return (rows as DiaryEntry[]).reverse();

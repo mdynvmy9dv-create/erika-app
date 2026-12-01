@@ -9,9 +9,9 @@ import {saveConversationPlan,worldContext,worldId} from "@/lib/shared-world-stor
 import {recallCharacter} from "@/lib/character-memory";
 import {readErikaScene} from "@/lib/character-scene";
 import { learnOutfitPreference } from "@/lib/wardrobe-store";
-import { queueReply } from "@/lib/deferred-reply";
+import {conversationRevision,optionalContext} from "@/lib/conversation-revision";
 import { lifeWindow } from "@/lib/life-schedule";
-import { companionDb } from "@/lib/companion-storage";
+import { companionDb,companionRpc } from "@/lib/companion-storage";
 import { readProfile } from "@/lib/companion-profile";
 import { requireOwner } from "../../../lib/owner-auth";
 
@@ -34,7 +34,7 @@ import {
 } from "../../../lib/erika";
 
 import { recentLife, erikaLifeContext } from "../../../lib/life-engine";
-import { generateText,selections,TextBudgetUnavailable } from "../../../lib/model-router";
+import { generateTextWithUsage,selections,TextBudgetUnavailable } from "../../../lib/model-router";
 
 type ChatMessage = {
   role?: string;
@@ -92,18 +92,28 @@ export async function POST(req: Request) {
 
     if (looksLikePhotoRequest(userText)) return Response.json({type:"photo",photo_request:userText});
 
+    const requestId=body.requestId;
+    if (typeof requestId!=="string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(requestId))
+      return Response.json({error:"Invalid message ID."},{status:400});
+    const started=performance.now();
+    const expected=await conversationRevision("erika");
+    const [latest]=await companionDb<{text:string;metadata:{erika_source_id?:string}}[]>(
+      "messages?conversation_id=eq.main&role=eq.user&type=eq.text&select=text,metadata&order=created_at.desc,id.desc&limit=1");
+    if (latest?.metadata?.erika_source_id!=="direct-user:"+requestId || latest.text!==userText)
+      return Response.json({type:"superseded"},{status:202});
+    const finish=(reply:string|null)=>companionRpc<boolean>("erika_finish_direct_revision",{expected,request_key:requestId,body:reply});
     const isPlanOrRecall=/\b(?:plan|remember|promis\w*|yesterday|earlier|tomorrow|hike|calendar|cancel|reschedul\w*|wear|closet)\b/i.test(userText);
     const [initialState, diaryRows, initialWardrobe, profile, life, imported, recollections, world, routes, transcript] = await Promise.all([
       loadOrResetState(),
-      isPlanOrRecall ? loadDiary(8) : [],
+      isPlanOrRecall ? optionalContext("diary",()=>loadDiary(8),[]) : [],
       loadWardrobe(),
       readProfile(),
       process.env.ERIKA_LIFE_ENABLED === "true" ? recentLife() : [],
-      isPlanOrRecall ? companionDb<{memory:string}[]>("erika_imported_memories?select=memory&order=created_at.desc&limit=3").catch(()=>[]) : [],
-      recallCharacter("erika",userText).catch(()=>[]),
-      worldContext(["erika","alex"]).catch(()=>[]),
+      isPlanOrRecall ? companionDb<{memory:string}[]>("erika_imported_memories?select=memory&order=created_at.desc&limit=3") : [],
+      recallCharacter("erika",userText),
+      worldContext(["erika","alex"]),
       selections(),
-      readMainTranscript().catch(()=>[]),
+      readMainTranscript(),
     ]);
     const diary=diaryRows.filter(entry=>displayableChatText(entry.summary.replace(/^She said: "/,"")));
     let state=initialState;
@@ -129,19 +139,14 @@ export async function POST(req: Request) {
       console.log("STATE PATCHED:", codePatch);
     }
 
-    const {outfit:wear,environment,activity}=await readErikaScene(new Date(),gymOutfitChangeRequested(userText),state.location);
+    const {outfit:wear,environment,activity}=await readErikaScene(new Date(),gymOutfitChangeRequested(userText),state.location,false,true);
     const outfit = wear?.description ?? clothingLine(state);
 
     await addDiary(`He said: "${userText}"`, outfit);
 
     const conversationContext = formatMainTranscript(transcript.slice(-7),250).slice(-1500);
     const now = new Date();
-    const { day, active } = lifeWindow(now);
-    const scene = life.find(event => event.day === day && event.task === "background");
-    if (active && !gymOutfitChangeRequested(userText) && scene && "busy" in scene.content && scene.content.busy &&
-        await queueReply(day, userText, now).catch(() => false)) {
-      return Response.json({type:"deferred",message:"Erika is tied up at the moment. She’ll reply when she’s free."},{status:202});
-    }
+    const {day}=lifeWindow(now);
     const route=routes.direct;
     let budgetId:string|undefined;
     if (route.provider==="xai") {
@@ -151,7 +156,8 @@ export async function POST(req: Request) {
       }
       budgetId="grok-direct:"+id;
     }
-    const raw = await generateText("direct", [
+    const contextReady=performance.now();
+    const provider = await generateTextWithUsage("direct", [
           {
             role: "system",
             content: `You are Erika, 24. You and Alex have been together six months and recently moved in together in Portland. You are affectionate and playful with him, more reserved than Bella and Mia, and have opinions of your own.
@@ -198,6 +204,8 @@ Return JSON only:
             content: `RECENT CHAT:\n${conversationContext || "(none)"}\n\nLATEST:\n${userText}`,
           },
     ],220,22000,route,budgetId,true);
+    const raw=provider.content;
+    const replyReady=performance.now();
     let parsed: any = null;
     try {
       parsed = JSON.parse(cleanJson(raw));
@@ -205,13 +213,19 @@ Return JSON only:
       parsed = null;
     }
 
-    if (parsed?.type==="silent" && parsed.message===null) return Response.json({type:"silent"});
+    if (parsed?.type==="silent" && parsed.message===null) return await finish(null) ? Response.json({type:"silent"}) : Response.json({type:"superseded"},{status:202});
     const reply=groundedMessage(parsed?.message ?? (!parsed ? raw : undefined),userText);
-    if (reply===null) return Response.json({type:"silent"});
+    if (reply===null) return await finish(null) ? Response.json({type:"silent"}) : Response.json({type:"superseded"},{status:202});
     if (!reply) {
       console.warn("text_failure",JSON.stringify({route:"erika",reason:"invalid_output"}));
       return Response.json({error:"Erika’s reply couldn’t be shown. Your message is saved.",code:"invalid_output"},{status:502});
     }
+
+    const committed=await finish(reply);
+    console.info("direct_reply_timing",JSON.stringify({context_load_ms:Math.round(contextReady-started),
+      provider_inference_ms:provider.latencyMs,intentional_pacing_ms:0,scheduler_wait_ms:0,
+      persistence_ms:Math.round(performance.now()-replyReady),client_delivery_ms:null,outcome:committed ? "done" : "stale"}));
+    if (!committed) return Response.json({type:"superseded"},{status:202});
 
     if (typeof parsed?.plan?.invitation === "string") {
       const alex=transcript.filter(turn=>turn.role==="user").map(turn=>turn.content);
@@ -224,24 +238,15 @@ Return JSON only:
     if (wear) await learnOutfitPreference(wear, reply).catch(() => undefined);
     await addDiary(`She said: "${reply}"`, outfit);
 
-    return Response.json({
-      type: "text",
-      message: reply,
+    return Response.json({type:"text",message:reply},{
+      headers:{"Server-Timing":"reply;dur="+Math.round(performance.now()-started)},
     });
   } catch (error) {
     if (error instanceof TextBudgetUnavailable) {
       console.warn("text_failure",JSON.stringify({route:"erika",reason:"budget_or_duplicate"}));
       return Response.json({error:"A reply couldn’t start because the text allowance is unavailable or this message was already processed.",code:"budget_or_duplicate"},{status:409});
     }
-    console.error("CHAT ROUTE ERROR:", error);
-    return Response.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : "Something went wrong talking to Erika",
-      },
-      { status: 500 }
-    );
+    console.error("CHAT ROUTE ERROR", JSON.stringify({reason:"reply_unavailable"}));
+    return Response.json({error:"Your message is saved, but Erika’s reply couldn’t load.",code:"reply_unavailable"},{status:503});
   }
 }

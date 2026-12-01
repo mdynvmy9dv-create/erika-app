@@ -1,16 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { queueReply, resolveDeferredReply } from "../lib/deferred-reply.ts";
+import { resolveDeferredReply } from "../lib/deferred-reply.ts";
 
-test("a busy-day reply is reserved, delivered once, and skipped during quiet hours", async t => {
+test("historical deferred rows can still be recovered once and respect quiet hours", async t => {
   const env={SUPABASE_URL:"https://fixture.invalid",SUPABASE_SECRET_KEY:"sb_secret_fixture",OPENAI_API_KEY:"fixture"};
   const before={...process.env};
   Object.assign(process.env,env);
   t.after(()=>{for(const key of Object.keys(env)){if(before[key]===undefined)delete process.env[key];else process.env[key]=before[key];}});
-  let item;
+  let item={day:"2026-11-29",request:"Would you like coffee?",due_at:"2026-11-29T18:20:00Z",status:"pending",attempts:0};
   let calls=0;
   let published=0;
-  const now=new Date("2026-11-29T18:00:00Z");
   t.mock.method(globalThis,"fetch",async (input,options={})=>{
     const url=new URL(input);
     const body=options.body?JSON.parse(options.body):{};
@@ -35,8 +34,6 @@ test("a busy-day reply is reserved, delivered once, and skipped during quiet hou
     }
     return Response.json(item?.status==="pending" ? [item] : []);
   });
-  assert.equal(await queueReply("2026-11-29","Would you like coffee?",now),true);
-  assert.equal(await queueReply("2026-11-29","Second message",now),false);
   const allowed={provider:"openai",model:"gpt-4o-mini"};
   assert.equal(await resolveDeferredReply(new Date("2026-11-30T06:00:00Z"),allowed),"quiet_hours");
   const due=new Date("2026-11-29T18:20:00Z");

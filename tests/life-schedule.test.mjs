@@ -39,13 +39,32 @@ test("three simulated days carry context forward and replays spend no calls", as
       ][(inputs.length-1)%3];
       return Response.json({choices:[{message:{content:JSON.stringify(event)}}]});
     }
+    if (url.pathname.endsWith("/erika_conversation_revisions")) return Response.json([{version:9}]);
+    if (url.pathname.endsWith("/erika_finish_life_revision")) {
+      assert.equal(data.expected,9);
+      assert.ok(data.recollections.every(memory=>memory.source_type==="social"));
+      if (data.event_task==="background") {
+        assert.equal(data.plans.length,3);
+        assert.ok(data.plans.every(plan=>plan.state==="proposed" && !plan.participants.includes("alex")));
+      }
+      const row=events.get(data.event_day+data.event_task);
+      assert.equal(row.created_at,data.owned_at);
+      Object.assign(row,{status:"done",content:data.body});
+      return Response.json(true);
+    }
     if (url.pathname.endsWith("/erika_model_routes")) return Response.json(tasks.map(task=>({task,provider:"openai",model:"gpt-4o-mini"})));
     if (url.pathname.endsWith("/erika_profile")) return Response.json([]);
     if (url.pathname.endsWith("/erika_imported_memories")) return Response.json([{memory:"Erika and Alex enjoy low-key weekends."}]);
     if (url.pathname.endsWith("/erika_world_append")) return Response.json([]);
     if (url.pathname.endsWith("/erika_world_current")) return Response.json([]);
     if (url.pathname.endsWith("/erika_visual_environments")) return new Response(null,{status:204});
-    if (url.pathname.endsWith("/erika_character_memories")) return init.method==="POST" ? new Response(null,{status:204}) : Response.json([]);
+    if (url.pathname.endsWith("/erika_character_memories")) {
+      if (init.method==="POST") {
+        assert.ok(data.every(memory=>memory.source_type!=="experience"));
+        return new Response(null,{status:204});
+      }
+      return Response.json([]);
+    }
     if (url.pathname.endsWith("/messages")) return Response.json([]);
     const day = url.searchParams.get("day")?.slice(3);
     const task = url.searchParams.get("task");

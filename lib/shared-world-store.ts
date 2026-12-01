@@ -23,12 +23,20 @@ export async function worldContext(audience:WorldPerson[]) {
   }));
 }
 
-export async function recordScheduledActivity(person:Exclude<WorldPerson,"alex">,day:string,title:string,location?:string) {
+export async function scheduledActivity(person:Exclude<WorldPerson,"alex">,day:string,title:string,location?:string):Promise<WorldEntry> {
   const id=await worldId("routine:"+person+":"+day);
-  await appendWorld({id,revision:0,kind:"activity",title:title.slice(0,140),
+  return {id,revision:0,kind:"activity",title:title.slice(0,140),
     detail:location ? "Scheduled location: "+location : "Scheduled activity; completion has not been reported.",
     state:"proposed",audience:[person],participants:[person],starts_at:null,ends_at:null,
-    source:"Fictional routine for "+day});
+    source:"Fictional routine for "+day};
+}
+
+export async function phoneUnavailableUntil(person:Exclude<WorldPerson,"alex">,now:Date) {
+  const time=encodeURIComponent(now.toISOString());
+  const rows=await companionDb<{ends_at:string}[]>("erika_world_current?kind=eq.activity&state=eq.current"+
+    "&title=in.(Asleep,Phone%20unavailable)&participants=cs.%7B"+person+"%7D&audience=cs.%7B"+person+"%7D"+
+    "&starts_at=lte."+time+"&ends_at=gt."+time+"&select=ends_at&order=ends_at.desc&limit=1");
+  return rows[0]?.ends_at;
 }
 
 export async function worldId(key:string) {
