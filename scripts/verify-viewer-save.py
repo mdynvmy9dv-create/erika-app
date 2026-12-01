@@ -49,7 +49,9 @@ def verify_viewer_save(base, oidc, signed_cookie):
                 preview.screenshot(path=str(Path(os.environ["RUNNER_TEMP"]) / "erika-home-screen.png"))
         assert not startup_api, startup_api
         print("Phone preview rendered at three iPhone sizes with zero application API requests.")
-        tile=preview.get_by_role("navigation", name="Applications").get_by_role("link", name="Messages")
+        tile=preview.get_by_role("link", name="Messages", exact=True)
+        assert preview.locator("nav[aria-label=Applications] a, nav[aria-label=Favorites] a").count() == 8
+        assert tile.count() == 1
         bounds=tile.bounding_box()
         preview.mouse.move(bounds["x"]+bounds["width"]/2,bounds["y"]+bounds["height"]/2)
         preview.mouse.down()
@@ -57,20 +59,27 @@ def verify_viewer_save(base, oidc, signed_cookie):
         preview.mouse.up()
         preview.get_by_role("button", name="Done").click()
         expect(preview.get_by_role("navigation", name="Applications")).to_be_visible()
-        preview.get_by_role("button", name="Customize Home", exact=True).click()
+        preview.get_by_role("link", name="Settings", exact=True).click()
+        preview.get_by_role("link", name="Customize Home").click()
+        expect(preview.get_by_role("dialog", name="Customize Home")).to_be_visible()
         preview.get_by_role("button", name="Oregon dusk").click()
-        preview.get_by_role("button", name="Move Photos earlier").click()
+        preview.get_by_role("button", name="Move Rooms earlier").click()
         preview.get_by_role("button", name="Done").click()
-        preview.reload(wait_until="networkidle")
+        preview.goto(base + "/", wait_until="networkidle")
         expect(preview.locator("main")).to_have_attribute("data-palette", "dusk")
-        expect(preview.get_by_role("navigation", name="Applications").get_by_role("link").first).to_have_text("Photos")
-        preview.get_by_role("button", name="Customize Home", exact=True).click()
+        expect(preview.get_by_role("navigation", name="Applications").get_by_role("link").first).to_have_text("Rooms")
+        preview.get_by_role("link", name="Settings", exact=True).click()
+        preview.get_by_role("link", name="Customize Home").click()
+        expect(preview.get_by_role("dialog", name="Customize Home")).to_be_visible()
         preview.get_by_role("button", name="Restore defaults").click()
         preview.get_by_role("button", name="Done").click()
-        preview.get_by_role("navigation", name="Applications").get_by_role("link", name="Messages").click()
+        preview.goto(base + "/")
+        preview.get_by_role("link", name="Messages", exact=True).click()
         expect(preview.get_by_role("heading", name="Chats")).to_be_visible()
         preview.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Home").click()
         expect(preview.get_by_role("navigation", name="Applications")).to_be_visible()
+        print("Preview Vercel toolbar script detected:",preview.locator('script[src*="vercel.live"]').count()>0)
+        preview.route(base + "/api/photos/**",lambda route:route.fulfill(status=404))
         # Published captures must never contain the owner's Camera history or room details.
         sample_job = None
         sample_room = None
@@ -105,28 +114,48 @@ def verify_viewer_save(base, oidc, signed_cookie):
 
         preview.route(base + "/api/threads/photo", sample_camera)
         preview.route(base + "/api/rooms", sample_rooms)
-        for name in ("Camera","Rooms","Weather"):
+        preview.route(base + "/api/admin/world",lambda route:route.fulfill(json={"entries":[]}))
+        for name in ("Camera","Rooms","Calendar"):
             preview.get_by_role("navigation", name="Applications").get_by_role("link", name=name, exact=True).click()
             expect(preview.get_by_role("heading", name=name, exact=True)).to_be_visible()
             if name == "Rooms":
-                expect(preview.get_by_label("Place")).to_have_value("sample-living-room")
+                expect(preview.get_by_role("button", name="Sample living room")).to_have_attribute("aria-pressed","true")
                 preview.get_by_label("Activity").fill("Sample activity")
                 preview.get_by_role("button", name="Open room").click()
-                expect(preview.get_by_text("Present · Erika")).to_be_visible()
+                expect(preview.get_by_role("region", name="Participants present").get_by_role("link", name="Erika")).to_be_visible()
             if name == "Camera":
                 expect(preview.get_by_role("heading", name="Camera creations")).to_be_visible()
                 preview.get_by_label("Character").select_option("mia")
                 preview.get_by_label("Describe the photograph").fill("Sample portrait")
                 preview.get_by_role("button", name="Generate photo").click()
                 expect(preview.get_by_text("Waiting to generate")).to_be_visible()
-            if name == "Weather":
-                expect(preview.get_by_role("link", name="National Weather Service")).to_be_visible(timeout=15000)
+            if name == "Calendar":
+                month=preview.get_by_role("region", name="Month view")
+                expect(month).to_be_visible()
+                month.get_by_role("button", name="Next month").click()
+                expect(month.get_by_role("button",pressed=True)).to_have_count(1)
             preview.screenshot(path=str(Path(os.environ["RUNNER_TEMP"]) / ("erika-"+name.lower()+".png")))
             if name == "Rooms":
                 preview.get_by_role("button", name="End session").click()
                 expect(preview.get_by_role("button", name="Open room")).to_be_visible()
             preview.get_by_role("link", name="Back to Home Screen").click()
             expect(preview.get_by_role("navigation", name="Applications")).to_be_visible()
+        preview.route(base + "/api/messages?type=image",lambda route:route.fulfill(json={"messages":[
+            {"id":index,"image":f"/api/photos/sample-library-{index}.webp",
+             "created_at":f"2026-11-{28+index//6:02}T18:00:00Z","character":"Erika"} for index in range(12)
+        ]}))
+        preview.route(base + "/api/threads/photo",lambda route:route.fulfill(json={"photos":[]}))
+        preview.route(base + "/api/photos/sample-library-*", lambda route:route.fulfill(path="public/phone-coast.webp",content_type="image/webp"))
+        preview.get_by_role("link",name="Photos",exact=True).click()
+        expect(preview.locator(".photo-date-grid")).to_have_count(2)
+        expect(preview.get_by_role("button",name="Photo from Erika").first).to_be_visible()
+        preview.screenshot(path=str(Path(os.environ["RUNNER_TEMP"]) / "erika-photos.png"))
+        preview.get_by_role("button",name="Photo from Erika").first.click()
+        expect(preview.get_by_role("dialog",name="Photo")).to_be_visible()
+        preview.get_by_role("button",name="Next photo").click()
+        expect(preview.get_by_role("button",name="Previous photo")).to_be_visible()
+        preview.get_by_role("button",name="Close photo").click()
+        expect(preview.get_by_role("dialog",name="Photo")).not_to_be_visible()
         preview.close()
         page = context.new_page()
         page.add_init_script("""

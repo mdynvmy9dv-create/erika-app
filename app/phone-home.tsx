@@ -10,19 +10,14 @@ const applications = [
   {name:"Messages",href:"/threads"},
   {name:"Photos",href:"/photos"},
   {name:"Camera",href:"/camera"},
-  {name:"Locations",href:"/admin/locations"},
   {name:"Rooms",href:"/rooms"},
-  {name:"Calendar",href:"/admin/calendar"},
-  {name:"Wardrobe",href:"/admin/wardrobe"},
+  {name:"Calendar",href:"/calendar"},
   {name:"Contacts",href:"/contacts"},
-  {name:"Activities",href:"/admin/activities"},
-  {name:"Weather",href:"/weather"},
-  {name:"Memories",href:"/admin/memories"},
   {name:"Settings",href:"/settings"},
   {name:"Phone",href:"/calls"},
 ];
 const favorites=["Phone","Messages","Photos","Settings"];
-const defaultOrder=applications.filter(app=>app.name!=="Phone").map(app=>app.name);
+const defaultOrder=applications.map(app=>app.name);
 const preferenceKey="erika-home-v1";
 type HomePreferences={order:string[];dock:string[];palette:"coast"|"dusk";wallpaper?:string};
 const defaults:HomePreferences={order:defaultOrder,dock:favorites,palette:"coast"};
@@ -44,7 +39,7 @@ function readPreferences():HomePreferences {
 }
 
 
-export default function PhoneHome({preview=false}:{preview?:boolean}) {
+export default function PhoneHome({preview=false,customize=false}:{preview?:boolean;customize?:boolean}) {
   const [prefs,setPrefs]=useState(defaults);
   const [error,setError]=useState("");
   const hold=useHoldAction();
@@ -57,13 +52,15 @@ export default function PhoneHome({preview=false}:{preview?:boolean}) {
     window.addEventListener("storage",onStorage);
     return ()=>window.removeEventListener("storage",onStorage);
   },[]);
+  useEffect(()=>{if (customize && !dialog.current?.open) dialog.current?.showModal();},[customize]);
   function save(next:HomePreferences) {
     try {localStorage.setItem(preferenceKey,JSON.stringify(next));setPrefs(next);setError("");}
     catch {setError("This device couldn’t save the Home Screen preference.");}
   }
   function move(index:number,distance:number) {
-    const order=[...prefs.order];
-    [order[index],order[index+distance]]=[order[index+distance],order[index]];
+    const grid=prefs.order.filter(name=>!prefs.dock.includes(name));
+    [grid[index],grid[index+distance]]=[grid[index+distance],grid[index]];
+    const order=[...grid,...prefs.order.filter(name=>prefs.dock.includes(name))];
     save({...prefs,order});
   }
   async function upload(file:File|undefined) {
@@ -90,7 +87,7 @@ export default function PhoneHome({preview=false}:{preview?:boolean}) {
     finally {URL.revokeObjectURL(source);}
   }
   function tile(app:typeof applications[number]) {
-    const contents=<><span className={styles.icon} aria-hidden="true">
+    const contents=<><span className={styles.icon} data-app={app.name} aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={"/phone-icons/"+app.name.toLowerCase()+".webp"} alt="" width={42} height={42}/>
     </span>
@@ -104,8 +101,7 @@ export default function PhoneHome({preview=false}:{preview?:boolean}) {
     style={prefs.wallpaper ? {"--wallpaper":`url("${prefs.wallpaper}")`} as CSSProperties : undefined}>
     <div className={styles.page}>
       {preview && <p className={styles.preview}>Home Screen preview</p>}
-      <nav aria-label="Applications" className={styles.grid} {...hold(openEditor)}>{prefs.order.map(name=>tile(applications.find(app=>app.name===name)!))}</nav>
-      <button type="button" className={styles.customize} onClick={openEditor}>Customize Home</button>
+      <nav aria-label="Applications" className={styles.grid} {...hold(openEditor)}>{prefs.order.filter(name=>!prefs.dock.includes(name)).map(name=>tile(applications.find(app=>app.name===name)!))}</nav>
       <nav aria-label="Favorites" className={styles.dock} {...hold(openEditor)}>{prefs.dock.map(name=>tile(applications.find(app=>app.name===name)!))}</nav>
       <dialog ref={dialog} className={styles.editor} aria-labelledby="home-editor-title">
         <form method="dialog" className={styles.editorHeader}><h2 id="home-editor-title">Customize Home</h2><button>Done</button></form>
@@ -123,9 +119,9 @@ export default function PhoneHome({preview=false}:{preview?:boolean}) {
           </label>)}
         </fieldset>
         <fieldset><legend>Application order</legend>
-          {prefs.order.map((name,i)=><div key={name} className={styles.orderRow}><span>{name}</span>
+          {prefs.order.filter(name=>!prefs.dock.includes(name)).map((name,i)=><div key={name} className={styles.orderRow}><span>{name}</span>
             <button type="button" aria-label={"Move "+name+" earlier"} disabled={i===0} onClick={()=>move(i,-1)}>↑</button>
-            <button type="button" aria-label={"Move "+name+" later"} disabled={i===prefs.order.length-1} onClick={()=>move(i,1)}>↓</button>
+            <button type="button" aria-label={"Move "+name+" later"} disabled={i===prefs.order.length-prefs.dock.length-1} onClick={()=>move(i,1)}>↓</button>
           </div>)}
         </fieldset>
         {error && <p role="alert">{error}</p>}

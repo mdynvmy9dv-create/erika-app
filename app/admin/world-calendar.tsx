@@ -17,7 +17,16 @@ function localInput(date:string|null) {
   return new Date(value.getTime()-value.getTimezoneOffset()*60000).toISOString().slice(0,16);
 }
 
-export default function WorldCalendar() {
+const calendarDate=new Intl.DateTimeFormat("en-US",{timeZone:"America/Los_Angeles",year:"numeric",month:"2-digit",day:"2-digit"});
+function dayKey(date:Date) {
+  const fields=Object.fromEntries(calendarDate.formatToParts(date).map(part=>[part.type,part.value]));
+  return fields.year+"-"+fields.month+"-"+fields.day;
+}
+const utcDate=(day:string)=>new Date(day+"T12:00:00Z");
+
+export default function WorldCalendar({calendar=false}:{calendar?:boolean}) {
+  const [selected,setSelected]=useState(()=>dayKey(new Date()));
+  const [month,setMonth]=useState(()=>dayKey(new Date()).slice(0,7));
   const [entries,setEntries]=useState<WorldEntry[]>([]);
   const [history,setHistory]=useState<WorldEntry[]>([]);
   const [draft,setDraft]=useState<WorldEntry>();
@@ -47,13 +56,38 @@ export default function WorldCalendar() {
   }
   const shown=entries.filter(entry=>person==="all" || entry.audience.includes(person));
   const ordered=[...shown].sort((a,b)=>(a.starts_at??"9999").localeCompare(b.starts_at??"9999"));
-  return <section className="mt-10 space-y-3">
-    <h2 className="text-2xl font-semibold">World calendar and records</h2>
+  const monthStart=utcDate(month+"-01");
+  const monthDays=new Date(Date.UTC(monthStart.getUTCFullYear(),monthStart.getUTCMonth()+1,0)).getUTCDate();
+  const agenda=calendar ? ordered.filter(entry=>entry.starts_at && dayKey(new Date(entry.starts_at))===selected) : ordered;
+  const marked=new Set(ordered.flatMap(entry=>entry.starts_at ? [dayKey(new Date(entry.starts_at))] : []));
+  function moveMonth(offset:number) {
+    const next=new Date(Date.UTC(monthStart.getUTCFullYear(),monthStart.getUTCMonth()+offset,1,12));
+    const day=next.toISOString().slice(0,10);
+    setMonth(day.slice(0,7));
+    setSelected(day);
+  }
+  return <section className="space-y-3">
+    {calendar && <section aria-label="Month view" className="ios-group">
+      <div className="calendar-heading">
+        <button type="button" aria-label="Previous month" onClick={()=>moveMonth(-1)}>‹</button>
+        <h2>{new Intl.DateTimeFormat("en-US",{month:"long",year:"numeric",timeZone:"UTC"}).format(monthStart)}</h2>
+        <button type="button" aria-label="Next month" onClick={()=>moveMonth(1)}>›</button>
+      </div>
+      <div className="calendar-grid">{["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map(day=><span key={day}>{day}</span>)}
+        {Array.from({length:monthStart.getUTCDay()},(_,index)=><span key={"blank"+index}/>)}
+        {Array.from({length:monthDays},(_,index)=>{
+          const day=month+"-"+String(index+1).padStart(2,"0");
+          return <button key={day} type="button" aria-pressed={day===selected} onClick={()=>setSelected(day)}
+            aria-label={day+(marked.has(day) ? ", has events" : "")}>{index+1}{marked.has(day) && <i aria-hidden="true"/>}</button>;
+        })}
+      </div>
+    </section>}
+    <h2 className="text-xl font-semibold">{calendar ? new Intl.DateTimeFormat("en-US",{weekday:"long",month:"short",day:"numeric",timeZone:"UTC"}).format(utcDate(selected)) : "World calendar and records"}</h2>
     <div className="flex flex-wrap items-end gap-2">
       <label>View as<select className={field} value={person} onChange={e=>setPerson(e.target.value as WorldPerson|"all")}>
         <option value="all">Owner · all records</option>{worldPeople.map(value=><option key={value}>{value}</option>)}
       </select></label>
-      <button type="button" className={button} disabled={busy} onClick={()=>{setDraft(blank());setHistory([]);}}>Add record</button>
+      <button type="button" className={button} disabled={busy} onClick={()=>{setDraft({...blank(),...(calendar ? {starts_at:utcDate(selected).toISOString()} : {})});setHistory([]);}}>{calendar ? "Add event" : "Add record"}</button>
     </div>
     {status && <p role="status">{status}</p>}
     {draft && <form className="grid gap-2 rounded-xl border border-neutral-700 p-3" onSubmit={event=>{event.preventDefault();void save();}}>
@@ -93,8 +127,8 @@ export default function WorldCalendar() {
       </label>}
       <div><button className={button} disabled={busy}>Save revision</button>{" "}<button type="button" className={button} onClick={()=>setDraft(undefined)}>Cancel</button></div>
     </form>}
-    {ordered.length===0 && <p>No records in this view.</p>}
-    {ordered.map(entry=><article key={entry.id} className="rounded-xl bg-neutral-900 p-3">
+    {agenda.length===0 && <p>{calendar ? "No events scheduled." : "No records in this view."}</p>}
+    {agenda.map(entry=><article key={entry.id} className={calendar ? "ios-group" : "rounded-xl bg-neutral-900 p-3"}>
       <p className="text-sm text-blue-400">{entry.starts_at ? labelDate(entry.starts_at) : entry.kind} · {entry.state}</p>
       <h3 className="font-semibold">{entry.title}</h3>
       {entry.detail && <p className="whitespace-pre-wrap">{entry.detail}</p>}

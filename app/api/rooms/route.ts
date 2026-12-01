@@ -21,7 +21,7 @@ export async function GET(request:Request){
   if (denied) return denied;
   try {
     const [environments,rooms]=await Promise.all([listVisualEnvironments(),companionDb<unknown[]>(activeQuery)]);
-    return Response.json({places:environments.map(({id,name})=>({id,name})),room:rooms[0] ?? null},{headers});
+    return Response.json({places:environments.map(({id,name,description})=>({id,name,description})),room:rooms[0] ?? null},{headers});
   } catch {return fail("Rooms couldn’t load.",503);}
 }
 

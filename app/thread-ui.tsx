@@ -56,7 +56,7 @@ export function GroupAvatar() {
   </span>;
 }
 
-export function PhotoViewer({src,close}:{src:string;close:()=>void}) {
+export function PhotoViewer({src,close,previous,next}:{src:string;close:()=>void;previous?:()=>void;next?:()=>void}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const dismiss=useRef(close);
   const marker=useRef<string>(null);
@@ -139,8 +139,18 @@ export function PhotoViewer({src,close}:{src:string;close:()=>void}) {
     const start=gesture.current;
     const end=event.changedTouches[0];
     gesture.current=null;
-    if (start && end && !start.distance && start.zoom.scale===1 &&
-        end.clientY-start.y>90 && Math.abs(end.clientX-start.x)<70) closeViewer();
+    if (!start || !end || start.distance || start.zoom.scale!==1) return;
+    const x=end.clientX-start.x;
+    const y=end.clientY-start.y;
+    if (y>90 && Math.abs(x)<70) closeViewer();
+    else if (Math.abs(x)>65 && Math.abs(x)>Math.abs(y)*1.35) browse(x<0 ? next : previous);
+  }
+
+  function browse(action:(()=>void)|undefined) {
+    if (!action || saving.current) return;
+    setPhoto(undefined);
+    setZoom({scale:1,x:0,y:0});
+    action();
   }
 
   async function savePhoto() {
@@ -173,7 +183,11 @@ export function PhotoViewer({src,close}:{src:string;close:()=>void}) {
   }
 
   return <dialog ref={dialog} className="photo-viewer" aria-label="Photo"
-      onCancel={event=>{event.preventDefault();closeViewer();}}>
+      onCancel={event=>{event.preventDefault();closeViewer();}}
+      onKeyDown={event=>{
+        if (event.key==="ArrowLeft" && previous) {event.preventDefault();browse(previous);}
+        if (event.key==="ArrowRight" && next) {event.preventDefault();browse(next);}
+      }}>
     <div className="photo-viewer-header">
       <button type="button" autoFocus onClick={closeViewer} aria-label="Close photo">✕</button>
     </div>
@@ -185,6 +199,8 @@ export function PhotoViewer({src,close}:{src:string;close:()=>void}) {
       {error && <div role="status"><p>{error}</p>{!photo && <button type="button" onClick={()=>setAttempt(value=>value+1)}>Retry</button>}</div>}
     </div>
     <div className="photo-viewer-actions">
+      {previous && <button type="button" aria-label="Previous photo" onClick={()=>browse(previous)}>‹</button>}
+      {next && <button type="button" aria-label="Next photo" onClick={()=>browse(next)}>›</button>}
       {photo && <button type="button" onClick={()=>void savePhoto()} disabled={savePending}>
         {savePending ? "Opening save menu…" : "Download"}
       </button>}

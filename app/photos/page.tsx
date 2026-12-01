@@ -19,6 +19,18 @@ export default function Photos() {
     if (ready && viewport.current) viewport.current.scrollTop=readChatSnapshot<number>("gallery-scroll:"+album) ?? 0;
   },[album,ready]);
   const visible=photos?.filter(photo=>album==="All" || (album==="Camera" ? photo.origin==="camera" : (photo.character ?? "Erika")===album));
+  const dateLabel=new Intl.DateTimeFormat(undefined,{dateStyle:"full"});
+  const groups=new Map<string,Photo[]>();
+  for (const photo of visible ?? []) {
+    const date=new Date(photo.created_at);
+    const label=Number.isNaN(date.getTime()) ? "Undated" : dateLabel.format(date);
+    const group=groups.get(label);
+    if (group) group.push(photo);
+    else groups.set(label,[photo]);
+  }
+  const index=visible?.findIndex(photo=>photo.image===selected) ?? -1;
+  const previous=index>0 ? visible?.[index-1] : undefined;
+  const next=index>=0 ? visible?.[index+1] : undefined;
   useEffect(() => {
     const controller = new AbortController();
     const options={cache:"no-store",signal:controller.signal} as const;
@@ -46,25 +58,26 @@ export default function Photos() {
       {albums.map(name=><button type="button" key={name} aria-pressed={name===album}
         onClick={()=>{writeChatSnapshot("gallery-album",name);setAlbum(name);}}>{name}</button>)}
     </nav>
-    <div className="chat-scroll" ref={viewport}
+    <div className="chat-scroll photo-library" ref={viewport}
       onScroll={event=>writeChatSnapshot("gallery-scroll:"+album,event.currentTarget.scrollTop)}>
       {failed && <p role="status">Couldn’t load photos. Reload to try again.</p>}
       {!failed && !photos && <p role="status">Loading photos…</p>}
       {visible?.length === 0 && <p>No photos in this album yet.</p>}
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {visible?.map(({ id, image, created_at, character }) => <li key={id} className="min-w-0">
-          <button type="button" onClick={()=>setSelected(image)} className="block w-full overflow-hidden rounded-xl bg-[var(--panel)]">
-            {/* Private photos use the same owner session as chat. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={image+"?thumb=1"} decoding="async" alt={"Photo from "+(character ?? "Erika")} loading="lazy" className="aspect-[4/5] w-full object-cover" />
-          </button>
-          <time dateTime={created_at} className="mt-1 block text-xs text-neutral-400">
-            {new Date(created_at).toLocaleDateString()}
-          </time>
-        </li>)}
-      </ul>
+      {[...groups].map(([date,items])=><section key={date} aria-label={date}>
+        <h2>{date}</h2>
+        <ul className="photo-date-grid">
+          {items.map(({id,image,character})=><li key={image+id}>
+            <button type="button" onClick={()=>setSelected(image)} aria-label={"Photo from "+(character ?? "Erika")}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={image+"?thumb=1"} decoding="async" alt="" loading="lazy"/>
+            </button>
+          </li>)}
+        </ul>
+      </section>)}
     </div>
-    {selected && <PhotoViewer src={selected} close={()=>setSelected("")}/>}
+    {selected && <PhotoViewer src={selected} close={()=>setSelected("")}
+      previous={previous ? ()=>setSelected(previous.image) : undefined}
+      next={next ? ()=>setSelected(next.image) : undefined}/>}
     <MessengerTabs active="Photos"/>
   </main>;
 }

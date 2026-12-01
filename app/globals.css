@@ -191,3 +191,33 @@ body { font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
 .conversation-row { -webkit-touch-callout: none; }
 .conversation-actions { display:flex; flex-wrap:wrap; gap:2px 8px; padding:2px 12px; border-radius:12px; background:var(--panel); color:var(--accent); font-size:.875rem; }
 .conversation-actions button { min-height:44px; }
+.calendar-heading { display:flex; justify-content:space-between; align-items:center; font-weight:650; }
+.calendar-heading button { min-height:44px; min-width:44px; color:var(--accent); font-size:1.65rem; }
+.calendar-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); text-align:center; gap:2px; }
+.calendar-grid span { color:var(--hint); font-size:.72rem; }
+.calendar-grid button { position:relative; min-height:44px; border-radius:12px; }
+.calendar-grid button[aria-pressed=true] { background:var(--accent); color:var(--surface); font-weight:700; }
+.calendar-grid i { position:absolute; bottom:4px; inset-inline-start:calc(50% - 2px); width:4px; height:4px; border-radius:50%; background:currentColor; }
+.photo-library { padding:8px 2px 0; }
+.photo-library section h2 { padding:12px 12px 7px; font-size:1rem; font-weight:650; }
+.photo-library > p { padding:12px; }
+.photo-date-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px; }
+.photo-date-grid button { display:block; width:100%; aspect-ratio:1; overflow:hidden; background:var(--panel); }
+.photo-date-grid img { width:100%; height:100%; object-fit:cover; }
+.room-label { display:block; font-size:.95rem; font-weight:650; margin-bottom:6px; }
+.room-place-picker { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(135px,45%); gap:8px; overflow-x:auto; scroll-snap-type:x proximity; padding:2px 2px 5px; }
+.room-place-picker button { display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; min-height:92px; padding:11px; border-radius:15px; background:var(--surface); scroll-snap-align:start; text-align:left; }
+.room-place-picker button[aria-pressed=true], .room-people button[aria-pressed=true] { outline:2px solid var(--accent); outline-offset:-2px; }
+.room-place-picker svg { color:var(--accent); }
+.room-people { display:flex; flex-wrap:wrap; gap:8px; }
+.room-people :is(button,a) { display:flex; flex-direction:column; gap:5px; align-items:center; min-width:72px; padding:8px; border-radius:15px; }
+.room-scene { display:flex; flex-direction:column; justify-content:flex-end; gap:8px; min-height:240px; border-radius:22px; padding:20px; background:linear-gradient(146deg,#253f50,#574561); color:#fff; }
+.room-scene h2 { font-size:1.6rem; font-weight:680; }
+.room-activity { font-weight:650; }
+.room-session-actions { display:flex; flex-wrap:wrap; gap:8px; }
+.room-session-actions > * { padding:10px 13px; min-height:44px; border-radius:12px; background:var(--surface); color:var(--accent); }
+.profile-segments { margin-inline:0; }
+.profile-panel h2 { font-weight:670; margin-bottom:5px; }
+.profile-panel p,.profile-panel li { line-height:1.45; }
+.profile-panel li { padding-block:9px; border-bottom:1px solid var(--line); }
+.profile-panel a { display:inline-flex; align-items:center; min-height:44px; color:var(--accent); }
