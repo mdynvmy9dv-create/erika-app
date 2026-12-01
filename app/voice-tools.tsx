@@ -60,12 +60,12 @@ export function VoiceDraft({ onTranscript, compact = false }: { onTranscript: (t
     }
   }
 
-  return <div>
+  return <div className={compact ? "compact-dictation" : undefined}>
     <button type="button" onClick={status === "recording" ? () => recorder.current?.stop() : begin}
-      aria-label={status === "recording" ? "Stop recording" : "Dictate"}
+      aria-label={status === "recording" ? "Stop recording" : status==="transcribing" ? "Transcribing…" : "Dictate"}
       disabled={status === "starting" || status === "transcribing"}
       className="rounded-full bg-white/10 px-3 py-2 text-sm disabled:opacity-60">
-      {status === "recording" ? "Stop recording" : status === "transcribing" ? "Transcribing…" : compact ? <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/></svg> : "Dictate"}
+      {status === "recording" ? (compact ? <span aria-hidden="true">■</span> : "Stop recording") : status === "transcribing" ? (compact ? <span aria-hidden="true">…</span> : "Transcribing…") : compact ? <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/></svg> : "Dictate"}
     </button>
     {error && <p role="status" className="text-xs text-red-300">{error}</p>}
   </div>;

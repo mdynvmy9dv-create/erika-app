@@ -1,6 +1,8 @@
 "use client";
 
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState,type ReactNode} from "react";
+import {PhotoViewer} from "../thread-ui";
+import {MessengerIcon} from "../messenger-ui";
 import {worldKinds,worldPeople,worldStates,type WorldEntry,type WorldPerson} from "@/lib/shared-world";
 
 const blank = ():WorldEntry => ({
@@ -31,6 +33,20 @@ function dayKey(date:Date) {
 }
 const utcDate=(day:string)=>new Date(day+"T12:00:00Z");
 
+function InlineEditor({children}:{children:ReactNode}) { return <div className="ios-group">{children}</div>; }
+
+function CalendarSheet({title,close,children}:{title:string;close:()=>void;children:ReactNode}) {
+  const ref=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{ref.current?.showModal();},[]);
+  return <dialog ref={ref} className="room-sheet calendar-sheet" aria-labelledby="calendar-sheet-title"
+    onCancel={event=>{event.preventDefault();close();}}>
+    <header><h2 id="calendar-sheet-title">{title}</h2>
+      <button type="button" className="glass-button" onClick={close} aria-label="Close event editor"><MessengerIcon name="close"/></button>
+    </header>
+    {children}
+  </dialog>;
+}
+
 export default function WorldCalendar({calendar=false}:{calendar?:boolean}) {
   const [selected,setSelected]=useState(()=>dayKey(new Date()));
   const [month,setMonth]=useState(()=>dayKey(new Date()).slice(0,7));
@@ -38,6 +54,7 @@ export default function WorldCalendar({calendar=false}:{calendar?:boolean}) {
   const [history,setHistory]=useState<WorldEntry[]>([]);
   const [draft,setDraft]=useState<WorldEntry>();
   const [status,setStatus]=useState("");
+  const [photo,setPhoto]=useState("");
   const [busy,setBusy]=useState(false);
   const [person,setPerson]=useState<WorldPerson|"all">("all");
   async function refresh(id?:string) {
@@ -73,6 +90,8 @@ export default function WorldCalendar({calendar=false}:{calendar?:boolean}) {
     setMonth(day.slice(0,7));
     setSelected(day);
   }
+  const closeEditor=()=>{if (!busy) setDraft(undefined);};
+  const DraftSurface=calendar ? CalendarSheet : InlineEditor;
   return <section className="space-y-3">
     {calendar && <section aria-label="Month view" className="ios-group">
       <div className="calendar-heading">
@@ -97,7 +116,8 @@ export default function WorldCalendar({calendar=false}:{calendar?:boolean}) {
       <button type="button" className={button} disabled={busy} onClick={()=>{setDraft({...blank(),...(calendar ? {starts_at:utcDate(selected).toISOString()} : {})});setHistory([]);}}>{calendar ? "Add event" : "Add record"}</button>
     </div>
     {status && <p role="status">{status}</p>}
-    {draft && <form className="grid gap-2 rounded-xl border border-neutral-700 p-3" onSubmit={event=>{event.preventDefault();void save();}}>
+    {draft && <DraftSurface title={draft.revision ? "Edit event" : "New event"} close={closeEditor}>
+      <form className="user-form calendar-editor grid gap-3" onSubmit={event=>{event.preventDefault();void save();}}>
       <div className="grid grid-cols-2 gap-2">
         <label>Kind<select className={field} value={draft.kind} onChange={e=>setDraft({...draft,kind:e.target.value as WorldEntry["kind"],repeat_interval:null,action:null})}>{worldKinds.map(kind=><option key={kind}>{kind}</option>)}</select></label>
         <label>Status<select className={field} value={draft.state} onChange={e=>setDraft({...draft,state:e.target.value as WorldEntry["state"]})}>{worldStates.map(state=><option key={state}>{state}</option>)}</select></label>
@@ -132,8 +152,9 @@ export default function WorldCalendar({calendar=false}:{calendar?:boolean}) {
         <textarea className={field} value={draft.photo_paths?.join("\n")??""} onChange={e=>setDraft({...draft,photo_paths:e.target.value.split("\n")})}
           placeholder="/api/photos/example.webp"/>
       </label>}
-      <div><button className={button} disabled={busy}>Save revision</button>{" "}<button type="button" className={button} onClick={()=>setDraft(undefined)}>Cancel</button></div>
-    </form>}
+      <div><button className={button} disabled={busy}>Save revision</button>{" "}<button type="button" className={button} onClick={closeEditor}>Cancel</button></div>
+      </form>
+    </DraftSurface>}
     {agenda.length===0 && <p>{calendar ? "No events scheduled." : "No records in this view."}</p>}
     {agenda.map(entry=><article key={entry.id} className={calendar ? "ios-group" : "rounded-xl bg-neutral-900 p-3"}>
       <p className="text-sm text-blue-400">{entry.starts_at ? labelDate(entry.starts_at) : entry.kind} · {entry.state}</p>
@@ -141,10 +162,11 @@ export default function WorldCalendar({calendar=false}:{calendar?:boolean}) {
       {entry.detail && <p className="whitespace-pre-wrap">{entry.detail}</p>}
       <p className="text-xs text-neutral-400">Known by {entry.audience.join(", ")} · Revision {entry.revision}</p>
       {!!entry.photo_paths?.length && <details><summary className="cursor-pointer text-blue-400">Event album · {entry.photo_paths.length}</summary>
-        <div className="grid grid-cols-2 gap-2 py-2">{entry.photo_paths.map((path,index)=><a key={path+index} href={path} className="block">
+        <div className="calendar-album grid grid-cols-3 gap-2 py-2">{entry.photo_paths.map((path,index)=><button key={path+index}
+          type="button" onClick={()=>setPhoto(path)} aria-label={entry.title+" photo "+(index+1)}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={path} alt={entry.title+" photo "+(index+1)} className="aspect-square w-full rounded-lg object-cover" loading="lazy"/>
-        </a>)}</div>
+          <img src={path+"?thumb=1"} alt="" className="aspect-square w-full rounded-lg object-cover" loading="lazy"/>
+        </button>)}</div>
       </details>}
       {entry.participants.length>0 && <p className="text-sm">{entry.participants.map(person=>person+" · "+responseLabel(entry,person)).join(" / ")}</p>}
       <button type="button" className="mr-3 underline" onClick={()=>{setDraft(entry);setHistory([]);}}>Edit</button>
@@ -154,5 +176,6 @@ export default function WorldCalendar({calendar=false}:{calendar?:boolean}) {
         {old.starts_at && <p>{labelDate(old.starts_at)}</p>}{old.detail && <p>{old.detail}</p>}
       </li>)}</ul>}
     </article>)}
+    {photo && <PhotoViewer src={photo} close={()=>setPhoto("")}/>}
   </section>;
 }

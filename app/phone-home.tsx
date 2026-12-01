@@ -108,27 +108,29 @@ export default function PhoneHome({preview=false,customize=false}:{preview?:bool
       <nav aria-label="Favorites" className={styles.dock} {...hold(openEditor)}>{prefs.dock.map(name=>tile(applications.find(app=>app.name===name)!))}</nav>
       <dialog ref={dialog} className={styles.editor} aria-labelledby="home-editor-title">
         <form method="dialog" className={styles.editorHeader}><h2 id="home-editor-title">Customize Home</h2><button>Done</button></form>
-        <fieldset><legend>Wallpaper</legend>
-          <button type="button" aria-pressed={!prefs.wallpaper && prefs.palette==="coast"} onClick={()=>save({...prefs,wallpaper:undefined,palette:"coast"})}>Oregon coast</button>
-          <button type="button" aria-pressed={!prefs.wallpaper && prefs.palette==="dusk"} onClick={()=>save({...prefs,wallpaper:undefined,palette:"dusk"})}>Oregon dusk</button>
-          <label className={styles.file}>Choose a photo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>void upload(event.target.files?.[0])}/></label>
-          <p>Your wallpaper stays on this device.</p>
-        </fieldset>
-        <fieldset><legend>Favorites dock</legend>
-          {prefs.dock.map((name,i)=><label key={i}>Position {i+1}
-            <select value={name} onChange={event=>{const dock=[...prefs.dock];dock[i]=event.target.value;save({...prefs,dock});}}>
-              {applications.map(app=><option key={app.name} disabled={app.name!==name && prefs.dock.includes(app.name)}>{app.name}</option>)}
-            </select>
-          </label>)}
-        </fieldset>
-        <fieldset><legend>Application order</legend>
-          {prefs.order.filter(name=>!prefs.dock.includes(name)).map((name,i)=><div key={name} className={styles.orderRow}><span>{name}</span>
-            <button type="button" aria-label={"Move "+name+" earlier"} disabled={i===0} onClick={()=>move(i,-1)}>↑</button>
-            <button type="button" aria-label={"Move "+name+" later"} disabled={i===prefs.order.length-prefs.dock.length-1} onClick={()=>move(i,1)}>↓</button>
-          </div>)}
-        </fieldset>
-        {error && <p role="alert">{error}</p>}
-        <button type="button" onClick={()=>save(defaults)}>Restore defaults</button>
+        <div className={styles.editorBody} data-sheet-scroll>
+          <fieldset><legend>Wallpaper</legend>
+            <button type="button" aria-pressed={!prefs.wallpaper && prefs.palette==="coast"} onClick={()=>save({...prefs,wallpaper:undefined,palette:"coast"})}>Oregon coast</button>
+            <button type="button" aria-pressed={!prefs.wallpaper && prefs.palette==="dusk"} onClick={()=>save({...prefs,wallpaper:undefined,palette:"dusk"})}>Oregon dusk</button>
+            <label className={styles.file}>Choose a photo<input type="file" accept="image/jpeg,image/png,image/webp" onChange={event=>void upload(event.target.files?.[0])}/></label>
+            <p>Your wallpaper stays on this device.</p>
+          </fieldset>
+          <fieldset><legend>Favorites dock</legend>
+            {prefs.dock.map((name,i)=><label key={i}>Position {i+1}
+              <select value={name} onChange={event=>{const dock=[...prefs.dock];dock[i]=event.target.value;save({...prefs,dock});}}>
+                {applications.map(app=><option key={app.name} disabled={app.name!==name && prefs.dock.includes(app.name)}>{app.name}</option>)}
+              </select>
+            </label>)}
+          </fieldset>
+          <fieldset><legend>Application order</legend>
+            {prefs.order.filter(name=>!prefs.dock.includes(name)).map((name,i)=><div key={name} className={styles.orderRow}><span>{name}</span>
+              <button type="button" aria-label={"Move "+name+" earlier"} disabled={i===0} onClick={()=>move(i,-1)}>↑</button>
+              <button type="button" aria-label={"Move "+name+" later"} disabled={i===prefs.order.length-prefs.dock.length-1} onClick={()=>move(i,1)}>↓</button>
+            </div>)}
+          </fieldset>
+          {error && <p role="alert">{error}</p>}
+        </div>
+        <footer className={styles.editorFooter}><button type="button" onClick={()=>save(defaults)}>Restore defaults</button></footer>
       </dialog>
     </div>
   </main>;

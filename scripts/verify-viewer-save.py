@@ -58,6 +58,9 @@ def verify_viewer_save(base, oidc, signed_cookie):
         preview.mouse.move(bounds["x"]+bounds["width"]/2,bounds["y"]+bounds["height"]/2)
         preview.mouse.down()
         expect(preview.get_by_role("dialog",name="Customize Home")).to_be_visible()
+        for width, height in ((390, 844), (430, 932)):
+            preview.set_viewport_size({"width": width, "height": height})
+            assert_screen_fits(preview)
         preview.mouse.up()
         preview.get_by_role("button", name="Done").click()
         expect(preview.get_by_role("navigation", name="Applications")).to_be_visible()
@@ -144,6 +147,14 @@ def verify_viewer_save(base, oidc, signed_cookie):
                 expect(month).to_be_visible()
                 month.get_by_role("button", name="Next month").click()
                 expect(month.get_by_role("button",pressed=True)).to_have_count(1)
+                preview.get_by_role("button",name="Add event").click()
+                event_sheet=preview.get_by_role("dialog",name="New event")
+                expect(event_sheet).to_be_visible()
+                for width, height in ((390, 844), (430, 932)):
+                    preview.set_viewport_size({"width": width, "height": height})
+                    assert_screen_fits(preview)
+                event_sheet.get_by_role("button",name="Close event editor").click()
+                expect(event_sheet).not_to_be_visible()
             expect(preview.locator(".contact-avatar img")).to_have_count(0)
             preview.screenshot(path=str(Path(os.environ["RUNNER_TEMP"]) / ("erika-"+name.lower()+".png")))
             if name == "Rooms":
@@ -170,6 +181,7 @@ def verify_viewer_save(base, oidc, signed_cookie):
         tile.click()
         expect(preview.get_by_role("dialog",name="Photo")).to_be_visible()
         expect(preview.locator(".photo-viewer-position")).to_have_text("17 / 36")
+        assert_screen_fits(preview)
         preview.get_by_role("button",name="Next photo").click()
         expect(preview.get_by_role("button",name="Previous photo")).to_be_visible()
         preview.get_by_role("button",name="Close photo").click()
@@ -181,6 +193,16 @@ def verify_viewer_save(base, oidc, signed_cookie):
         expect(preview.get_by_role("heading",name="Contacts")).to_be_visible()
         expect(preview.locator(".contact-avatar img")).to_have_count(0)
         preview.screenshot(path=str(Path(os.environ["RUNNER_TEMP"]) / "erika-contacts.png"))
+        preview.route(base + "/api/history**",lambda route:route.fulfill(json={
+            "messages":[{"id":1,"role":"assistant","image":"/api/photos/sample-library-0.webp",
+                         "text":"Archive fixture","created_at":"2026-11-28T18:00:00Z"}],"next":None}))
+        preview.goto(base + "/history")
+        expect(preview.get_by_role("heading",name="Conversation archive")).to_be_visible()
+        preview.get_by_role("button",name="Open photo").click()
+        expect(preview.get_by_role("dialog",name="Photo")).to_be_visible()
+        assert_screen_fits(preview)
+        preview.get_by_role("button",name="Close photo").click()
+        expect(preview.get_by_role("heading",name="Conversation archive")).to_be_visible()
         preview.close()
         page = context.new_page()
         page.add_init_script("""

@@ -22,6 +22,8 @@ const iconPaths = {
   archive:"M5 8h14v12H5zM4 4h16v4H4zm5 8h6",
   pulse:"M3 12h5l2-6 4 12 2-6h5",
   plus:"M12 5v14M5 12h14",
+  close:"m6 6 12 12M18 6 6 18",
+  share:"M12 14V4m-4 4 4-4 4 4M5 12v8h14v-8",
 } as const;
 
 export type IconName = keyof typeof iconPaths;

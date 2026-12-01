@@ -1,5 +1,7 @@
 "use client";
 
+import {MessengerIcon} from "./messenger-ui";
+
 import {useEffect,useRef,useState,type TouchEvent} from "react";
 import {saveViewerPhoto} from "@/lib/save-viewer-photo";
 import {appearanceReviewPhotos} from "@/lib/appearance-gallery";
@@ -189,7 +191,7 @@ export function PhotoViewer({src,close,previous,next,position}:{src:string;close
       }}>
     <div className="photo-viewer-header">
       {position && <p className="photo-viewer-position" aria-live="polite">{position.index} / {position.total}</p>}
-      <button type="button" autoFocus onClick={closeViewer} aria-label="Close photo">✕</button>
+      <button type="button" autoFocus onClick={closeViewer} aria-label="Close photo"><MessengerIcon name="close"/></button>
     </div>
     <div className="photo-viewer-stage" onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
       onTouchCancel={()=>{gesture.current=null;}} onDoubleClick={()=>setZoom(current=>({scale:current.scale===1 ? 2 : 1,x:0,y:0}))}>
@@ -199,10 +201,10 @@ export function PhotoViewer({src,close,previous,next,position}:{src:string;close
       {error && <div role="status"><p>{error}</p>{!photo && <button type="button" onClick={()=>setAttempt(value=>value+1)}>Retry</button>}</div>}
     </div>
     <div className="photo-viewer-actions">
-      {previous && <button type="button" aria-label="Previous photo" onClick={()=>browse(previous)}>‹</button>}
-      {next && <button type="button" aria-label="Next photo" onClick={()=>browse(next)}>›</button>}
-      {photo && <button type="button" onClick={()=>void savePhoto()} disabled={savePending}>
-        {savePending ? "Opening save menu…" : "Download"}
+      {previous && <button type="button" aria-label="Previous photo" onClick={()=>browse(previous)}><MessengerIcon name="back"/></button>}
+      {next && <button type="button" aria-label="Next photo" onClick={()=>browse(next)}><MessengerIcon name="next"/></button>}
+      {photo && <button type="button" className="viewer-download" onClick={()=>void savePhoto()} disabled={savePending}>
+        <MessengerIcon name="share"/><span>{savePending ? "Opening save menu…" : "Download"}</span>
       </button>}
     </div>
   </dialog>;

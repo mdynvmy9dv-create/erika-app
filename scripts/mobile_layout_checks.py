@@ -3,7 +3,7 @@ from playwright.sync_api import expect
 
 def assert_screen_fits(page):
     dimensions = page.evaluate("""() => {
-        const nodes = [document.documentElement, document.body, ...document.querySelectorAll('main, main .chat-scroll')];
+        const nodes = [document.documentElement, document.body, ...document.querySelectorAll('main, main .chat-scroll, dialog[open], .calendar-editor, [data-sheet-scroll]')];
         return nodes.filter(node => node.clientWidth > 0).map(node => [node.nodeName, node.scrollWidth, node.clientWidth]);
     }""")
     assert all(actual == expected for _, actual, expected in dimensions), dimensions

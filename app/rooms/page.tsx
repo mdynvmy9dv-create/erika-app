@@ -122,7 +122,7 @@ export default function Rooms(){
     <dialog ref={dialog} className="room-sheet" aria-labelledby="room-sheet-title" onCancel={event=>{if (busy) event.preventDefault();}}>
       <form onSubmit={event=>{event.preventDefault();void submit();}}>
         <header><h2 id="room-sheet-title">New room</h2>
-          <button className="glass-button" type="button" aria-label="Close room setup" disabled={busy} onClick={()=>dialog.current?.close()}>✕</button>
+          <button className="glass-button" type="button" aria-label="Close room setup" disabled={busy} onClick={()=>dialog.current?.close()}><MessengerIcon name="close"/></button>
         </header>
         <div className="room-sheet-fields">
           <fieldset disabled={busy}><legend>Place</legend>

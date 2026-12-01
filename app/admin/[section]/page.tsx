@@ -39,8 +39,8 @@ export default async function OwnerSection({params}:{params:Promise<{section:str
   const {section} = await params;
   const item = sections.find(candidate=>candidate.id===section);
   if (!item) notFound();
-  return <main className="chat-shell">
-    <ScreenHeader title={item.label} back={{href:"/admin",label:"Back to owner dashboard"}}/>
+  return <main className="chat-shell user-surface grouped-screen">
+    <ScreenHeader large title={item.label} back={{href:"/admin",label:"Back to owner dashboard"}}/>
     <div className="chat-scroll settings-pane">{panels[item.id as keyof typeof panels]}</div>
   </main>;
 }

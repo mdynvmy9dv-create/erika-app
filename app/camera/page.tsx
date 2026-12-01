@@ -68,7 +68,7 @@ export default function Camera() {
   return <main className="chat-shell user-surface grouped-screen">
     <ScreenHeader large title="Camera" back={{href:"/",label:"Back to Home Screen"}}/>
     <div className="chat-scroll space-y-5">
-      <form className="ios-group space-y-3"
+      <form className="ios-group user-form space-y-3"
         onSubmit={event=>{event.preventDefault();void submit();}}>
         <label className="block">Character
           <select className="mt-1 block w-full rounded-lg bg-[var(--panel)] p-3" value={draft.thread} disabled={busy}

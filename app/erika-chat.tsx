@@ -576,12 +576,12 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
 
   if (!callsOnly && !historyLoaded) {
     return (
-      <main className="min-h-[100dvh] bg-black text-white flex items-center justify-center">
+      <main className="chat-shell user-surface auth-screen">
         <div className="text-center">
-          <div className="mx-auto mb-4 h-16 w-16 rounded-full bg-white/10 flex items-center justify-center text-2xl font-semibold">
+          <div className="surface-mark mx-auto mb-4">
             E
           </div>
-          <p className="text-white/50">Loading Erika...</p>
+          <p role="status" className="text-[var(--hint)]">Loading Erika…</p>
         </div>
       </main>
     );
@@ -593,19 +593,19 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
 
   if (voiceActive || voiceConnecting) {
     return (
-      <main className="chat-shell user-surface items-center justify-between px-5 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
-        <div className="contact-profile flex w-full flex-col items-center gap-4 rounded-3xl bg-[var(--panel)] p-8">
+      <main className="chat-shell user-surface active-call-screen">
+        <div className="contact-profile active-call-profile">
           <ContactAvatar name="Erika"/>
           <h1 className="text-xl font-semibold">Erika</h1>
           <p role="status" className="text-sm text-[var(--hint)]">{voiceConnecting ? "Connecting…" : "AI voice call"}</p>
         </div>
-        <button onClick={stopVoice} className="flex min-h-12 items-center gap-2 rounded-full bg-red-700 px-6 text-white"><MessengerIcon name="call"/>End call</button>
+        <button onClick={stopVoice} className="glass-button end-call-button"><MessengerIcon name="call"/>End call</button>
       </main>
     );
   }
 
   if (callsOnly) return <main className="chat-shell user-surface">
-    <ScreenHeader title="Calls"/>
+    <ScreenHeader title="Calls" large/>
     <div className="chat-scroll space-y-4">
       <button onClick={startVoice} className="settings-row settings-group w-full text-left"><ContactAvatar name="Erika"/><strong className="flex-1">Call Erika</strong><MessengerIcon name="call"/></button>
       <h2 className="text-sm font-semibold text-[var(--hint)]">Recent calls on this device</h2>
@@ -660,9 +660,9 @@ export default function ErikaChat({callsOnly=false}:{callsOnly?:boolean}) {
               {message.text}
             </p>
             {message.request && <RequestedPhotoStatus job={message.request}/>}
-            {playback===key && <div className="mt-1 flex w-fit items-start gap-2 rounded-xl border border-neutral-500/30 px-3 pb-2">
+            {playback===key && <div className="message-playback">
               <ListenToReply text={message.text}/>
-              <button type="button" aria-label="Close playback actions" className="mt-2 text-sm" onClick={()=>setPlayback(undefined)}>×</button>
+              <button type="button" aria-label="Close playback actions" className="icon-control" onClick={()=>setPlayback(undefined)}><MessengerIcon name="close"/></button>
             </div>}
             {message.createdAt && !continues && <time dateTime={message.createdAt} className={"message-time "+(message.role==="user" ? "text-right" : "")}>
               {new Date(message.createdAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}

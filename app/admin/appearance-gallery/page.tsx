@@ -1,6 +1,6 @@
 import {headers} from "next/headers";
 import {notFound,redirect} from "next/navigation";
-import Link from "next/link";
+import {ScreenHeader} from "../../messenger-ui";
 import {appearanceGalleryPath,appearanceReviewPhotos} from "@/lib/appearance-gallery";
 import {requireOwner} from "@/lib/owner-auth";
 import {AppearancePhotoDownload} from "./photo-download";
@@ -14,14 +14,13 @@ export default async function AppearanceGallery() {
   if (denied?.status===401) redirect("/sign-in?next="+encodeURIComponent(appearanceGalleryPath));
   if (denied) throw Error("Owner access is unavailable.");
   const photos = await Promise.allSettled(appearanceReviewPhotos.map(photo=>readPrivatePhoto(photo.name)));
-  return <main className="min-h-dvh bg-black p-5 text-white">
-    <div className="mx-auto max-w-4xl">
-      <Link href="/admin" className="text-sm text-blue-400">‹ Owner dashboard</Link>
-      <h1 className="mb-5 mt-3 text-3xl font-semibold">Appearance review</h1>
-      <ul className="grid gap-5 sm:grid-cols-3">
+  return <main className="chat-shell user-surface grouped-screen">
+    <ScreenHeader large title="Appearance review" back={{href:"/admin",label:"Back to owner dashboard"}}/>
+    <div className="chat-scroll">
+      <ul className="grid gap-3 sm:grid-cols-2">
         {appearanceReviewPhotos.map((photo,index)=>{
           const image = photos[index];
-          return <li key={photo.name} className="min-w-0 rounded-2xl bg-neutral-900 p-3">
+          return <li key={photo.name} className="ios-group min-w-0">
             <h2 className="mb-2 text-lg font-medium">{photo.title}</h2>
             {image.status==="fulfilled" ? <>
               {/* Inline the authorized bytes to avoid a second authentication request for each preview. */}

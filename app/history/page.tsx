@@ -1,5 +1,6 @@
 "use client";
-import Link from "next/link";
+import {ScreenHeader} from "../messenger-ui";
+import {PhotoViewer} from "../thread-ui";
 import { useEffect, useState } from "react";
 
 type Cursor = {before:string;id:string};
@@ -18,6 +19,7 @@ export default function History() {
   const [next,setNext]=useState<Cursor|null>(null);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState("");
+  const [photo,setPhoto]=useState("");
   useEffect(()=>{
     const controller=new AbortController();
     fetchPage(null,controller.signal).then(page=>{
@@ -27,29 +29,30 @@ export default function History() {
       .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
     return ()=>controller.abort();
   },[]);
-  return <main className="min-h-[100dvh] bg-black p-5 text-white">
-    <div className="mx-auto max-w-2xl">
-      <Link className="text-sm text-neutral-300" href="/threads?chat=erika">Back to chat</Link>
-      <h1 className="my-4 text-3xl font-semibold">Conversation archive</h1>
-      <ol className="divide-y divide-neutral-800">
-        {messages.map(entry=><li key={entry.id} className="py-3">
-          <div className="flex flex-wrap items-baseline gap-x-3">
-            <strong>{entry.role==="user"?"You":"Erika"}</strong>
-            <time className="text-xs text-neutral-400" dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleString()}</time>
-            {entry.source==="kindroid" && <span className="text-xs text-neutral-400">Kindroid</span>}
+  return <main className="chat-shell user-surface grouped-screen">
+    <ScreenHeader large title="Conversation archive" back={{href:"/threads?chat=erika",label:"Back to chat"}}/>
+    <div className="chat-scroll archive-list">
+      {messages.length>0 && <ol className="ios-list">
+        {messages.map(entry=><li key={entry.id} className="archive-entry">
+          <div className="archive-meta">
+            <strong>{entry.role==="user" ? "You" : "Erika"}</strong>
+            <time dateTime={entry.created_at}>{new Date(entry.created_at).toLocaleString()}</time>
+            {entry.source==="kindroid" && <span>Kindroid</span>}
           </div>
-          {entry.text && <p className="whitespace-pre-wrap break-words">{entry.text}</p>}
-          {entry.image?.startsWith("/api/photos/") && <a className="text-sm underline" href={entry.image}>Open photo</a>}
+          {entry.text && <p className="whitespace-pre-wrap">{entry.text}</p>}
+          {entry.image?.startsWith("/api/photos/") &&
+            <button className="glass-button" type="button" onClick={()=>setPhoto(entry.image ?? "")}>Open photo</button>}
         </li>)}
-      </ol>
-      {!loading && !error && !messages.length && <p>No saved conversations yet.</p>}
-      {next && <button disabled={loading} className="my-3 rounded bg-neutral-800 px-4 py-2" onClick={async()=>{
+      </ol>}
+      {!loading && !error && !messages.length && <p className="glass-status">No saved conversations yet.</p>}
+      {next && <button type="button" disabled={loading} className="glass-button" onClick={async()=>{
         setLoading(true);setError("");
         try{const page=await fetchPage(next);setMessages(current=>[...current,...page.messages]);setNext(page.next);}
         catch{setError("Couldn’t load older messages.");}
         finally{setLoading(false);}
       }}>Load older messages</button>}
-      <p role="status">{loading?"Loading…":error}</p>
+      {(loading || error) && <p className="glass-status" role="status">{loading ? "Loading…" : error}</p>}
     </div>
+    {photo && <PhotoViewer src={photo} close={()=>setPhoto("")}/>}
   </main>;
 }

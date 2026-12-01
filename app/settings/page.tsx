@@ -12,6 +12,9 @@ export default function SettingsPage() {
         <Link className="settings-row" href="/weather"><MessengerIcon name="location"/><span className="flex-1">Weather</span><MessengerIcon name="next"/></Link>
       </div>
       <div className="settings-group">
+        <Link className="settings-row" href="/history"><MessengerIcon name="archive"/><span className="flex-1">Conversation archive</span><MessengerIcon name="next"/></Link>
+      </div>
+      <div className="settings-group">
         <Link className="settings-row" href="/admin/locations"><MessengerIcon name="location"/><span className="flex-1">Manage locations</span><MessengerIcon name="next"/></Link>
         <Link className="settings-row" href="/admin/notifications"><MessengerIcon name="bell"/><span className="flex-1">Notifications</span><MessengerIcon name="next"/></Link>
         <Link className="settings-row" href="/admin/appearance"><MessengerIcon name="appearance"/><span className="flex-1">Appearance</span><MessengerIcon name="next"/></Link>

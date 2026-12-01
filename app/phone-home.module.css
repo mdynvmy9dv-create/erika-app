@@ -66,3 +66,27 @@
 .editor button:disabled { opacity:.4; }
 @media (max-height:540px) { .page { padding-top:18px; } .masthead { margin-bottom:22px; } }
 @media (prefers-reduced-motion:reduce) { .icon { transition:none; } }
+
+/* A compact two-by-two app group leaves the wallpaper and dock easy to read. */
+.grid { grid-template-columns: repeat(2,minmax(0,1fr)); width: min(100%,250px); gap: 17px 12px; align-self: center; }
+.grid .icon { width: clamp(56px,16vw,68px); }
+.editor {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
+  background: #1d2b33;
+  padding-inline: max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right));
+}
+.editor[open] { display: grid; grid-template: auto minmax(0,1fr) auto / minmax(0,1fr); gap: 8px; }
+.editorHeader { position: static; margin: 0; }
+.editorBody { min-width: 0; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior-block: contain; }
+.editorBody fieldset { min-inline-size: 0; border-color: #b4c7d430; }
+.editorBody :is(input,select,button) { max-inline-size: 100%; }
+.editorBody select { min-width: 0; font-size: 16px; }
+.editorBody input[type=file]::file-selector-button { background: #2a3b44; color: #eff7f5; border: 0; border-radius: 12px; padding: 10px; margin-inline-end: 8px; }
+.editorFooter { display: flex; justify-content: flex-start; }
+.editorHeader button { background: #b5dfcd; color: #17382e; }
+@media (max-height:540px) {
+  .grid { grid-template-columns: repeat(4,minmax(0,1fr)); width: 100%; }
+  .grid .icon { width: clamp(44px,13vw,56px); }
+}

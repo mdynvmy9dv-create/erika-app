@@ -176,7 +176,7 @@ html[data-theme="light"] .user-surface:not(.dark-glass) {
 }
 
 .room-sheet { overflow-y: hidden; }
-.room-sheet form {
+.room-sheet:not(.calendar-sheet) form {
   grid-template-rows: auto minmax(0, 1fr) auto;
   max-block-size: calc(86dvh - 18px - max(20px, env(safe-area-inset-bottom)));
   gap: 12px;
@@ -203,3 +203,92 @@ html[data-theme="light"] .user-surface:not(.dark-glass) {
   -webkit-line-clamp: 2;
 }
 .room-sheet-footer .glass-status { padding: 0 2px 6px; overflow-wrap: anywhere; }
+
+/* Shared controls for secondary flows, forms and media. */
+.auth-screen {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  height: auto;
+  padding: max(24px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));
+}
+.auth-form { display: grid; gap: 16px; width: min(100%, 390px); padding: 26px; }
+.auth-form h1 { font-size: clamp(1.5rem,7vw,2rem); font-weight: 690; letter-spacing: -.04em; }
+.surface-mark { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 17px; background: #2d4746; color: #d4f0e3; font: 500 24px Georgia,serif; }
+.user-form :is(input:not([type="checkbox"],[type="hidden"]),select,textarea) {
+  display: block;
+  width: 100%; max-width: 100%; min-width: 0; min-height: 44px;
+  margin-block-start: 4px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--foreground);
+  font-size: 16px;
+  accent-color: var(--accent);
+}
+.user-form input[type="checkbox"] { accent-color: var(--accent); }
+.user-form label { display: block; min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }
+.user-form fieldset { min-inline-size: 0; }
+.archive-list { display: grid; gap: 10px; align-content: start; }
+.archive-entry { display: grid; gap: 8px; padding: 12px 14px; }
+.archive-entry .glass-button { justify-self: start; }
+.archive-entry + .archive-entry { border-top: 1px solid var(--line); }
+.archive-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.archive-meta :is(time,span) { font-size: .78rem; color: var(--hint); }
+.active-call-screen {
+  justify-content: space-between;
+  align-items: center;
+  padding: max(30px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));
+  background-image: radial-gradient(ellipse at 50% 10%, #304448, transparent 65%);
+}
+.active-call-profile { display: grid; justify-items: center; gap: 14px; padding: 24px; }
+.end-call-button { background: #673c47; color: #ffe9ee; border-color: #b672824a; }
+.message-playback {
+  display: flex; align-items: center; gap: 8px;
+  width: fit-content; max-width: 100%;
+  margin-block: 4px; padding-inline: 10px 3px;
+  border: 1px solid var(--line); border-radius: 15px;
+  background: var(--panel);
+}
+.message-playback > * { min-width: 0; }
+.photo-viewer { max-inline-size: 100%; overflow-x: hidden; }
+.photo-viewer[open] { grid-template-columns: minmax(0,1fr); }
+.photo-viewer-header, .photo-viewer-actions, .photo-viewer-stage { min-inline-size: 0; }
+.photo-viewer-header { background: #162126; }
+.photo-viewer-actions { gap: 8px; flex-wrap: wrap; }
+.photo-viewer :is(.photo-viewer-header,.photo-viewer-actions) button svg { width: 19px; height: 19px; flex: none; }
+.photo-viewer-actions .viewer-download { display: inline-flex; justify-content: center; align-items: center; gap: 6px; max-inline-size: 100%; }
+.photo-viewer-actions .viewer-download span { min-width: 0; overflow-wrap: anywhere; }
+.room-sheet { inset-block-end: 0; inline-size: min(42rem,100%); }
+.room-sheet-fields .room-place-picker { contain: inline-size; }
+.room-sheet header h2 { line-height: 1.2; }
+.room-sheet .glass-button svg { width: 18px; height: 18px; }
+
+.calendar-sheet[open] { display: grid; grid-template: auto minmax(0,1fr) / minmax(0,1fr); gap: 12px; }
+.calendar-sheet .calendar-editor {
+  align-content: start; grid-auto-rows: max-content;
+  overflow-y: auto; overflow-x: hidden; padding-inline: 1px; min-block-size: 0;
+}
+.calendar-sheet .calendar-editor :is(input,textarea,select) { min-inline-size: 0; }
+.calendar-sheet .calendar-editor [type="checkbox"] { inline-size: 17px; block-size: 17px; vertical-align: middle; }
+.calendar-sheet .calendar-editor fieldset label { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; }
+.calendar-sheet .calendar-editor button { min-height: 44px; }
+.calendar-album button { min-width: 0; }
+
+.user-surface .compact-dictation { flex: none; }
+.user-surface .compact-dictation > button { inline-size: 44px; block-size: 44px; display: grid; place-items: center; padding: 0; background: var(--panel); }
+.user-surface .compact-dictation > p {
+  position: absolute;
+  inset-inline: var(--gutter);
+  inset-block-end: calc(4.5rem + env(safe-area-inset-bottom));
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--raised);
+  overflow-wrap: anywhere;
+  z-index: 3;
+}
+.user-surface .settings-pane { min-width: 0; overflow-wrap: anywhere; }
+.user-surface .settings-pane :is(.border-neutral-700,.border-neutral-800) { border-color: var(--line); }
+.user-surface .settings-pane :is(input,textarea,select) { min-width: 0; max-width: 100%; font-size: 16px; }
+.user-surface .settings-pane :is(input:not([type=checkbox],[type=radio],[type=file]),textarea,select) { min-height: 42px; }

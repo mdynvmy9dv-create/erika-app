@@ -303,6 +303,11 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
         onClick={()=>void loadEarlier()}>{loadingEarlier ? "Loading…" : "Earlier messages"}</button>}
       {messages.map(({at,turn,note,job,delivery},index)=>{
         const prior=messages[index-1];
+        const following=messages[index+1];
+        const continuesOwner=turn && !turn.reply && turn.status!=="failed" &&
+          following?.turn && !following.turn.initiated_by_character && isSameMessageGroup(at,following.at);
+        const continuesSpeaker=turn?.reply && following?.turn?.initiated_by_character &&
+          following.turn.speaker===turn.speaker && !!following.turn.reply && isSameMessageGroup(at,following.at);
         const grouped=!!turn?.initiated_by_character && !!turn.reply && !!prior?.turn?.initiated_by_character &&
           !!prior.turn.reply && prior.turn.speaker===turn.speaker && isSameMessageGroup(prior.at,at);
         return <div data-grouped={grouped} key={note ? note.character_id+note.day : turn?.id ?? job?.id+(delivery ? ":photo" : ":request")}>
@@ -315,9 +320,10 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
           onClick={()=>setPhoto(job.image_path ?? "")}><img src={job.image_path+"?thumb=1"} decoding="async" loading="lazy" alt={"Photo from "+labels[thread]} className="chat-photo-thumb"/></button>}
         {note && <article><p className="chat-bubble chat-incoming">{note.message}</p></article>}
         {turn && <article className="space-y-1">
-          {!turn.initiated_by_character && <div><p className="chat-bubble chat-outgoing">{turn.message}</p><time className="message-time text-right" dateTime={at}>{clock(at)}</time></div>}
+          {!turn.initiated_by_character && <div><p className="chat-bubble chat-outgoing">{turn.message}</p>{!continuesOwner && <time className="message-time text-right" dateTime={at}>{clock(at)}</time>}</div>}
           {turn.reply && <>{thread==="group" && !grouped && <div className="flex items-center gap-2 px-1 text-xs font-semibold text-[var(--hint)]"><span className="group-speaker"><ContactAvatar name={turn.speaker}/></span>{turn.speaker}</div>}
-            <p className="chat-bubble chat-incoming">{turn.reply}</p></>}
+            <p className="chat-bubble chat-incoming">{turn.reply}</p>
+            {!continuesSpeaker && turn.reply_committed_at && <time className="message-time" dateTime={turn.reply_committed_at}>{clock(turn.reply_committed_at)}</time>}</>}
           {turn.status==="failed" && <div className="flex justify-end gap-2 text-xs text-[var(--hint)]">
             <span>{turn.failure_code==="budget_or_duplicate" ? "Text allowance unavailable. Your message is saved." : "Your message is saved. The reply couldn’t load."}</span>
             {allowReplyRetry && !turn.initiated_by_character && ["budget_or_duplicate","reply_failed"].includes(turn.failure_code ?? "") &&
