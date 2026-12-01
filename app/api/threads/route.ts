@@ -25,8 +25,8 @@ export async function GET(request:Request) {
   if (before!==null && boundary===undefined) return Response.json({error:"Invalid conversation cursor."},{status:400,headers});
   try {
     if (boundary) return Response.json(await pageSocialThread(thread,boundary),{headers});
-    const [inbox] = await inboxRows(thread).catch(()=>[]);
-    const [page,outreach,photos] = await Promise.all([
+    const [[inbox],page,outreach,photos] = await Promise.all([
+      inboxRows(thread).catch(()=>[]),
       pageSocialThread(thread),thread==="group" ? [] : recentCharacterOutreach(thread),
       thread==="group" ? [] : recentRequestedPhotos(thread).catch(()=>[]),
     ]);

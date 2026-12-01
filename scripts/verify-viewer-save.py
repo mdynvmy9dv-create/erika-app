@@ -90,7 +90,7 @@ def verify_viewer_save(base, oidc, signed_cookie):
         expect(dialog).to_be_visible()
         assert not opened_urls
         assert not any("/auth/" in url or "/sign-in" in url or "download=1" in url for url in requests)
-        expect(page).to_have_url(base + "/")
+        expect(page).to_have_url(base + "/threads?chat=erika")
         assert page.evaluate("window.savedPhotoSizes.length") == 1
         assert page.evaluate("window.savedPhotoSizes[0]") > 0
         dialog.get_by_role("button", name="Close photo").click()

@@ -9,6 +9,7 @@ on:
 permissions:
   id-token: write
   contents: read
+  deployments: read
 
 concurrency:
   group: erika-staging-e2e
@@ -37,6 +38,7 @@ jobs:
       - name: Check protected staging and private media
         env:
           OWNER_PASSWORD: ${{ secrets.ERIKA_E2E_OWNER_PASSWORD }}
+          GITHUB_API_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           "$RUNNER_TEMP/erika-browser/bin/python" - <<'PY'
@@ -68,15 +70,16 @@ jobs:
                   raise SystemExit("Network request failed") from None
 
           repo_api = "https://api.github.com/repos/" + os.environ["GITHUB_REPOSITORY"]
+          github_headers = {"Authorization": "Bearer " + os.environ["GITHUB_API_TOKEN"]}
           sha = os.environ["GITHUB_SHA"]
           base = None
           deadline = time.monotonic() + 180
           while not base and time.monotonic() < deadline:
-              status, _, data = request(repo_api + "/deployments?sha=" + sha, {})
+              status, _, data = request(repo_api + "/deployments?sha=" + sha, github_headers)
               for deployment in json.loads(data) if status == 200 else []:
                   if deployment["sha"] != sha or deployment["environment"] != "Preview":
                       continue
-                  code, _, payload = request(deployment["statuses_url"], {})
+                  code, _, payload = request(repo_api + "/deployments/" + str(int(deployment["id"])) + "/statuses", github_headers)
                   for item in json.loads(payload) if code == 200 else []:
                       candidate = item.get("environment_url","")
                       if (item["state"] == "success" and item["creator"]["login"] == "vercel[bot]"
