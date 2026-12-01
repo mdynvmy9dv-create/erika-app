@@ -8,7 +8,8 @@ type Cost = {source_type:string;source_id:string;character_id:string;amount_cent
 type Entry = Pick<Cost,"character_id"|"category"> & {entry_id:string;kind:string;delta_cents:number;posted_at:string};
 type World = {id:string;title:string;state:string;participants:string[];audience:string[]};
 type Room = {id:string;activity:string;participants:string[];ended_at:string|null};
-type Dashboard = {accounts:Account[];entries:Entry[];quotes:Cost[];world:World[];rooms:Room[]};
+type Pay = {character_id:string;pending_cents:number;projected_cents:number;next_due:string|null};
+type Dashboard = {pay:Pay[];accounts:Account[];entries:Entry[];quotes:Cost[];world:World[];rooms:Room[]};
 const endpoint="/api/admin/economy";
 const money=(cents:number)=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(cents/100);
 const name=(person:string)=>person.charAt(0).toUpperCase()+person.slice(1);
@@ -73,9 +74,11 @@ export default function FictionalEconomy() {
     <p>Simulated balances and spending only.</p>
     <section className="ios-group" aria-label="Character accounts">
       <h2>Accounts</h2>
-      {data?.accounts.map(account=><p key={account.character_id}>
+      {data?.accounts.map(account=><div className="mb-2" key={account.character_id}><p>
         <strong>{name(account.character_id)}</strong> · {money(account.balance_cents)} balance · {money(account.monthly_limit_cents)} monthly limit
-      </p>)}
+      </p>{data.pay.filter(row=>row.character_id===account.character_id).map(row=><p key={row.character_id} className="text-sm text-[var(--hint)]">
+        Pending pay {money(row.pending_cents)}{row.next_due ? " · Next due "+row.next_due : ""} · Scheduled next 7 days {money(row.projected_cents)}
+      </p>)}</div>)}
     </section>
     <form className="ios-group user-form grid gap-3" onSubmit={write}>
       <h2>Estimates and entries</h2>

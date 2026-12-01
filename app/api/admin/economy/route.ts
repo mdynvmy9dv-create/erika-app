@@ -15,14 +15,15 @@ export async function GET(request:Request) {
   const denied=guard(request);
   if (denied) return denied;
   try {
-    const [accounts,entries,quotes,world,rooms]=await Promise.all([
+    const [accounts,entries,quotes,world,rooms,pay]=await Promise.all([
       companionDb("erika_fictional_accounts?select=character_id,balance_cents,monthly_limit_cents&order=character_id"),
-      companionDb("erika_fictional_transactions?select=entry_id,character_id,kind,delta_cents,source_type,source_id,category,evidence_room_id,posted_at&order=posted_at.desc&limit=50"),
+      companionDb("erika_fictional_transactions?select=entry_id,character_id,kind,delta_cents,source_type,source_id,category,evidence_room_id,posted_at,pay_date&order=posted_at.desc&limit=50"),
       companionDb("erika_fictional_costs?select=source_type,source_id,character_id,amount_cents,category&order=updated_at.desc&limit=50"),
       companionDb("erika_world_current?kind=in.(event,activity)&state=not.in.(canceled,missed)&select=id,title,state,participants,audience&order=recorded_at.desc&limit=30"),
       companionDb("erika_room_sessions?select=id,activity,participants,ended_at&order=started_at.desc&limit=30"),
+      companionRpc("erika_pay_overview",{}),
     ]);
-    return json({accounts,entries,quotes,world,rooms});
+    return json({accounts,entries,quotes,world,rooms,pay});
   } catch {
     return json({error:"Fictional finances could not load."},503);
   }

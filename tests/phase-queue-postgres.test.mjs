@@ -20,8 +20,8 @@ async function fixture(t) {
     insert into public.erika_state values (1,'home',null,null,null,null);
     create table public.erika_closet(id integer primary key,current_outfit jsonb);
     insert into public.erika_closet values (1,'{"description":"Outdoor outfit"}');
-    create table public.erika_visual_environments(id text primary key);
-    insert into public.erika_visual_environments values ('fixture-room');
+    create table public.erika_visual_environments(id text primary key,name text);
+    insert into public.erika_visual_environments values ('fixture-room','Fixture Room');
   `);
   for (const file of ["202611290002_life.sql","202611290016_social_threads.sql","202611290017_character_memories.sql",
     "202611290020_shared_world.sql","20261201041600_private_room_sessions.sql"]) await db.exec(await migration(file));
@@ -33,7 +33,7 @@ async function fixture(t) {
     alter table public.erika_social_turns add constraint erika_social_turns_status_check check(status in ('pending','done','failed','silent'));`);
   for (const file of ["20261201090000_conversation_revision_guards.sql","20261201100000_direct_reply_queue.sql",
     "20261201100100_activity_outcomes.sql","20261201120000_world_room_validation.sql",
-    "20261201222312_character_emotional_continuity.sql","20261201223732_fictional_economy.sql"]) await db.exec(await migration(file));
+    "20261201222312_character_emotional_continuity.sql","20261201223732_fictional_economy.sql","20261201233501_career_paydays.sql"]) await db.exec(await migration(file));
   return async (sql, params=[]) => (await db.query(sql,params)).rows;
 }
 
@@ -222,4 +222,97 @@ test("fictional allowance replays are idempotent and account balances constrain 
     has_table_privilege('service_role','erika_fictional_transactions','update') edit_ledger,
     has_function_privilege('anon','erika_fictional_spending_signal(text)','execute') signal`);
   assert.deepEqual(permissions,{account:false,ledger:false,edit_ledger:false,signal:false});
+});
+
+test("validated shift duration, weekly pay, and zero accrual on missed or canceled shifts",async t=>{
+  const q=await fixture(t);
+  const insert=async (id,start,end)=>q(`insert into erika_work_shifts(id,character_id,starts_at,ends_at,job_title,workplace,hourly_cents,extra_bps,payday)
+    values($1,'erika',$2,$3,'Barista','Coffee shop',1850,1000,5)`,[id,start,end]);
+  for (const [i,hour] of [[0,10],[1,13],[2,16]]) {
+    await insert(ids[i],`2001-01-01T${hour}:00:00Z`,`2001-01-01T${hour+2}:00:00Z`);
+  }
+  const outcome=async (id,state,minutes=null)=>(await q("select erika_record_shift_outcome($1,$2,$3) result",[id,state,minutes]))[0].result;
+  assert.equal(await outcome(ids[0],"completed",121),"invalid");
+  assert.equal(await outcome(ids[0],"completed",120),"saved");
+  assert.equal(await outcome(ids[0],"completed",120),"already_recorded");
+  assert.equal(await outcome(ids[1],"missed"),"saved");
+  assert.equal(await outcome(ids[2],"canceled"),"saved");
+  assert.equal(await outcome(ids[2],"completed",120),"conflict");
+  const overview=async()=>(await q("select erika_pay_overview() data"))[0].data.find(row=>row.character_id==="erika");
+  assert.equal((await overview()).pending_cents,4070);
+  assert.equal((await overview()).next_due,"2001-01-05");
+  assert.equal((await q("select erika_settle_weekly_pay() paid"))[0].paid,1);
+  assert.equal((await q("select erika_settle_weekly_pay() paid"))[0].paid,0);
+  assert.equal((await overview()).pending_cents,0);
+  assert.equal((await q("select balance_cents from erika_fictional_accounts where character_id='erika'"))[0].balance_cents,39070);
+  assert.deepEqual(await q("select delta_cents,pay_date::text from erika_fictional_transactions where kind='payday'"),
+    [{delta_cents:4070,pay_date:"2001-01-05"}]);
+  await insert(ids[3],"2001-01-03T16:00:00Z","2001-01-03T18:00:00Z");
+  assert.equal(await outcome(ids[3],"completed",60),"saved");
+  assert.equal((await overview()).next_due,"2001-01-12");
+});
+
+test("career milestones update future rates, add emotion, and acknowledge only after a valid revision commit",async t=>{
+  const q=await fixture(t);
+  const updated={job_title:"Shift Lead",workplace:"Coffee shop",hourly_cents:2400,extra_bps:1000,payday:5};
+  const shiftStart=new Date(Date.now()+60*60000).toISOString(),shiftEnd=new Date(Date.now()+180*60000).toISOString();
+  assert.equal((await q("select erika_schedule_work_shift($1,'erika',$2,$3) result",[ids[9],shiftStart,shiftEnd]))[0].result,"saved");
+  const promote=async()=> (await q("select erika_record_career_event($1,'erika','promotion',$2) result",[ids[0],JSON.stringify(updated)]))[0].result;
+  assert.equal(await promote(),"saved");
+  assert.equal(await promote(),"already_recorded");
+  assert.equal((await q("select hourly_cents from erika_work_shifts where id=$1",[ids[9]]))[0].hourly_cents,2400);
+  assert.deepEqual(await q("select character_id,source_type,emotion from erika_character_affect"),
+    [{character_id:"erika",source_type:"career",emotion:"relieved"}]);
+  const milestone=async()=> (await q("select erika_recent_career_milestone('erika') item"))[0].item;
+  const [{item:other}]=await q("select erika_recent_career_milestone('mia') item");assert.equal(other,null);
+  const event=await milestone();
+  assert.equal(event.id,ids[0]);
+  await q("select erika_enqueue_direct('How was work?', $1)",[ids[1]]);
+  const [lease]=await q("select * from erika_claim_direct(null,$1)",[ids[2]]);
+  const commit=async (rev,line)=>(await q("select erika_finish_direct_milestone($1,$2,$3,null,null,null,$4) ok",[ids[2],rev,line,ids[0]]))[0].ok;
+  assert.equal(await commit(+lease.target_revision-1,event.line),false);
+  assert.equal(await commit(lease.target_revision,"Something else"),false);
+  assert.ok(await milestone());
+  assert.equal(await commit(lease.target_revision,event.line),true);
+  assert.equal(await milestone(),null);
+  assert.equal(await commit(lease.target_revision,event.line),false);
+  const bonus=async (key,kind,cents)=>(await q("select erika_record_career_event($1,'erika',$2,$3) result",
+    [key,kind,JSON.stringify({delta_cents:cents})]))[0].result;
+  assert.equal(await bonus(ids[4],"bonus",1000),"saved");
+  assert.equal(await bonus(ids[4],"bonus",1000),"already_recorded");
+  assert.equal(await bonus(ids[5],"adjustment",-200),"saved");
+  assert.equal((await q("select balance_cents from erika_fictional_accounts where character_id='erika'"))[0].balance_cents,35800);
+  assert.equal((await q("select emotion from erika_character_affect where source_key=$1",[ids[5]]))[0].emotion,"concerned");
+});
+
+test("Today is a read-only projection of selected persisted fields and respects world audiences",async t=>{
+  const q=await fixture(t);
+  await q("select erika_record_reported_preference('mia','private','social_message','private-source','I like secret pastries.')");
+  const start=new Date(Date.now()+300000).toISOString(), end=new Date(Date.now()+1800000).toISOString();
+  await q("select * from erika_world_append($1,0)",[JSON.stringify({...activity(ids[0],"Hidden appointment","confirmed"),
+    participants:["mia"],audience:["mia"],starts_at:start,ends_at:end})]);
+  await q("select erika_record_career_event($1,'mia','bonus',$2)",[ids[1],JSON.stringify({delta_cents:500})]);
+  const first=await q("select erika_today_summary() data");
+  assert.deepEqual(await q("select erika_today_summary() data"),first);
+  const payload=JSON.stringify(first);
+  assert.doesNotMatch(payload,/secret pastries|Hidden appointment|private-source|coping|balance_cents|500/);
+  assert.match(payload,/Work bonus/);
+  assert.equal((await q("select count(*)::int n from erika_career_events where mentioned_at is null"))[0].n,1);
+  assert.equal((await q("select has_function_privilege('authenticated','erika_today_summary()','execute') allowed"))[0].allowed,false);
+});
+
+test("a pending career milestone cannot be consumed by a group reply",async t=>{
+  const q=await fixture(t);
+  await q("select erika_record_career_event($1,'mia','bonus',$2)",[ids[0],JSON.stringify({delta_cents:500})]);
+  const [{event}]=await q("select erika_recent_career_milestone('mia') event");
+  const insert=async (id,thread)=>(await q(`insert into erika_social_turns(id,thread,speaker,message,status,reply_working_at)
+    values($1,$2,'Mia','How was work?','pending',clock_timestamp()) returning reply_working_at::text as lease`,[id,thread]))[0].lease;
+  const complete=async(id,thread,lease)=>{
+    const [{version}]=await q("select version from erika_conversation_revisions where thread=$1",[thread]);
+    return q("select * from erika_finish_social_milestone($1,$2,$3,$4,'[]',null,null,$5)",[id,lease,version,event.line,ids[0]]);
+  };
+  assert.deepEqual(await complete(ids[1],"group",await insert(ids[1],"group")),[]);
+  assert.ok((await q("select erika_recent_career_milestone('mia') event"))[0].event);
+  assert.equal((await complete(ids[2],"mia",await insert(ids[2],"mia"))).length,1);
+  assert.equal((await q("select erika_recent_career_milestone('mia') event"))[0].event,null);
 });

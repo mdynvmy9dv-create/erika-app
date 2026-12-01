@@ -34,6 +34,7 @@ async function workerFixture(t,mode) {
         {role:"user",text:"Remember to bring an apple too.",metadata:{erika_source_id:"direct-user:"+requestId}},
       ]);
       if (endpoint==="erika_state") return Response.json([{scene_at:new Date().toISOString(),location:"Fixture home",name_for_user:"Alex",top:"Shirt",bottom:"Jeans"}]);
+      if (endpoint==="erika_recent_career_milestone") return Response.json(null);
       if (endpoint==="erika_read_continuity") return new Response(null,{status:503});
       if (endpoint==="erika_diary") return new Response(null,{status:503});
       if (["erika_room_sessions","erika_wardrobe","erika_profile","erika_imported_memories","erika_character_memories","erika_visual_environments","erika_life_events"].includes(endpoint)) return Response.json([]);

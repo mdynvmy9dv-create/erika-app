@@ -10,6 +10,7 @@ import {queueSpontaneousPhotos} from "./spontaneous-photos.ts";
 import {drainRequestedPhotos} from "./requested-photos.ts";
 import {drainSocialReplies} from "../../../lib/social-reply-worker.ts";
 import {lifeWindow} from "../../../lib/life-schedule.ts";
+import {settleWeeklyPay} from "../../../lib/career-continuity.ts";
 import {advanceWorldCalendar} from "../../../lib/world-calendar-worker.ts";
 import {deliverCharacterOutreach} from "../../../lib/social-outreach.ts";
 import {listVisualCandidates} from "../../../lib/visual-environments.ts";
@@ -130,7 +131,10 @@ Deno.serve(async request => {
       return Response.json({status:"queue_checked",replies,pushes});
     }
     await advanceWardrobe().catch(() => console.warn("Wardrobe update unavailable"));
-    if (!command?.check) await advanceWorldCalendar().catch(()=>console.warn("World calendar update unavailable"));
+    if (!command?.check) await Promise.all([
+      advanceWorldCalendar().catch(()=>console.warn("World calendar update unavailable")),
+      ...(new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co" ? [settleWeeklyPay().catch(()=>console.warn("Weekly pay unavailable"))] : []),
+    ]);
     if (command?.check === "wardrobe") return Response.json({status:"wardrobe_checked"});
     if (command?.check === "inbox") {
       const rows = await companionRpc<unknown>("erika_update_inbox",{conversation:"invalid-check"});
