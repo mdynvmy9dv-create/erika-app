@@ -44,7 +44,12 @@ export function MessengerTabs({active}:{active:typeof tabs[number]["label"]}) {
   )}</nav>;
 }
 
-export function ScreenHeader({title,back,action}:{title:string;back?:{href:string;label:string};action?:ReactNode}) {
+export function ScreenHeader({title,back,action,large=false}:{title:string;back?:{href:string;label:string};action?:ReactNode;large?:boolean}) {
+  const controls=<>{back && <Link className="icon-control" href={back.href} aria-label={back.label}><MessengerIcon name="back"/></Link>}{action}</>;
+  if (large) return <header className="screen-header screen-header-large">
+    {(back || action) && <div className="screen-header-controls">{controls}</div>}
+    <h1>{title}</h1>
+  </header>;
   return <header className="screen-header">
     {back && <Link className="icon-control" href={back.href} aria-label={back.label}><MessengerIcon name="back"/></Link>}
     <h1>{title}</h1>{action}

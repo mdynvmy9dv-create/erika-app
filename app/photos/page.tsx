@@ -41,9 +41,9 @@ export default function Photos() {
   }, []);
 
   return <main className="chat-shell">
-    <ScreenHeader title="Photos"/>
-    <nav aria-label="Photo albums" className="flex flex-wrap gap-2 px-4 pb-2">
-      {albums.map(name=><button type="button" key={name} aria-pressed={name===album} className="rounded-full border px-3 py-2 text-sm aria-pressed:bg-[var(--panel)]"
+    <ScreenHeader large title="Photos"/>
+    <nav aria-label="Photo albums" className="ios-segments">
+      {albums.map(name=><button type="button" key={name} aria-pressed={name===album}
         onClick={()=>{writeChatSnapshot("gallery-album",name);setAlbum(name);}}>{name}</button>)}
     </nav>
     <div className="chat-scroll" ref={viewport}

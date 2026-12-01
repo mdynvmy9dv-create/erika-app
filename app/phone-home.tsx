@@ -3,22 +3,23 @@
 import {useEffect,useRef,useState,type CSSProperties} from "react";
 import Link from "next/link";
 import {ResumeMessages} from "./message-resume";
+import {useHoldAction} from "./use-hold-action";
 import styles from "./phone-home.module.css";
 
 const applications = [
-  {name:"Messages",tone:"mint",href:"/threads"},
-  {name:"Photos",tone:"peach",href:"/photos"},
-  {name:"Camera",tone:"slate",href:"/camera"},
-  {name:"Locations",tone:"aqua",href:"/admin/locations"},
-  {name:"Rooms",tone:"plum",href:"/rooms"},
-  {name:"Calendar",tone:"rose",href:"/admin/calendar"},
-  {name:"Wardrobe",tone:"sand",href:"/admin/wardrobe"},
-  {name:"Contacts",tone:"blue",href:"/contacts"},
-  {name:"Activities",tone:"lime",href:"/admin/activities"},
-  {name:"Weather",tone:"sky",href:"/weather"},
-  {name:"Memories",tone:"violet",href:"/admin/memories"},
-  {name:"Settings",tone:"steel",href:"/settings"},
-  {name:"Phone",tone:"green",href:"/calls"},
+  {name:"Messages",href:"/threads"},
+  {name:"Photos",href:"/photos"},
+  {name:"Camera",href:"/camera"},
+  {name:"Locations",href:"/admin/locations"},
+  {name:"Rooms",href:"/rooms"},
+  {name:"Calendar",href:"/admin/calendar"},
+  {name:"Wardrobe",href:"/admin/wardrobe"},
+  {name:"Contacts",href:"/contacts"},
+  {name:"Activities",href:"/admin/activities"},
+  {name:"Weather",href:"/weather"},
+  {name:"Memories",href:"/admin/memories"},
+  {name:"Settings",href:"/settings"},
+  {name:"Phone",href:"/calls"},
 ];
 const favorites=["Phone","Messages","Photos","Settings"];
 const defaultOrder=applications.filter(app=>app.name!=="Phone").map(app=>app.name);
@@ -46,6 +47,8 @@ function readPreferences():HomePreferences {
 export default function PhoneHome({preview=false}:{preview?:boolean}) {
   const [prefs,setPrefs]=useState(defaults);
   const [error,setError]=useState("");
+  const hold=useHoldAction();
+  const openEditor=()=>{if (!dialog.current?.open) dialog.current?.showModal();};
   const dialog=useRef<HTMLDialogElement>(null);
   useEffect(()=>{
     const refresh=()=>setPrefs(readPreferences());
@@ -87,7 +90,7 @@ export default function PhoneHome({preview=false}:{preview?:boolean}) {
     finally {URL.revokeObjectURL(source);}
   }
   function tile(app:typeof applications[number]) {
-    const contents=<><span className={styles.icon} data-tone={app.tone} aria-hidden="true">
+    const contents=<><span className={styles.icon} aria-hidden="true">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={"/phone-icons/"+app.name.toLowerCase()+".webp"} alt="" width={42} height={42}/>
     </span>
@@ -101,9 +104,9 @@ export default function PhoneHome({preview=false}:{preview?:boolean}) {
     style={prefs.wallpaper ? {"--wallpaper":`url("${prefs.wallpaper}")`} as CSSProperties : undefined}>
     <div className={styles.page}>
       {preview && <p className={styles.preview}>Home Screen preview</p>}
-      <nav aria-label="Applications" className={styles.grid}>{prefs.order.map(name=>tile(applications.find(app=>app.name===name)!))}</nav>
-      <button type="button" className={styles.customize} onClick={()=>dialog.current?.showModal()}>Customize Home</button>
-      <nav aria-label="Favorites" className={styles.dock}>{prefs.dock.map(name=>tile(applications.find(app=>app.name===name)!))}</nav>
+      <nav aria-label="Applications" className={styles.grid} {...hold(openEditor)}>{prefs.order.map(name=>tile(applications.find(app=>app.name===name)!))}</nav>
+      <button type="button" className={styles.customize} onClick={openEditor}>Customize Home</button>
+      <nav aria-label="Favorites" className={styles.dock} {...hold(openEditor)}>{prefs.dock.map(name=>tile(applications.find(app=>app.name===name)!))}</nav>
       <dialog ref={dialog} className={styles.editor} aria-labelledby="home-editor-title">
         <form method="dialog" className={styles.editorHeader}><h2 id="home-editor-title">Customize Home</h2><button>Done</button></form>
         <fieldset><legend>Wallpaper</legend>

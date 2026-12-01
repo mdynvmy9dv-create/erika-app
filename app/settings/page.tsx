@@ -3,8 +3,8 @@ import {ContactAvatar} from "../thread-ui";
 import {MessengerIcon,ScreenHeader} from "../messenger-ui";
 
 export default function SettingsPage() {
-  return <main className="chat-shell">
-    <ScreenHeader title="Settings" back={{href:"/",label:"Back to Home Screen"}}/>
+  return <main className="chat-shell grouped-screen">
+    <ScreenHeader large title="Settings" back={{href:"/",label:"Back to Home Screen"}}/>
     <div className="chat-scroll space-y-4">
       <div className="flex items-center gap-3 px-3 py-4"><ContactAvatar name="Alex"/><strong>Alex</strong></div>
       <div className="settings-group">

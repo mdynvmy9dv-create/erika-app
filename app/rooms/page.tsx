@@ -40,15 +40,15 @@ export default function Rooms(){
     } catch(err){setError(err instanceof Error ? err.message : "The room couldn’t update.");}
     finally {setBusy(false);}
   }
-  return <main className="chat-shell">
-    <ScreenHeader title="Rooms" back={{href:"/",label:"Back to Home Screen"}}/>
+  return <main className="chat-shell grouped-screen">
+    <ScreenHeader large title="Rooms" back={{href:"/",label:"Back to Home Screen"}}/>
     <div className="chat-scroll space-y-4">
-      {room ? <section className="space-y-3 rounded-2xl border border-[var(--line)] p-4">
+      {room ? <section className="ios-group space-y-3">
         <h2 className="text-xl font-semibold">{places.find(item=>item.id===room.environment_id)?.name ?? "Open room"}</h2>
         <p>{room.activity}</p>
         <p>Present · {room.participants.map(title).join(", ")}</p>
         <button type="button" disabled={busy} onClick={()=>void submit()} className="rounded-xl bg-[var(--panel)] px-4 py-3">End session</button>
-      </section> : <form className="space-y-4 rounded-2xl border border-[var(--line)] p-4"
+      </section> : <form className="ios-group space-y-3"
         onSubmit={event=>{event.preventDefault();void submit();}}>
         <label className="block">Place
           <select value={place} onChange={event=>{attempt.current=undefined;setPlace(event.target.value);}} className="mt-1 block w-full rounded-lg bg-[var(--panel)] p-3">

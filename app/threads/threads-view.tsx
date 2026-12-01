@@ -1,5 +1,6 @@
 "use client";
 
+import {useHoldAction} from "../use-hold-action";
 import {useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import type {CharacterOutreach} from "@/lib/social-outreach";
@@ -35,6 +36,7 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
   const attemptKey=thread ? "pending-send:"+thread : "";
   const [draft,setDraft] = useState(()=>readChatSnapshot<{message:string}>(attemptKey)?.message ?? "");
   const [status,setStatus] = useState("");
+  const hold=useHoldAction();
   const [sending,setSending] = useState(false);
   const [retrying,setRetrying] = useState<string>();
   const data = thread ? conversations[thread] : undefined;
@@ -219,7 +221,7 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
         {items.map(item=>{
           const unreadCount = item.row ? Math.max(item.row.received-item.row.read_through,item.row.forced_unread ? 1 : 0) : 0;
           const target = "/threads?chat="+item.key;
-          return <div key={item.key} onTouchStart={event=>{
+          return <div key={item.key} {...hold(()=>setActions(item.key))} onTouchStart={event=>{
             const touch=event.touches[0]; swipe.current={key:item.key,x:touch.clientX,y:touch.clientY};
           }} onTouchEnd={event=>{
             const start=swipe.current;
@@ -246,7 +248,7 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
               <button type="button" aria-label={item.label+" chat options"} aria-expanded={actions===item.key} className="icon-control"
                 onClick={()=>setActions(actions===item.key ? undefined : item.key)}><MessengerIcon name="more"/></button>
             </div>
-            {actions===item.key && <div className="flex flex-wrap gap-2 rounded-lg bg-[var(--panel)] p-2 text-sm text-[var(--accent)]">
+            {actions===item.key && <div className="conversation-actions">
               <button className="min-h-9 px-2" onClick={()=>void savePreference(item.key,{pinned:!item.row?.pinned})}>{item.row?.pinned ? "Unpin" : "Pin"}</button>
               <button className="min-h-9 px-2" onClick={()=>void savePreference(item.key,{muted:!item.row?.muted})}>{item.row?.muted ? "Unmute" : "Mute"}</button>
               <button className="min-h-9 px-2" onClick={()=>void savePreference(item.key,unreadCount ?
