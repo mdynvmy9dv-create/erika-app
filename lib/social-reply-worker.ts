@@ -2,6 +2,7 @@ import {phoneUnavailableUntil,worldContext} from "./shared-world-store.ts";
 import {groupAudience} from "./shared-world.ts";
 import {recentCharacterOutreach} from "./social-outreach.ts";
 import {memoriesFromExplicitFact,memoriesFromTurn,recallCharacter,type MemoryCharacter} from "./character-memory.ts";
+import {fictionalSpendingSignal,withFictionalSpending} from "./fictional-economy.ts";
 import {readContinuity,replyAffect,withReplyContinuity} from "./character-continuity.ts";
 import {portlandTime} from "./life-schedule.ts";
 import {conversationRevision,optionalContext} from "./conversation-revision.ts";
@@ -31,7 +32,7 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
   try {
     const {speaker,thread,message}=claimed;
     const expected=await conversationRevision(thread);
-    const [routes,history,remembered,outreach,world,unanswered,unavailableUntil,continuity]=await Promise.all([
+    const [routes,history,remembered,outreach,world,unanswered,unavailableUntil,continuity,spending]=await Promise.all([
       selections(),
       recentSocialTurns(thread),
       recallCharacter(speaker.toLowerCase() as MemoryCharacter,message,thread==="group"),
@@ -41,6 +42,7 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
         "&or=(initiated_by_character.is.false,initiated_by_character.is.null)&status=eq.pending&order=created_at.desc,id.desc&limit=101"),
       phoneUnavailableUntil(speaker.toLowerCase() as MemoryCharacter,now),
       readContinuity(speaker.toLowerCase() as MemoryCharacter,thread==="group" ? "group" : "private",message,now),
+      fictionalSpendingSignal(speaker.toLowerCase() as MemoryCharacter,thread==="group" ? "group" : "private",message),
     ]);
     const latest=history.slice().reverse().find(turn=>!turn.initiated_by_character);
     const target=claimed.reply_parent_id ?? claimed.id;
@@ -58,7 +60,7 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
     const {day,hour}=portlandTime(now);
     const context=socialReplyContext(thread,speaker,history,currentMessage,day,remembered,outreach.slice(0,3),world,hour);
     const contextReady=performance.now();
-    const provider=await generateTextWithUsage("direct",withReplyContinuity(context,continuity),220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true);
+    const provider=await generateTextWithUsage("direct",withFictionalSpending(withReplyContinuity(context,continuity),spending),220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true);
     const {reply,memory}=parseSocialReply(provider.content,message);
     const replyReady=performance.now();
     const completed:SocialTurn={...claimed,reply,status:reply===null ? "silent" : "done"};

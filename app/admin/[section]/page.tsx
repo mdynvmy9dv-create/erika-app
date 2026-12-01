@@ -17,6 +17,7 @@ import PhotoDiagnostics from "../photo-diagnostics";
 import CompanionDelivery from "../companion-delivery";
 import PushSettings from "../push-settings";
 import CompanionProfileSettings from "../companion-profile";
+import FictionalEconomy from "../fictional-economy";
 import ThemeSettings from "../theme-settings";
 
 const panels = {
@@ -30,6 +31,7 @@ const panels = {
   models:<details><summary className="cursor-pointer font-semibold">Advanced model controls</summary><ModelSettings/><PhotoModel/></details>,
   notifications:<PushSettings/>,
   appearance:<ThemeSettings/>,
+  economy:<FictionalEconomy/>,
   usage:<CompanionDelivery mode="usage"/>,
   import:<><KindroidArchive/><CompanionDelivery mode="import"/></>,
   diagnostics:<><LifeActivity diagnostics/><DeliveryDiagnostics/><PhotoDiagnostics/></>,

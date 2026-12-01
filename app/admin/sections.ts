@@ -11,6 +11,7 @@ export const sections = [
   {id:"models",label:"AI models",icon:"settings",detail:"Conversation and photo providers"},
   {id:"notifications",label:"Notifications",icon:"bell",detail:"Device notifications and proactive delivery"},
   {id:"appearance",label:"Appearance",icon:"appearance",detail:"Light, dark or system theme"},
+  {id:"economy",label:"Fictional finances",icon:"budget",detail:"Character accounts, estimates and entries"},
   {id:"usage",label:"Usage and budget",icon:"budget",detail:"Monthly allowance and reservations"},
   {id:"import",label:"Import and backup",icon:"archive",detail:"Kindroid imports and archived records"},
   {id:"diagnostics",label:"System diagnostics",icon:"pulse",detail:"Background worker activity"},

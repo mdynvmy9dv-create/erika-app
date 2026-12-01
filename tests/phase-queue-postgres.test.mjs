@@ -33,7 +33,7 @@ async function fixture(t) {
     alter table public.erika_social_turns add constraint erika_social_turns_status_check check(status in ('pending','done','failed','silent'));`);
   for (const file of ["20261201090000_conversation_revision_guards.sql","20261201100000_direct_reply_queue.sql",
     "20261201100100_activity_outcomes.sql","20261201120000_world_room_validation.sql",
-    "20261201222312_character_emotional_continuity.sql"]) await db.exec(await migration(file));
+    "20261201222312_character_emotional_continuity.sql","20261201223732_fictional_economy.sql"]) await db.exec(await migration(file));
   return async (sql, params=[]) => (await db.query(sql,params)).rows;
 }
 
@@ -154,4 +154,72 @@ test("continuity records only revision-committed provenance and isolates private
   assert.equal((await read("mia","private")).beliefs.length,1);
   assert.equal((await q("select has_function_privilege('anon','erika_read_continuity(text,text,text)','execute') allowed"))[0].allowed,false);
   assert.equal((await q("select has_table_privilege('authenticated','erika_character_beliefs','select') allowed"))[0].allowed,false);
+});
+
+test("fictional estimates never debit and verified room expenses post once across aliases and retries",async t=>{
+  const q=await fixture(t);
+  const value=async(sql,params=[]) => (await q(sql,params))[0].result;
+  const room=ids[0], world=ids[1];
+  await q(`insert into erika_room_sessions(id,environment_id,participants,activity,started_at)
+    values($1,'fixture-room',array['mia'],'Fixture hangout','2001-01-01T11:00:00Z')`,[room]);
+  await q("select * from erika_world_append($1,0)",[JSON.stringify({...activity(world,"Fixture hangout"),
+    participants:["mia","alex"],audience:["mia","alex"]})]);
+  const estimate=(person,origin,key,cents,category="hangout")=>value(
+    "select erika_set_fictional_cost($1,$2,$3,$4,$5) result",[person,origin,key,cents,category]);
+  const post=(key,origin,id,cents,category="hangout")=>value(
+    "select erika_post_fictional_entry($1,'mia','expense',$2,$3,$4,$5) result",[key,cents,origin,id,category]);
+  const funds=()=>value("select balance_cents result from erika_fictional_accounts where character_id='mia'");
+  const canAfford=()=>value("select erika_fictional_affordability('mia',$1,now()) result",[world]);
+  assert.equal(await canAfford(),"unknown");
+  assert.equal(await estimate("bella","world",world,500),"unverified");
+  assert.equal(await estimate("mia","world",world,12000),"saved");
+  assert.equal(await canAfford(),"unaffordable");
+  assert.equal(await estimate("mia","world",world,6500),"saved");
+  assert.equal(await canAfford(),"affordable");
+  assert.equal(await estimate("mia","room",room,6500),"saved");
+  assert.equal(await funds(),14000);
+  assert.equal(await post(ids[2],"room",room,6500),"unverified");
+  assert.equal(await post(ids[2],"world",world,6500),"unverified");
+  await q("update erika_room_sessions set ended_at='2001-01-01T11:30:00Z' where id=$1",[room]);
+  assert.equal(await post(ids[2],"world",world,6500),"unverified");
+  await q("select * from erika_world_append($1,1)",[JSON.stringify({...activity(world,"Fixture hangout","completed"),
+    participants:["mia","alex"],audience:["mia","alex"]})]);
+  assert.equal(await post(ids[2],"world",world,6400),"estimate_changed");
+  assert.equal(await post(ids[2],"world",world,6500,"gift"),"estimate_changed");
+  assert.equal(await post(ids[2],"world",world,6500),"posted");
+  assert.equal(await post(ids[2],"world",world,6500),"already_posted");
+  assert.equal(await post(ids[3],"world",world,6500),"already_posted");
+  assert.equal(await post(ids[3],"room",room,6500),"settled");
+  assert.equal(await funds(),7500);
+  assert.equal(await estimate("mia","world",world,6500),"settled");
+
+  await q(`insert into erika_room_sessions(id,environment_id,participants,activity,started_at,ended_at)
+    values($1,'fixture-room',array['mia'],'Gift delivery','2001-01-01T13:00:00Z','2001-01-01T13:30:00Z')`,[ids[4]]);
+  assert.equal(await estimate("mia","room",ids[4],4000,"gift"),"saved");
+  assert.equal(await post(ids[5],"room",ids[4],4000,"gift"),"unaffordable");
+  assert.equal(await post(ids[5],"room",ids[4],4000,"gift"),"unaffordable");
+  assert.equal(await funds(),7500);
+  assert.equal(await value("select count(*)::int result from erika_fictional_transactions where kind='expense'"),1);
+});
+
+test("fictional allowance replays are idempotent and account balances constrain payable expenses",async t=>{
+  const q=await fixture(t);
+  const funds=async()=> (await q("select balance_cents from erika_fictional_accounts where character_id='mia'"))[0].balance_cents;
+  const credit=async(cents)=>(await q("select erika_post_fictional_entry($1,'mia','allowance',$2) result",[ids[0],cents]))[0].result;
+  assert.equal(await credit(500),"posted");
+  assert.equal(await credit(500),"already_posted");
+  assert.equal(await credit(501),"conflict");
+  assert.equal(await funds(),14500);
+  await q("update erika_fictional_accounts set monthly_limit_cents=20000 where character_id='mia'");
+  await q(`insert into erika_room_sessions(id,environment_id,participants,activity,started_at,ended_at)
+    values($1,'fixture-room',array['mia'],'Recorded activity','2001-01-01T13:00:00Z','2001-01-01T13:30:00Z')`,[ids[1]]);
+  await q("select erika_set_fictional_cost('mia','room',$1,15000,'activity')",[ids[1]]);
+  assert.equal((await q("select erika_post_fictional_entry($1,'mia','expense',15000,'room',$2,'activity') result",[ids[2],ids[1]]))[0].result,
+    "unaffordable");
+  assert.equal(await funds(),14500);
+  const [permissions]=await q(`select has_table_privilege('authenticated','erika_fictional_accounts','select') account,
+    has_table_privilege('anon','erika_fictional_transactions','select') ledger,
+    has_table_privilege('service_role','erika_fictional_transactions','update') edit_ledger,
+    has_function_privilege('anon','erika_fictional_spending_signal(text)','execute') signal`);
+  assert.deepEqual(permissions,{account:false,ledger:false,edit_ledger:false,signal:false});
 });

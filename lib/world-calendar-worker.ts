@@ -3,6 +3,7 @@ import {calendarConflicts,knownWorldEntries, type CalendarResponse,type WorldEnt
 import {companionRpc,companionDb} from "./companion-storage.ts";
 import {generateText} from "./model-router.ts";
 import {readCharacterSnapshot} from "./character-scene.ts";
+import {fictionalAffordability} from "./fictional-economy.ts";
 import {portlandTime} from "./life-schedule.ts";
 
 const dayMs=86_400_000;
@@ -178,7 +179,7 @@ export async function advanceWorldCalendar(now = new Date()) {
   const {day,hour}=portlandTime(now);
   if(hour<9 || hour>=20) return;
   const [records,[settings]]=await Promise.all([ownerWorld(),companionDb<{proactive:boolean}[]>("erika_delivery_settings?id=eq.1&select=proactive")]);
-  await advanceWorldRecords(records,now,{append:entry=>appendWorld(entry,"calendar"),publish:publishWorldMessage,invitationPolicy:{willingness:judgeInvitation}},!!settings?.proactive);
+  await advanceWorldRecords(records,now,{append:entry=>appendWorld(entry,"calendar"),publish:publishWorldMessage,invitationPolicy:{willingness:judgeInvitation,affordability:fictionalAffordability}},!!settings?.proactive);
   // At most one independently proposed plan on the eligible weekday.
   if (new Date(day+"T12:00:00Z").getUTCDay()!==2 || hour<15) return;
   const start=nextLocalDate(now.toISOString(),3);

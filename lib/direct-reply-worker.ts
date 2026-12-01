@@ -7,6 +7,7 @@ import {displayableChatText} from "./chat-text.ts";
 import {conversationPlan,planInstructions} from "./conversation-plan.ts";
 import {textingStyle} from "./chat-style.ts";
 import {persistErikaState,phoneUnavailableUntil,saveConversationPlan,worldContext,worldId} from "./shared-world-store.ts";
+import {fictionalSpendingSignal,withFictionalSpending} from "./fictional-economy.ts";
 import {readContinuity,replyAffect,withReplyContinuity} from "./character-continuity.ts";
 import {recallCharacter} from "./character-memory.ts";
 import {readErikaScene} from "./character-scene.ts";
@@ -62,7 +63,7 @@ export async function resolveDirectReply(requestId:string|null=null) {
     }
     const userText=latest.text;
     const isPlanOrRecall=/\b(?:plan|remember|promis\w*|yesterday|earlier|tomorrow|hike|calendar|cancel|reschedul\w*|wear|closet)\b/i.test(userText);
-    const [initialState, diaryRows, initialWardrobe, profile, life, imported, recollections, world, routes, transcript, continuity] = await Promise.all([
+    const [initialState, diaryRows, initialWardrobe, profile, life, imported, recollections, world, routes, transcript, continuity, spending] = await Promise.all([
       loadState(),
       isPlanOrRecall ? optionalContext("diary",()=>loadDiary(8),[]) : [],
       loadWardrobe(),
@@ -74,6 +75,7 @@ export async function resolveDirectReply(requestId:string|null=null) {
       selections(),
       readMainTranscript(),
       readContinuity("erika","private",userText),
+      fictionalSpendingSignal("erika","private",userText),
     ]);
     const diary=diaryRows.filter(entry=>displayableChatText(entry.summary.replace(/^She said: "/,"")));
     let state=initialState;
@@ -115,7 +117,7 @@ export async function resolveDirectReply(requestId:string|null=null) {
     // Distinct bounded attempts retain any ambiguous reservations rather than releasing them.
     const budgetId="grok-direct:"+job.request_id+":"+lease;
     const contextReady=performance.now();
-    const provider = await generateTextWithUsage("direct", withReplyContinuity([
+    const provider = await generateTextWithUsage("direct", withFictionalSpending(withReplyContinuity([
           {
             role: "system",
             content: `You are Erika, 24. You and Alex have been together six months and recently moved in together in Portland. You are affectionate and playful with him, more reserved than Bella and Mia, and have opinions of your own.
@@ -161,7 +163,7 @@ Return JSON only:
             role: "user",
             content: `RECENT CHAT:\n${conversationContext || "(none)"}\n\nUNANSWERED MESSAGES (oldest first):\n${unread.map(turn=>turn.text).join("\n")}`,
           },
-    ],continuity),220,22000,route,budgetId,true);
+    ],continuity),spending),220,22000,route,budgetId,true);
     const raw=provider.content;
     const replyReady=performance.now();
     let parsed: any = null;
