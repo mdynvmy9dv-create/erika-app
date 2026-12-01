@@ -8,7 +8,7 @@ import {recentCharacterOutreach} from "@/lib/social-outreach";
 import {companionDb} from "@/lib/companion-storage";
 import {requireOwner} from "@/lib/owner-auth";
 import {isSocialThread,pickSocialSpeaker,secondGroupSpeaker,type SocialTurn} from "@/lib/social-threads";
-import {socialReplyDelay} from "@/lib/reply-timing";
+import {socialAvailability,socialReplyDelay} from "@/lib/reply-timing";
 import {recentSocialTurns,resolveSocialReply,socialTurnTable as table} from "@/lib/social-reply-worker";
 
 export const maxDuration = 60;
@@ -49,13 +49,17 @@ export async function POST(request:Request) {
     const history = await recentSocialTurns(thread);
     const now=new Date();
     const previous=[...history].reverse().find(row=>row.status==="done");
-    const speaker=pickSocialSpeaker(thread,message,previous?.speaker);
-    const second=thread==="group" ? secondGroupSpeaker(message,speaker) : undefined;
+    const engaged=(person:"Erika"|"Bella"|"Mia")=>history.some(row=>row.speaker===person && row.status==="done" &&
+      now.getTime()-Date.parse(row.reply_working_at ?? row.created_at)<90000);
+    const available=(["Erika","Bella","Mia"] as const).filter(person=>{
+      const {overnight,working}=socialAvailability(person,now);
+      return !overnight && (engaged(person) || !working);
+    });
+    const speaker=pickSocialSpeaker(thread,message,previous?.speaker,available);
+    const second=thread==="group" ? secondGroupSpeaker(message,speaker,Math.random,available) : undefined;
     const extraId=second ? await worldId("group-reply:"+id) : null;
     const planned=[speaker,...(second ? [second] : [])].map((person,index)=>{
-      const engaged=history.some(row=>row.speaker===person && row.status==="done" &&
-        now.getTime()-Date.parse(row.reply_working_at ?? row.created_at)<90000);
-      const delay=socialReplyDelay(person,message,now,engaged)+(index ? 2500 : 0);
+      const delay=socialReplyDelay(person,message,now,engaged(person))+(index ? 2500 : 0);
       return {id:index===0 ? id : extraId,thread,speaker:person,message,
         initiated_by_character:index!==0,reply_due_at:new Date(now.getTime()+delay).toISOString()};
     });

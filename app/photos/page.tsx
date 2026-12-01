@@ -4,8 +4,8 @@ import {MessengerTabs,ScreenHeader} from "../messenger-ui";
 import {PhotoViewer} from "../thread-ui";
 import { useEffect, useRef, useState } from "react";
 
-type Photo = { id: number | string; image: string; created_at: string; character?:string };
-const albums=["All","Erika","Bella","Mia"] as const;
+type Photo = { id: number | string; image: string; created_at: string; character?:string; origin?:string };
+const albums=["All","Erika","Bella","Mia","Camera"] as const;
 type Album=typeof albums[number];
 
 export default function Photos() {
@@ -18,7 +18,7 @@ export default function Photos() {
   useEffect(()=>{
     if (ready && viewport.current) viewport.current.scrollTop=readChatSnapshot<number>("gallery-scroll:"+album) ?? 0;
   },[album,ready]);
-  const visible=photos?.filter(photo=>album==="All" || (photo.character ?? "Erika")===album);
+  const visible=photos?.filter(photo=>album==="All" || (album==="Camera" ? photo.origin==="camera" : (photo.character ?? "Erika")===album));
   useEffect(() => {
     const controller = new AbortController();
     const options={cache:"no-store",signal:controller.signal} as const;
@@ -27,8 +27,8 @@ export default function Photos() {
         if (!direct.ok) throw Error();
         const {messages} = await direct.json();
         const others = social?.ok ? (await social.json()).photos : [];
-        const delivered:Photo[] = others.map((row:{id:string;thread:string;image_path:string;delivered_at:string})=>({
-          id:row.id,image:row.image_path,created_at:row.delivered_at,character:row.thread==="bella" ? "Bella" : row.thread==="mia" ? "Mia" : "Erika",
+        const delivered:Photo[] = others.map((row:{id:string;thread:string;image_path:string;delivered_at:string;origin?:string})=>({
+          id:row.id,image:row.image_path,created_at:row.delivered_at,origin:row.origin,character:row.thread==="bella" ? "Bella" : row.thread==="mia" ? "Mia" : "Erika",
         }));
         const combined:Photo[]=[...messages,...delivered].filter((message:Photo)=>
           typeof message.image==="string" && /^\/api\/photos\/[a-zA-Z0-9_.%-]+$/.test(message.image)
@@ -42,7 +42,7 @@ export default function Photos() {
 
   return <main className="chat-shell">
     <ScreenHeader title="Photos"/>
-    <nav aria-label="Photo albums" className="flex gap-2 px-4 pb-2">
+    <nav aria-label="Photo albums" className="flex flex-wrap gap-2 px-4 pb-2">
       {albums.map(name=><button type="button" key={name} aria-pressed={name===album} className="rounded-full border px-3 py-2 text-sm aria-pressed:bg-[var(--panel)]"
         onClick={()=>{writeChatSnapshot("gallery-album",name);setAlbum(name);}}>{name}</button>)}
     </nav>

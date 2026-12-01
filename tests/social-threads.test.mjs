@@ -28,5 +28,7 @@ test("second group responder is bounded to explicitly multi-person turns",async(
   assert.equal(secondGroupSpeaker("Mia, how was class?","Mia"),undefined);
   assert.equal(secondGroupSpeaker("Erika and Mia: are you free?", "Erika"),"Mia");
   assert.equal(secondGroupSpeaker("Everyone, meet up later?","Mia",()=>0),"Erika");
+  assert.equal(secondGroupSpeaker("Everyone, meet up later?","Mia",()=>0,["Mia","Bella"]),"Bella");
+  assert.equal(secondGroupSpeaker("Everyone, meet up later?","Mia",()=>0,["Mia"]),undefined);
   assert.equal(parseSocialReply('{"reply":null}',"Goodnight").reply,null);
 });

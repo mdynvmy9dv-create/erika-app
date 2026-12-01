@@ -12,6 +12,6 @@ self.addEventListener("push", event => {
 self.addEventListener("notificationclick", event => {
   event.notification.close();
   const thread=event.notification.data?.thread;
-  const path=["bella","mia","group"].includes(thread) ? "/threads?chat="+thread : "/";
+  const path=["erika","bella","mia","group"].includes(thread) ? "/threads?chat="+thread : "/";
   event.waitUntil(clients.openWindow(path));
 });

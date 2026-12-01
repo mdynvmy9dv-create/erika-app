@@ -49,10 +49,76 @@ def verify_viewer_save(base, oidc, signed_cookie):
                 preview.screenshot(path=str(Path(os.environ["RUNNER_TEMP"]) / "erika-home-screen.png"))
         assert not startup_api, startup_api
         print("Phone preview rendered at three iPhone sizes with zero application API requests.")
+        preview.get_by_role("button", name="Customize Home", exact=True).click()
+        preview.get_by_role("button", name="Oregon dusk").click()
+        preview.get_by_role("button", name="Move Photos earlier").click()
+        preview.get_by_role("button", name="Done").click()
+        preview.reload(wait_until="networkidle")
+        expect(preview.locator("main")).to_have_attribute("data-palette", "dusk")
+        expect(preview.get_by_role("navigation", name="Applications").get_by_role("link").first).to_have_text("Photos")
+        preview.get_by_role("button", name="Customize Home", exact=True).click()
+        preview.get_by_role("button", name="Restore defaults").click()
+        preview.get_by_role("button", name="Done").click()
         preview.get_by_role("navigation", name="Applications").get_by_role("link", name="Messages").click()
         expect(preview.get_by_role("heading", name="Chats")).to_be_visible()
         preview.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Home").click()
         expect(preview.get_by_role("navigation", name="Applications")).to_be_visible()
+        # Published captures must never contain the owner's Camera history or room details.
+        sample_job = None
+        sample_room = None
+        preview.route(base + "/api/threads/photo?source=camera",
+                      lambda route: route.fulfill(json={"photos": [sample_job] if sample_job else []}))
+
+        def sample_camera(route):
+            nonlocal sample_job
+            assert route.request.method == "POST"
+            data = route.request.post_data_json
+            assert data["source"] == "camera" and data["approve"] is True and data["thread"] == "mia"
+            assert data["message"] == "Sample portrait"
+            sample_job = {"id": data["id"], "thread": "mia", "request_text": data["message"], "status": "queued"}
+            route.fulfill(status=202, json=sample_job)
+
+        def sample_rooms(route):
+            nonlocal sample_room
+            if route.request.method == "GET":
+                return route.fulfill(json={
+                    "places": [{"id": "sample-living-room", "name": "Sample living room"}], "room": sample_room,
+                })
+            data = route.request.post_data_json
+            if route.request.method == "POST":
+                assert data["place"] == "sample-living-room" and data["participants"] == ["erika"]
+                assert data["activity"] == "Sample activity"
+                sample_room = {"id": data["id"], "environment_id": data["place"],
+                               "participants": data["participants"], "activity": data["activity"]}
+            else:
+                assert route.request.method == "PATCH" and data["id"] == sample_room["id"]
+                sample_room = None
+            route.fulfill(json={"room": sample_room})
+
+        preview.route(base + "/api/threads/photo", sample_camera)
+        preview.route(base + "/api/rooms", sample_rooms)
+        for name in ("Camera","Rooms","Weather"):
+            preview.get_by_role("navigation", name="Applications").get_by_role("link", name=name, exact=True).click()
+            expect(preview.get_by_role("heading", name=name, exact=True)).to_be_visible()
+            if name == "Rooms":
+                expect(preview.get_by_label("Place")).to_have_value("sample-living-room")
+                preview.get_by_label("Activity").fill("Sample activity")
+                preview.get_by_role("button", name="Open room").click()
+                expect(preview.get_by_text("Present · Erika")).to_be_visible()
+            if name == "Camera":
+                expect(preview.get_by_role("heading", name="Camera creations")).to_be_visible()
+                preview.get_by_label("Character").select_option("mia")
+                preview.get_by_label("Describe the photograph").fill("Sample portrait")
+                preview.get_by_role("button", name="Generate photo").click()
+                expect(preview.get_by_text("Waiting to generate")).to_be_visible()
+            if name == "Weather":
+                expect(preview.get_by_role("link", name="National Weather Service")).to_be_visible(timeout=15000)
+            preview.screenshot(path=str(Path(os.environ["RUNNER_TEMP"]) / ("erika-"+name.lower()+".png")))
+            if name == "Rooms":
+                preview.get_by_role("button", name="End session").click()
+                expect(preview.get_by_role("button", name="Open room")).to_be_visible()
+            preview.get_by_role("link", name="Back to Home Screen").click()
+            expect(preview.get_by_role("navigation", name="Applications")).to_be_visible()
         preview.close()
         page = context.new_page()
         page.add_init_script("""

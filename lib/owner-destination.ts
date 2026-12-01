@@ -1,4 +1,4 @@
 export function ownerDestination(value:unknown) {
-  return typeof value==="string" && /^(?:\/|\/home-preview|\/threads(?:\?chat=(?:erika|bella|mia|group))?|\/photos|\/calls|\/settings|\/history|\/contacts(?:\?(?:person=(?:erika|bella|mia)|group=1))?|\/admin(?:\/[a-z-]+)?)$/.test(value)
+  return typeof value==="string" && /^(?:\/|\/home-preview|\/camera|\/weather|\/rooms|\/threads(?:\?chat=(?:erika|bella|mia|group))?|\/photos|\/calls|\/settings|\/history|\/contacts(?:\?(?:person=(?:erika|bella|mia)|group=1))?|\/admin(?:\/[a-z-]+)?)$/.test(value)
     ? value : "/";
 }

@@ -59,11 +59,11 @@ export function parseSocialReply(raw:string,message:string) {
   }
 }
 
-export function secondGroupSpeaker(message:string,first:SocialCharacter,choose=Math.random):SocialCharacter|undefined {
+export function secondGroupSpeaker(message:string,first:SocialCharacter,choose=Math.random,available:readonly SocialCharacter[]=people):SocialCharacter|undefined {
   const address=message.split(/[:!?\n]/,1)[0].slice(0,110);
   const named=people.filter(person=>new RegExp("\\b"+person+"\\b","i").test(address));
   if (named.length>1) return named.find(person=>person!==first);
   if (!/^\s*(?:hey\s+)?(?:everyone|you all|all of you|you guys|you two|both of you)\b/i.test(message)) return;
-  const others=people.filter(person=>person!==first);
+  const others=available.filter(person=>person!==first);
   return others[Math.floor(choose()*others.length)];
 }

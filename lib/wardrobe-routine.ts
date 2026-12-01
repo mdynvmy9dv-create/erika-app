@@ -1,3 +1,4 @@
+import {portlandWeatherPeriods} from "./portland-forecast.ts";
 import {portlandTime} from "./life-schedule.ts";
 import type {Wear} from "./wardrobe.ts";
 
@@ -19,16 +20,7 @@ let cached: {expires:number; periods:WeatherPeriod[]} | undefined;
 export async function portlandOutfitWeather(now:Date):Promise<string> {
   try {
     if (!cached || now.getTime() >= cached.expires) {
-      const headers = {"User-Agent":"Erika wardrobe staging (github.com/mdynvmy9dv-create/erika-app)",Accept:"application/geo+json"};
-      const options = {headers, redirect:"error" as const, signal:AbortSignal.timeout(5000)};
-      const point = await fetch("https://api.weather.gov/points/45.5152,-122.6784", options);
-      if (!point.ok) return "";
-      const hourly = (await point.json()).properties?.forecastHourly;
-      if (typeof hourly !== "string" || !/^https:\/\/api\.weather\.gov\/gridpoints\/[A-Z]{3}\/\d+,\d+\/forecast\/hourly$/.test(hourly)) return "";
-      const forecast = await fetch(hourly, options);
-      if (!forecast.ok) return "";
-      const periods = (await forecast.json()).properties?.periods;
-      if (!Array.isArray(periods)) return "";
+      const periods=await portlandWeatherPeriods<WeatherPeriod>("hourly");
       cached = {expires:now.getTime()+30*60_000,periods};
     }
     const period = cached.periods.find(p=>Date.parse(p.startTime)<=now.getTime() && Date.parse(p.endTime)>now.getTime());

@@ -246,5 +246,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: erika-home-screen-preview
-          path: ${{ runner.temp }}/erika-home-screen.png
+          path: ${{ runner.temp }}/erika-*.png
           if-no-files-found: ignore
