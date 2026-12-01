@@ -6,7 +6,8 @@ import type {summarizePhotoSchema} from "@/lib/replicate-photo-schema";
 type Parameters=ReturnType<typeof summarizePhotoSchema>["configured"];
 type Model={available:boolean;character:string;model?:string;version?:string;trigger?:string}&
   Partial<ReturnType<typeof summarizePhotoSchema>>;
-type Job={id:string;character:string;purpose:string;assessmentCase?:string;status:string;failure?:string;image?:string;
+type Job={id:string;character:string;purpose:string;assessmentCase?:string;studyFixture?:string;studyVariant?:string;
+  status:string;failure?:string;image?:string;
   providerPredictionId?:string;safetyChecker:string;reservedCents:number|null;parameters:Parameters;
   providerResult?:{status:string;version?:string;seconds?:number}};
 type Report={provider:string;models:Model[];jobs:Job[]};
@@ -31,6 +32,7 @@ function ParametersTable({parameters,configured}:{parameters:Parameters;configur
 export default function PhotoDiagnostics() {
   const [report,setReport]=useState<Report>();
   const [error,setError]=useState("");
+  const [study,setStudy]=useState(false);
   const [dimensions,setDimensions]=useState<Record<string,string>>({});
   const [assessmentPrompts,setAssessmentPrompts]=useState<Record<string,string>>({});
   async function inspectDimensions(jobId:string) {
@@ -50,13 +52,23 @@ export default function PhotoDiagnostics() {
   }
   useEffect(()=>{
     const controller=new AbortController();
-    fetch("/api/admin/photo-diagnostics",{signal:controller.signal,cache:"no-store"})
+    fetch("/api/admin/photo-diagnostics"+(study ? "?study=engine" : ""),{signal:controller.signal,cache:"no-store"})
       .then(response=>{if (!response.ok) throw Error();return response.json();})
       .then(setReport).catch(()=>{if (!controller.signal.aborted) setError("Photo diagnostics are unavailable.");});
     return ()=>controller.abort();
-  },[]);
+  },[study]);
+  function showStudy(next:boolean) {
+    if (next===study) return;
+    setError("");
+    setReport(undefined);
+    setStudy(next);
+  }
   return <section className="space-y-4 my-6">
     <h2 className="text-xl font-semibold">Photography diagnostics</h2>
+    <div className="flex gap-3 text-sm">
+      <button type="button" aria-pressed={!study} onClick={()=>showStudy(false)} className="underline">Recent predictions</button>
+      <button type="button" aria-pressed={study} onClick={()=>showStudy(true)} className="underline">Photography engine study</button>
+    </div>
     {!report && <p role="status">{error || "Checking the active model versions…"}</p>}
     {report && <>
       <p className="text-sm">Provider <strong>{report.provider}</strong></p>
@@ -74,11 +86,12 @@ export default function PhotoDiagnostics() {
           {model.effectiveParameters && <ParametersTable parameters={model.effectiveParameters} configured={model.configured}/>}
         </> : <p>Approved model unavailable.</p>}
       </article>)}
-      <details open><summary className="font-semibold">Recent prediction records</summary>
+      <details open><summary className="font-semibold">{study ? "Isolated comparison records" : "Recent prediction records"}</summary>
         <p className="text-sm my-2">Reservations count against the staging cap. Replicate invoice amounts are unavailable here.</p>
         {report.jobs.map(job=><details key={job.id} className="my-2 rounded-xl border border-neutral-500/30 p-3">
           <summary>{title(job.character)} · {title(job.purpose)} · {title(job.status)}</summary>
           {job.assessmentCase && <p className="text-sm mt-2">{job.assessmentCase.replace("assessment-","").replace("-v1","").replaceAll("-"," ")}</p>}
+          {job.studyFixture && <p className="text-sm">{title(job.studyFixture)}{job.studyVariant ? " · "+job.studyVariant : ""}</p>}
           <p className="text-sm mt-2">Checker {title(job.safetyChecker)} · {job.reservedCents===null ? "No reservation shown" : "$"+(job.reservedCents/100).toFixed(2)+" reserved"}</p>
           {job.failure && <p className="text-sm">Failure {job.failure.replaceAll("_"," ")}</p>}
           {job.providerPredictionId && <p className="text-sm break-all">Prediction <code>{job.providerPredictionId}</code></p>}

@@ -2,7 +2,7 @@ import sharp from "sharp";
 import {readPrivatePhoto} from "@/lib/private-photo-store";
 import {activeCharacterPhoto,photoCharacters} from "@/lib/character-photo-identity";
 import {readReplicatePhotoSchema,summarizePhotoSchema,photoParameters} from "@/lib/replicate-photo-schema";
-import {isPhotoAssessment} from "@/lib/photo-assessment";
+import {engineStudyLabels,isPhotoAssessment} from "@/lib/photo-assessment";
 import {requireOwner} from "@/lib/owner-auth";
 import {companionDb} from "@/lib/companion-storage";
 import {requestedPhotoTable,type RequestedPhoto} from "@/lib/requested-photos";
@@ -17,7 +17,7 @@ type Trace=RequestedPhoto & {
   submitted_input:{
     version?:string;style?:string;plan?:unknown;
     input?:Record<string,unknown>;
-    engine?:{revision?:number;profile?:string;structured?:unknown};
+    engine?:{revision?:number;profile?:string;structured?:unknown;fixture?:string;variant?:string};
     decision?:{source?:string;suggestion?:unknown};
     identity?:{model?:string;trigger?:string};
     providerResult?:{status:"succeeded"|"failed"|"canceled";version?:string;seconds?:number};
@@ -31,7 +31,9 @@ export async function GET(request:Request) {
       process.env.SUPABASE_URL?.replace(/\/$/,"")!=="https://mvkpgxqpcwsrdiqywohk.supabase.co") {
     return new Response(null,{status:404,headers});
   }
-  const id=new URL(request.url).searchParams.get("job");
+  const query=new URL(request.url).searchParams;
+  const id=query.get("job");
+  const engineStudy=query.get("study")==="engine";
   if (id!==null && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) {
     return Response.json({error:"Invalid photo job."},{status:400,headers});
   }
@@ -40,7 +42,9 @@ export async function GET(request:Request) {
     const [rows,models]=await Promise.all([
       companionDb<Trace[]>(requestedPhotoTable+
       "?select=id,thread,origin,status,created_at,delivered_at,image_path,failure_code,prediction_id,request_text,capture_context,submitted_input,comparison_label"+
-      (id ? "&id=eq."+id+"&limit=1" : "&order=created_at.desc&limit=25")),
+      (id ? "&id=eq."+id+"&limit=1" : engineStudy
+        ? "&comparison_label=in.("+engineStudyLabels.join(",")+")&order=thread.asc,created_at.asc&limit=100"
+        : "&order=created_at.desc&limit=25")),
       Promise.all(photoCharacters.map(async character=>{
         const config=await activeCharacterPhoto(character);
         if (!config) return {character,available:false as const};
@@ -75,6 +79,8 @@ export async function GET(request:Request) {
           ...row.submitted_input.engine,originalRequest:row.request_text,finalPrompt:prompt,
         } : undefined,
         assessmentCase:isPhotoAssessment(row.comparison_label) ? row.comparison_label : undefined,
+        studyFixture:row.submitted_input?.engine?.fixture,
+        studyVariant:row.submitted_input?.engine?.variant,
         assessmentPrompt:id && isPhotoAssessment(row.comparison_label) && prompt ? prompt : undefined,
         safetyChecker,reservedCents:reserved.get("requested-photo:"+row.id) ?? null,
         id:row.id,character:row.thread,origin:row.origin,status:row.status,createdAt:row.created_at,
