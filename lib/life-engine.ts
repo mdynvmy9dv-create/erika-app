@@ -5,6 +5,7 @@ import {companionRpc} from "./companion-storage.ts";
 import {finishWorldLife,scheduledActivity,worldContext} from "./shared-world-store.ts";
 import {characterAudience} from "./shared-world.ts";
 import {establishRoutinePlaces} from "./visual-environments.ts";
+import {readContinuity} from "./character-continuity.ts";
 import {memoriesFromSharedExchange,recallCharacter} from "./character-memory.ts";
 import {readCloset,recentOutfits} from "./wardrobe-store.ts";
 import { occasions, type Wear } from "./wardrobe.ts";
@@ -120,8 +121,9 @@ export async function advanceLife(now=new Date(), allowed?: Selection | Partial<
     let plans:Awaited<ReturnType<typeof scheduledActivity>>[]=[];
     try {
       expected=await conversationRevision("life");
-      const [history, profile, imported] = await Promise.all([
+      const [history, profile, continuity, imported] = await Promise.all([
         recentLife(), phase === "social" ? null : readProfile(),
+        phase === "background" ? readContinuity("erika","private","",now) : "",
         phase === "social" ? [] : rows<{memory:string}>("/erika_imported_memories?select=memory&order=created_at.asc&limit=16"),
       ]);
       const chat=phase==="memory" ? (await rows<{role:string;text:string}>("/messages?select=role,text&conversation_id=eq.main&type=eq.text&order=created_at.desc&limit=12")).reverse() : [];
@@ -164,8 +166,10 @@ export async function advanceLife(now=new Date(), allowed?: Selection | Partial<
         imported: bounded(imported, 1000),
         chat: bounded(chat, 1000),
       };
-      const payload = JSON.stringify(context);
       const system = canon + " " + instructions[phase];
+      const continuityPayload = continuity && JSON.stringify({...context, optionalCharacterContinuity:continuity});
+      const payload = continuityPayload && encoder.encode(system + continuityPayload).byteLength <= lifeBudget.contextBytes
+        ? continuityPayload : JSON.stringify(context);
       if (encoder.encode(system + payload).byteLength > lifeBudget.contextBytes) throw Error("Life context exceeds budget");
       const reply = await generateText(phase, [
         {role:"system",content:system},{role:"user",content:payload},

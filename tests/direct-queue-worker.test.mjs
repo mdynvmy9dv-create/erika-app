@@ -34,13 +34,14 @@ async function workerFixture(t,mode) {
         {role:"user",text:"Remember to bring an apple too.",metadata:{erika_source_id:"direct-user:"+requestId}},
       ]);
       if (endpoint==="erika_state") return Response.json([{scene_at:new Date().toISOString(),location:"Fixture home",name_for_user:"Alex",top:"Shirt",bottom:"Jeans"}]);
+      if (endpoint==="erika_read_continuity") return new Response(null,{status:503});
       if (endpoint==="erika_diary") return new Response(null,{status:503});
       if (["erika_room_sessions","erika_wardrobe","erika_profile","erika_imported_memories","erika_character_memories","erika_visual_environments","erika_life_events"].includes(endpoint)) return Response.json([]);
       if (endpoint==="erika_closet") return Response.json([{current_outfit:{...clothingActivity(new Date()),description:"Shirt and jeans"}}]);
       if (endpoint==="erika_model_routes") return Response.json([{task:"direct",provider:"xai",model:"grok-4.3"}]);
-      if (["erika_start_direct_attempt","erika_reserve_text","erika_settle_text","erika_finish_queued_direct"].includes(endpoint)) return Response.json(true);
+      if (["erika_start_direct_attempt","erika_reserve_text","erika_settle_text","erika_finish_direct_continuity"].includes(endpoint)) return Response.json(true);
       if (endpoint==="completions") return Response.json({
-        choices:[{message:{content:'{"type":"text","message":"I can bring both."}'}}],usage:{cost_in_usd_ticks:101},
+        choices:[{message:{content:'{"type":"text","message":"I can bring both.","affect":{"reaction":"warm","coping":"reassure"}}'}}],usage:{cost_in_usd_ticks:101},
       });
     }
     if (endpoint==="erika_world_current") {
@@ -84,6 +85,10 @@ test("direct fast path sends all unanswered text and settles usage despite optio
   const completion=calls.find(call=>call.endpoint==="completions");
   assert.match(completion.body.messages[1].content,/UNANSWERED MESSAGES \(oldest first\):\nCan you bring a snack\?\nRemember to bring an apple too/);
   assert.equal(calls.find(c=>c.endpoint==="erika_settle_text").body.actual_ticks,101);
-  assert.ok(calls.findIndex(c=>c.endpoint==="erika_settle_text")<calls.findIndex(c=>c.endpoint==="erika_finish_queued_direct"));
-  assert.equal(calls.find(c=>c.endpoint==="erika_finish_queued_direct").body.expected,12);
+  assert.ok(calls.findIndex(c=>c.endpoint==="erika_settle_text")<calls.findIndex(c=>c.endpoint==="erika_finish_direct_continuity"));
+  const commit=calls.find(c=>c.endpoint==="erika_finish_direct_continuity").body;
+  assert.equal(commit.expected,12);
+  assert.equal(commit.reaction,"warm");
+  assert.equal(commit.coping_style,"reassure");
+  assert.equal(calls.filter(c=>c.endpoint==="completions").length,1);
 });

@@ -23,7 +23,8 @@ function fixture(t,{history=[first,second],failedContext=false,unavailable,stale
     if (endpoint==="erika_conversation_revisions") return Response.json([{version:3}]);
     if (endpoint==="erika_reserve_text") return Response.json(!budgetDenied);
     if (endpoint==="erika_settle_text") return Response.json(true);
-    if (endpoint==="erika_finish_social_revision") return Response.json(stale ? [] : [{...second,status:"done",reply:data.body}]);
+    if (endpoint==="erika_finish_social_continuity") return Response.json(stale ? [] : [{...second,status:"done",reply:data.body}]);
+    if (endpoint==="erika_read_continuity") return Response.json({signals:[],beliefs:[]});
     if (endpoint==="erika_world_current") {
       if (url.searchParams.has("participants")) return Response.json(unavailable ? [{ends_at:unavailable}] : []);
       return Response.json([]);
@@ -44,12 +45,13 @@ test("one social draft carries consecutive unread messages and settles before a 
   const completion=calls.find(call=>call.endpoint==="completions");
   const user=JSON.parse(completion.data.messages[1].content);
   assert.equal(user.newMessageFromAlex,first.message+"\n"+second.message);
-  assert.equal(calls.find(call=>call.endpoint==="erika_finish_social_revision").data.expected,3);
-  assert.ok(calls.findIndex(call=>call.endpoint==="erika_settle_text")<calls.findIndex(call=>call.endpoint==="erika_finish_social_revision"));
+  assert.equal(calls.find(call=>call.endpoint==="erika_finish_social_continuity").data.expected,3);
+  assert.ok(calls.findIndex(call=>call.endpoint==="erika_settle_text")<calls.findIndex(call=>call.endpoint==="erika_finish_social_continuity"));
   assert.equal(calls.find(call=>call.endpoint==="erika_settle_text").data.actual_ticks,100);
   const recollections=calls.find(call=>call.endpoint==="erika_character_memories");
   assert.equal(recollections.url.searchParams.get("source_type"),"eq.group");
   assert.equal(recollections.url.searchParams.get("character_id"),"eq.mia");
+  assert.equal(calls.find(c=>c.endpoint==="erika_read_continuity").data.audience,"group");
 });
 
 test("unavailable core recollections abort inference before budget admission",async t=>{
@@ -78,7 +80,7 @@ test("budget admission rejection never invokes the model or commits a draft",asy
   const calls=fixture(t,{budgetDenied:true});
   assert.equal(await resolveSocialReply(second,now),false);
   assert.ok(calls.some(call=>call.data?.failure_code==="budget_or_duplicate"));
-  assert.ok(!calls.some(call=>call.endpoint==="completions"||call.endpoint==="erika_finish_social_revision"));
+  assert.ok(!calls.some(call=>call.endpoint==="completions"||call.endpoint==="erika_finish_social_continuity"));
 });
 
 test("a recorded return to availability resumes the newest turn with all unread messages",async t=>{
@@ -87,7 +89,7 @@ test("a recorded return to availability resumes the newest turn with all unread 
   const draft=calls.find(call=>call.endpoint==="completions");
   assert.ok(draft.data.messages[1].content.includes("Can you bring snacks?"));
   assert.ok(draft.data.messages[1].content.includes("Please include an apple."));
-  const commit=calls.find(call=>call.endpoint==="erika_finish_social_revision");
+  const commit=calls.find(call=>call.endpoint==="erika_finish_social_continuity");
   assert.equal(commit.data.turn_id,second.id);
   assert.equal(commit.data.owned_lease,now.toISOString());
   assert.equal(commit.data.recollections.length,3);

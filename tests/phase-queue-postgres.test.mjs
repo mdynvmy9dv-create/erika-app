@@ -32,7 +32,8 @@ async function fixture(t) {
     alter table public.erika_social_turns drop constraint erika_social_turns_status_check;
     alter table public.erika_social_turns add constraint erika_social_turns_status_check check(status in ('pending','done','failed','silent'));`);
   for (const file of ["20261201090000_conversation_revision_guards.sql","20261201100000_direct_reply_queue.sql",
-    "20261201100100_activity_outcomes.sql","20261201120000_world_room_validation.sql"]) await db.exec(await migration(file));
+    "20261201100100_activity_outcomes.sql","20261201120000_world_room_validation.sql",
+    "20261201222312_character_emotional_continuity.sql"]) await db.exec(await migration(file));
   return async (sql, params=[]) => (await db.query(sql,params)).rows;
 }
 
@@ -85,11 +86,14 @@ test("scheduled activity completion requires recorded evidence and respects canc
   assert.equal((await q("select erika_close_scheduled_activity($1,1) outcome",[ids[1]]))[0].outcome,null);
   assert.equal((await q("select erika_close_scheduled_activity($1,1) outcome",[ids[2]]))[0].outcome,"missed");
   assert.deepEqual(await q("select source_key from erika_character_memories"),[]);
+  assert.deepEqual(await q("select source_key from erika_character_affect"),[]);
   await q(`insert into erika_room_sessions(environment_id,participants,activity,started_at,ended_at)
     values('fixture-room',array['erika'],'Fixture walk','2001-01-01T11:00:00Z','2001-01-01T11:10:00Z')`);
   assert.equal((await q("select erika_close_scheduled_activity($1,1) outcome",[ids[0]]))[0].outcome,"completed");
   assert.equal((await q("select erika_close_scheduled_activity($1,1) outcome",[ids[0]]))[0].outcome,null);
   assert.deepEqual(await q("select character_id,source_key from erika_character_memories"),[{character_id:"erika",source_key:ids[0]}]);
+  assert.deepEqual(await q("select character_id,scope,source_key from erika_character_affect"),
+    [{character_id:"erika",scope:"activity",source_key:ids[0]}]);
 });
 
 test("room and calendar writes reject incompatible presence and stale revisions",async t=>{
@@ -114,4 +118,40 @@ test("room and calendar writes reject incompatible presence and stale revisions"
   assert.deepEqual(await q("update erika_closet set current_outfit='null'::jsonb returning current_outfit"),[]);
   await q("update erika_room_sessions set ended_at=clock_timestamp() where id=$1",[ids[3]]);
   assert.deepEqual(await q("update erika_state set location='gym' returning location"),[{location:"gym"}]);
+});
+
+test("continuity records only revision-committed provenance and isolates private and group data",async t=>{
+  const q=await fixture(t);
+  await q("select erika_enqueue_direct('I like black coffee.', $1)",[ids[0]]);
+  const [obsolete]=await q("select * from erika_claim_direct(null,$1)",[ids[2]]);
+  await q("select erika_enqueue_direct('I actually dislike black coffee.', $1)",[ids[1]]);
+  const finish=(lease,revision)=>q("select erika_finish_direct_continuity($1,$2,'Got it.',null,'warm','reassure') ok",[lease,revision]);
+  assert.equal((await finish(ids[2],obsolete.target_revision))[0].ok,false);
+  assert.deepEqual(await q("select * from erika_character_affect"),[]);
+  assert.deepEqual(await q("select * from erika_character_beliefs"),[]);
+  const [latest]=await q("select * from erika_claim_direct(null,$1)",[ids[3]]);
+  assert.equal((await finish(ids[3],latest.target_revision))[0].ok,true);
+  assert.equal((await finish(ids[3],latest.target_revision))[0].ok,false);
+  const [belief]=await q("select * from erika_character_beliefs");
+  assert.equal(belief.stance,"dislikes");
+  assert.equal(belief.source_type,"direct_message");
+  assert.equal((await q("select text from messages where id=$1",[belief.source_key]))[0].text,"I actually dislike black coffee.");
+
+  const [{lease}]=await q(`insert into erika_social_turns(id,thread,speaker,message,status,reply_working_at)
+    values($1,'group','Mia','I prefer tea.','pending',clock_timestamp()) returning reply_working_at::text as lease`,[ids[4]]);
+  const [{version}]=await q("select version from erika_conversation_revisions where thread='group'");
+  const saved=await q("select * from erika_finish_social_continuity($1,$2,$3,'Good to know.','[]','curious','reflect')",
+    [ids[4],lease,version]);
+  assert.equal(saved.length,1);
+  const read=async(person,scope)=>(await q("select erika_read_continuity($1,$2,'What do I like?') state",[person,scope]))[0].state;
+  assert.deepEqual(await read("erika","group"),{signals:[],patterns:[],beliefs:[]});
+  assert.deepEqual(await read("bella","private"),{signals:[],patterns:[],beliefs:[]});
+  const group=await read("mia","group");
+  assert.equal(group.beliefs[0].topic,"tea");
+  assert.equal(group.signals[0].emotion,"curious");
+  assert.equal((await read("erika","private")).beliefs[0].topic,"black coffee");
+  await q("select erika_record_reported_preference('mia','private','social_message',$1,'I like tea if we are pretending.')",[ids[4]]);
+  assert.equal((await read("mia","private")).beliefs.length,1);
+  assert.equal((await q("select has_function_privilege('anon','erika_read_continuity(text,text,text)','execute') allowed"))[0].allowed,false);
+  assert.equal((await q("select has_table_privilege('authenticated','erika_character_beliefs','select') allowed"))[0].allowed,false);
 });

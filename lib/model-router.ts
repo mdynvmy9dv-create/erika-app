@@ -62,6 +62,7 @@ export async function checkGrokCredential() {
 
 // Every workflow supplies app-owned context and receives plain text.
 export class TextBudgetUnavailable extends Error {}
+export const grokTextContextBytes = 13000;
 export async function generateTextWithUsage(task: ModelTask, messages: Turn[], maxTokens = 220, timeoutMs = 60000, allowed?: Selection, eventId?:string, json=false) {
   const routerStarted=Date.now();
   const selection = (await selections())[task];
@@ -72,7 +73,7 @@ export async function generateTextWithUsage(task: ModelTask, messages: Turn[], m
   if (!provider.available) throw Error("The selected model provider is not configured");
   const limit = selection.provider === "openai" ? {max_completion_tokens:maxTokens} : {max_tokens:maxTokens};
   const grok = selection.provider==="xai" && selection.model===stagingGrok;
-  if (grok && (new TextEncoder().encode(JSON.stringify(messages)).byteLength>13000 || maxTokens>500)) {
+  if (grok && (new TextEncoder().encode(JSON.stringify(messages)).byteLength>grokTextContextBytes || maxTokens>500)) {
     throw Error("Text request exceeds the approved Grok context envelope.");
   }
   const estimated=grok && eventId ? grok43Reservation(messages,maxTokens) : undefined;
