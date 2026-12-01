@@ -1,3 +1,9 @@
+import {fixturePreviewReady,fixtureUnitTest} from "./fixture-preview.ts";
+function sessionPassword() {
+  if (fixtureUnitTest()) return process.env.ERIKA_OWNER_PASSWORD;
+  return fixturePreviewReady() ? process.env.ERIKA_FIXTURE_PASSWORD : undefined;
+}
+
 const sessionCookie = "__Host-erika-owner";
 const sessionSeconds = 12 * 60 * 60;
 
@@ -25,7 +31,7 @@ function persistentSession(password:string,issued:number,now:number) {
 }
 
 export function createOwnerSession(username:string,input:string) {
-  const password=process.env.ERIKA_OWNER_PASSWORD;
+  const password=sessionPassword();
   if (!password || password.length<32 || username!=="erika" || !matching(input,password)) return;
   const now=Math.floor(Date.now()/1000);
   if (process.env.VERCEL_ENV==="preview") return persistentSession(password,now,now);
@@ -48,7 +54,7 @@ function validSession(request:Request,password:string) {
 }
 
 export function renewOwnerSession(request:Request) {
-  const password=process.env.ERIKA_OWNER_PASSWORD;
+  const password=sessionPassword();
   if (process.env.VERCEL_ENV!=="preview" || !password || password.length<32 ||
       !["GET","HEAD"].includes(request.method) ||
       ["cross-site","same-site"].includes(request.headers.get("sec-fetch-site") ?? "")) return;
@@ -66,7 +72,7 @@ export function expireOwnerSession() {
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 
 export function requireOwner(request: Request): Response | undefined {
-  const password = process.env.ERIKA_OWNER_PASSWORD;
+  const password = sessionPassword();
   const headers = { "Cache-Control": "private, no-store" };
 
   if (!password || password.length < 32) {

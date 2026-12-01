@@ -65,7 +65,7 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
       turn_id:claimed.id,owned_lease:lease,expected,body:reply,recollections,
     });
     console.info("social_reply_timing",JSON.stringify({
-      thread, outcome:saved?.status ?? "stale",
+      request_id:row.id, thread, outcome:saved?.status ?? "stale",
       context_load_ms:Math.round(contextReady-started),
       provider_inference_ms:provider.latencyMs,upstream_provider_ms:provider.upstreamProviderMs,
       router_overhead_ms:provider.routerOverheadMs,

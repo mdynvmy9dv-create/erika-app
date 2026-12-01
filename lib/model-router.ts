@@ -1,7 +1,8 @@
+import {fixtureGateway,fixtureUnitTest} from "./fixture-preview.ts";
 import {companionRpc} from "./companion-storage.ts";
 import {grok43Reservation,scheduledTextReservation,stagingGrok,supportedStagingText} from "./grok-staging.ts";
 import process from "node:process";
-import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server.ts";
+import { fixtureGatewayAuth, supabaseFixtureHeaders, supabaseServerKey } from "./supabase-server.ts";
 export const tasks = ["direct", "background", "social", "memory"] as const;
 export type ModelTask = typeof tasks[number];
 export type Selection = { provider: string; model: string };
@@ -9,6 +10,11 @@ export type Turn = { role: "system" | "assistant" | "user"; content: string };
 
 type Provider = { base: string; key?: string; available: boolean };
 function providers(): Record<string, Provider> {
+  if (!fixtureUnitTest()) {
+    const base = fixtureGateway();
+    const key = supabaseServerKey();
+    return {xai: {base: base + "/grok", key, available: !!base && !!key}};
+  }
   return {
     xai: { base: "https://api.x.ai/v1", key: process.env.XAI_API_KEY, available: !!process.env.XAI_API_KEY },
     openai: { base: "https://api.openai.com/v1", key: process.env.OPENAI_API_KEY, available: !!process.env.OPENAI_API_KEY },
@@ -26,9 +32,9 @@ export function validSelection(value: unknown): value is Selection {
 }
 function database() {
   const key = supabaseServerKey();
-  if (!key || !process.env.SUPABASE_URL) throw Error("Model settings database unavailable");
-  return { url: process.env.SUPABASE_URL + "/rest/v1/erika_model_routes", headers: {
-    ...supabaseAuthHeaders(key), "Content-Type": "application/json"
+  if (!key || !fixtureGateway()) throw Error("Model settings database unavailable");
+  return { url: fixtureGateway() + "/rest/v1/erika_model_routes", headers: {
+    ...supabaseFixtureHeaders(key), "Content-Type": "application/json"
   }};
 }
 export async function selections() {
@@ -68,6 +74,9 @@ export async function generateTextWithUsage(task: ModelTask, messages: Turn[], m
   if (allowed && (allowed.provider !== selection.provider || allowed.model !== selection.model)) {
     throw Error("Selected model is outside the scheduler budget");
   }
+  if (!fixtureUnitTest() && (!eventId || selection.provider !== "xai" || !supportedStagingText(selection))) {
+    throw new TextBudgetUnavailable();
+  }
   const provider = providers()[selection.provider];
   if (!provider.available) throw Error("The selected model provider is not configured");
   const limit = selection.provider === "openai" ? {max_completion_tokens:maxTokens} : {max_tokens:maxTokens};
@@ -86,12 +95,13 @@ export async function generateTextWithUsage(task: ModelTask, messages: Turn[], m
   const start=Date.now();
   const response = await fetch(provider.base.replace(/\/$/, "") + "/chat/completions", {
     method:"POST", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(timeoutMs),
-    headers:{"Content-Type":"application/json", ...(provider.key ? {Authorization:"Bearer " + provider.key} : {})},
+    headers:{"Content-Type":"application/json", ...(!fixtureUnitTest() && eventId && provider.key ? {...fixtureGatewayAuth(provider.key), "x-erika-fixture-reservation":eventId} : provider.key ? {Authorization:"Bearer " + provider.key} : {})},
     body:JSON.stringify({model:selection.model, messages, ...limit, ...(grok ? {reasoning_effort:"none",...(json ? {response_format:{type:"json_object"}} : {})} : {})}),
   });
   if (!response.ok) throw Error("The selected language model returned HTTP " + response.status);
   const payload=await response.json();
-  const upstreamProviderMs=Date.now()-start;
+  const providerTiming = response.headers.get("X-Erika-Upstream-Provider-Ms");
+  const upstreamProviderMs = providerTiming === null ? Date.now()-start : Number(providerTiming);
   const actual=payload.usage?.cost_in_usd_ticks;
   if (eventId && estimated!==undefined && Number.isSafeInteger(actual) && actual>=0) {
     if (actual>estimated) console.error("Grok text usage exceeded its reserved estimate");

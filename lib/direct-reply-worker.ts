@@ -172,7 +172,7 @@ Return JSON only:
     if (reply===undefined) throw Error("Invalid reply");
     const committed=await companionRpc<boolean>("erika_finish_queued_direct",{lease_key:lease,expected,body:reply,outfit_text:outfit});
     const ended=performance.now();
-    console.info("direct_reply_timing",JSON.stringify({context_load_ms:Math.round(contextReady-started),
+    console.info("direct_reply_timing",JSON.stringify({request_id:job.request_id,context_load_ms:Math.round(contextReady-started),
       provider_inference_ms:provider.latencyMs,upstream_provider_ms:provider.upstreamProviderMs,
       router_overhead_ms:provider.routerOverheadMs,intentional_pacing_ms:Math.max(0,Date.parse(job.due_at)-Date.parse(job.queued_at)),
       scheduler_wait_ms:Math.max(0,claimedAt-Date.parse(job.due_at)),persistence_ms:Math.round(ended-replyReady),

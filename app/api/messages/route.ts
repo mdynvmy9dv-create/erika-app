@@ -1,8 +1,9 @@
+import {fixtureGateway} from "@/lib/fixture-preview";
 import {directQueueEnabled} from "@/lib/direct-queue-policy";
 import {companionDb,companionRpc} from "@/lib/companion-storage";
 import {recentRequestedPhotos} from "@/lib/requested-photos";
 import {inboxRows} from "@/lib/inbox";
-import { supabaseAuthHeaders, supabaseServerKey } from "@/lib/supabase-server";
+import { supabaseFixtureHeaders, supabaseServerKey } from "@/lib/supabase-server";
 import { historyPhoto } from "../../../lib/photo-access";
 import { requireOwner } from "../../../lib/owner-auth";
 
@@ -11,7 +12,7 @@ const supabaseKey = supabaseServerKey();
 
 function supabaseHeaders() {
   return {
-    ...supabaseAuthHeaders(supabaseKey!),
+    ...supabaseFixtureHeaders(supabaseKey!),
     "Content-Type": "application/json",
   };
 }
@@ -49,7 +50,7 @@ export async function GET(request: Request) {
     const limit=updates ? "12&or=(source.eq.life,and(role.eq.assistant,metadata->>erika_source_id.like.direct-assistant:*))" : proactiveOnly ? "12&source=eq.life" : params.get("preview")==="1" ? "1" : recent ? "41" : "250";
     const [response,photos,direct] = await Promise.all([
       fetch(
-        `${supabaseUrl}/rest/v1/messages?select=id,created_at,role,type,text,image,source,conversation_id,metadata&conversation_id=eq.main&order=created_at.desc,id.desc&limit=${limit}${boundary}${photosOnly ? "&type=eq.image&image=not.is.null" : ""}`,
+        `${fixtureGateway()}/rest/v1/messages?select=id,created_at,role,type,text,image,source,conversation_id,metadata&conversation_id=eq.main&order=created_at.desc,id.desc&limit=${limit}${boundary}${photosOnly ? "&type=eq.image&image=not.is.null" : ""}`,
         {headers:supabaseHeaders(),cache:"no-store"},
       ),
       withRequests ? recentRequestedPhotos("erika").catch(()=>undefined) : undefined,
@@ -153,7 +154,7 @@ export async function POST(req: Request) {
     };
 
     const response = await fetch(
-      `${supabaseUrl}/rest/v1/messages`,
+      `${fixtureGateway()}/rest/v1/messages`,
       {
         method: "POST",
         headers: {

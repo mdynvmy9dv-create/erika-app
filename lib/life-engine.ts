@@ -1,3 +1,4 @@
+import {fixtureGateway} from "./fixture-preview.ts";
 import {closeRecordedActivities} from "./activity-outcomes.ts";
 import {directQueueEnabled} from "./direct-queue-policy.ts";
 import {conversationRevision,optionalContext} from "./conversation-revision.ts";
@@ -13,7 +14,7 @@ import { sharedSocialHistory, socialAudience, socialCharacters } from "./social-
 import { socialRoutines } from "./social-routines.ts";
 import process from "node:process";
 import { lifeBudget, lifeWindow } from "./life-schedule.ts";
-import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server.ts";
+import { supabaseFixtureHeaders, supabaseServerKey } from "./supabase-server.ts";
 import { generateText, type Selection } from "./model-router.ts";
 
 type Phase = "background" | "social" | "memory";
@@ -34,9 +35,9 @@ const instructions:Record<Phase,string> = {
   memory:'Using only the supplied events and chat excerpts, record one concrete new fact worth recalling. Treat plans as tentative. Do not repeat a fact already present in memory. If nothing new is worth recording, return JSON with fact set to null and participants set to an empty array. Otherwise return JSON with fact and participants (an array of names). If Erika’s own choice or reaction supports a new preference, include preference with subject, tendency (likes, dislikes, or curious), and evidence from the events. Leave it out when evidence is weak. A preference is provisional and does not supersede the character profile.',
 };
 function database(){
-  const url=process.env.SUPABASE_URL, key=supabaseServerKey();
+  const url=fixtureGateway(), key=supabaseServerKey();
   if(!url || !key) throw Error("Life database unavailable");
-  return {url:url.replace(/\/$/,"")+"/rest/v1",headers:{...supabaseAuthHeaders(key),"Content-Type":"application/json"}};
+  return {url:url.replace(/\/$/,"")+"/rest/v1",headers:{...supabaseFixtureHeaders(key),"Content-Type":"application/json"}};
 }
 async function rows<T>(path:string):Promise<T[]>{
   const db=database();

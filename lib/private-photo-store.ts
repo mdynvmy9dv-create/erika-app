@@ -1,3 +1,5 @@
+import sharp from "sharp";
+import {fixturePreviewReady,fixtureUnitTest} from "./fixture-preview.ts";
 import process from "node:process";
 import {isAppearanceReview} from "./appearance-gallery.ts";
 import {photoBucket,validPhotoName} from "./photo-access.ts";
@@ -13,6 +15,13 @@ export class PrivatePhotoError extends Error {
 }
 
 export async function readPrivatePhoto(name:string) {
+  if (!fixtureUnitTest()) {
+    if (!fixturePreviewReady() || name !== "fixture-phase.png") throw new PrivatePhotoError(404);
+    const bytes = await sharp({
+      create: {width: 768, height: 1024, channels: 3, background: "#28425c"},
+    }).png().toBuffer();
+    return {bytes: new Uint8Array(bytes), ...imageFormat(bytes)};
+  }
   if (!validPhotoName(name)) throw new PrivatePhotoError(404);
   const project = process.env.SUPABASE_URL?.replace(/\/$/,"");
   const key = supabaseServerKey();

@@ -1,5 +1,6 @@
+import {fixtureGateway} from "./fixture-preview.ts";
 import process from "node:process";
-import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server.ts";
+import { supabaseFixtureHeaders, supabaseServerKey } from "./supabase-server.ts";
 export const ERIKA = {
   trigger: "ERIKAFINAL",
   name: "Erika",
@@ -45,7 +46,7 @@ export type WardrobeItem = {
   name: string;
 };
 
-const SUPABASE_URL = process.env.SUPABASE_URL || "";
+const SUPABASE_URL = fixtureGateway() || "";
 const SUPABASE_SERVICE_ROLE_KEY = supabaseServerKey() || "";
 
 function hourInOregon(date = new Date()) {
@@ -230,7 +231,7 @@ export function giftFromUserText(
 
 async function supabaseHeaders() {
   return {
-    ...supabaseAuthHeaders(SUPABASE_SERVICE_ROLE_KEY),
+    ...supabaseFixtureHeaders(SUPABASE_SERVICE_ROLE_KEY),
     "Content-Type": "application/json",
   };
 }

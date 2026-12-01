@@ -1,5 +1,6 @@
+import {fixtureGateway} from "./fixture-preview.ts";
 import process from "node:process";
-import { supabaseAuthHeaders, supabaseServerKey } from "./supabase-server.ts";
+import { supabaseFixtureHeaders, supabaseServerKey } from "./supabase-server.ts";
 
 export const defaultProfile = {
   identity: "Erika Hayes is 24 and lives in Portland, Oregon. Erika and Alex have been together for six months and recently moved in together. Their relationship is affectionate, loving, caring, playful, and still romantic. She works at a coffee shop. Her birthday is August 7. She has a cat called Pickle.",
@@ -18,10 +19,10 @@ export function parseProfile(value: unknown): CompanionProfile | undefined {
 }
 
 function profileApi() {
-  const url = process.env.SUPABASE_URL;
+  const url = fixtureGateway();
   const key = supabaseServerKey();
   if (!url || !key) throw Error("Profile database unavailable");
-  return { url: url.replace(/\/$/, "") + "/rest/v1/erika_profile", headers: supabaseAuthHeaders(key) };
+  return { url: url.replace(/\/$/, "") + "/rest/v1/erika_profile", headers: supabaseFixtureHeaders(key) };
 }
 
 export async function readProfile(): Promise<CompanionProfile> {
