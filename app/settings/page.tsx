@@ -4,7 +4,7 @@ import {MessengerIcon,ScreenHeader} from "../messenger-ui";
 
 export default function SettingsPage() {
   return <main className="chat-shell">
-    <ScreenHeader title="Settings" back={{href:"/threads",label:"Back to chats"}}/>
+    <ScreenHeader title="Settings" back={{href:"/",label:"Back to Home Screen"}}/>
     <div className="chat-scroll space-y-4">
       <div className="flex items-center gap-3 px-3 py-4"><ContactAvatar name="Alex"/><strong>Alex</strong></div>
       <div className="settings-group">

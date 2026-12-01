@@ -41,7 +41,7 @@ def verify_viewer_save(base, oidc, signed_cookie):
                    if urlsplit(req.url).path.startswith("/api/") else None)
         for width, height in ((375, 667), (390, 844), (430, 932)):
             preview.set_viewport_size({"width": width, "height": height})
-            response = preview.goto(base + "/home-preview", wait_until="networkidle")
+            response = preview.goto(base + "/", wait_until="networkidle")
             assert response and response.ok
             expect(preview.get_by_role("navigation", name="Applications")).to_be_visible()
             assert preview.evaluate("document.documentElement.scrollWidth === innerWidth")
@@ -49,6 +49,10 @@ def verify_viewer_save(base, oidc, signed_cookie):
                 preview.screenshot(path=str(Path(os.environ["RUNNER_TEMP"]) / "erika-home-screen.png"))
         assert not startup_api, startup_api
         print("Phone preview rendered at three iPhone sizes with zero application API requests.")
+        preview.get_by_role("navigation", name="Applications").get_by_role("link", name="Messages").click()
+        expect(preview.get_by_role("heading", name="Chats")).to_be_visible()
+        preview.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Home").click()
+        expect(preview.get_by_role("navigation", name="Applications")).to_be_visible()
         preview.close()
         page = context.new_page()
         page.add_init_script("""
@@ -59,7 +63,7 @@ def verify_viewer_save(base, oidc, signed_cookie):
                 window.savedPhotoSizes.push(files[0].size);
             }});
         """)
-        page.goto(base + "/")
+        page.goto(base + "/threads?chat=erika")
         open_photo = page.get_by_role("button", name="Open photo", exact=True).last
         open_photo.scroll_into_view_if_needed()
         thread_scroll = page.get_by_role("region", name="Conversation with Erika")

@@ -1,5 +1,5 @@
-import ErikaChat from "./erika-chat";
+import PhoneHome from "./phone-home";
 
 export default function Home() {
-  return <ErikaChat/>;
+  return <PhoneHome/>;
 }

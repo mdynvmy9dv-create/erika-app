@@ -2,6 +2,7 @@ import Link from "next/link";
 import type {ReactNode} from "react";
 
 const iconPaths = {
+  home:"m4 11 8-7 8 7v9h-6v-6h-4v6H4Z",
   back:"m15 18-6-6 6-6", next:"m9 18 6-6-6-6",
   search:"m20 20-4-4m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
   chat:"M20 11.5a7.5 7.5 0 0 1-7.5 7.5H4l1.5-3.5A7.5 7.5 0 1 1 20 11.5Z",
@@ -29,6 +30,7 @@ export function MessengerIcon({name}:{name:IconName}) {
 }
 
 const tabs = [
+  {label:"Home",href:"/",icon:"home"},
   {label:"Chats",href:"/threads",icon:"chat"},
   {label:"Calls",href:"/calls",icon:"call"},
   {label:"Photos",href:"/photos",icon:"photos"},

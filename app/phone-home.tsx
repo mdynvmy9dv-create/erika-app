@@ -1,4 +1,5 @@
 import Link from "next/link";
+import {ResumeMessages} from "./message-resume";
 import styles from "./phone-home.module.css";
 
 const applications = [
@@ -22,6 +23,7 @@ export default function PhoneHome({preview=false}:{preview?:boolean}) {
   function tile(app:typeof applications[number]) {
     const contents=<><span className={styles.icon} data-tone={app.tone} aria-hidden="true">{app.symbol}</span>
       <span className={styles.label}>{app.name}</span></>;
+    if (app.name==="Messages") return <ResumeMessages key={app.name} className={styles.tile}>{contents}</ResumeMessages>;
     return app.href
       ? <Link key={app.name} href={app.href} prefetch={false} className={styles.tile}>{contents}</Link>
       : <span key={app.name} className={styles.tile} aria-disabled="true" title="In development">{contents}</span>;

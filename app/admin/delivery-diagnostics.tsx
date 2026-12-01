@@ -18,7 +18,7 @@ const explanation:Record<string,string>={
   unavailable:"The photo could not be started. Open the chat for available recovery options.",
 };
 const dollars=(cents:number)=>"$"+(cents/100).toFixed(2);
-const link=(thread:string)=>thread==="erika" ? "/" : "/threads?chat="+encodeURIComponent(thread);
+const link=(thread:string)=>"/threads?chat="+encodeURIComponent(thread);
 
 export default function DeliveryDiagnostics() {
   const [data,setData]=useState<Snapshot>();

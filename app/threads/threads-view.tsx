@@ -218,7 +218,7 @@ export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;a
         {!items.length && <p className="py-6 text-sm text-[var(--hint)]">No chats match your search.</p>}
         {items.map(item=>{
           const unreadCount = item.row ? Math.max(item.row.received-item.row.read_through,item.row.forced_unread ? 1 : 0) : 0;
-          const target = item.key==="erika" ? "/" : "/threads?chat="+item.key;
+          const target = "/threads?chat="+item.key;
           return <div key={item.key} onTouchStart={event=>{
             const touch=event.touches[0]; swipe.current={key:item.key,x:touch.clientX,y:touch.clientY};
           }} onTouchEnd={event=>{

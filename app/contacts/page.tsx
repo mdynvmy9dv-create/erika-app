@@ -4,7 +4,7 @@ import {MessengerIcon,ScreenHeader} from "../messenger-ui";
 import {ContactAvatar} from "../thread-ui";
 
 const names = ["Erika","Bella","Mia"] as const;
-const chat = (name:typeof names[number]) => name==="Erika" ? "/" : "/threads?chat="+name.toLowerCase();
+const chat = (name:typeof names[number]) => "/threads?chat="+name.toLowerCase();
 
 export default async function Contacts({searchParams}:{searchParams:Promise<{person?:string;group?:string}>}) {
   const {person,group} = await searchParams;

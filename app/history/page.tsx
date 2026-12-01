@@ -29,7 +29,7 @@ export default function History() {
   },[]);
   return <main className="min-h-[100dvh] bg-black p-5 text-white">
     <div className="mx-auto max-w-2xl">
-      <Link className="text-sm text-neutral-300" href="/">Back to chat</Link>
+      <Link className="text-sm text-neutral-300" href="/threads?chat=erika">Back to chat</Link>
       <h1 className="my-4 text-3xl font-semibold">Conversation archive</h1>
       <ol className="divide-y divide-neutral-800">
         {messages.map(entry=><li key={entry.id} className="py-3">

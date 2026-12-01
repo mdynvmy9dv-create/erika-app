@@ -2,14 +2,23 @@
 import {readChatSnapshot,writeChatSnapshot} from "../session-chat-cache";
 import {MessengerTabs,ScreenHeader} from "../messenger-ui";
 import {PhotoViewer} from "../thread-ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type Photo = { id: number | string; image: string; created_at: string; character?:string };
+const albums=["All","Erika","Bella","Mia"] as const;
+type Album=typeof albums[number];
 
 export default function Photos() {
   const [selected,setSelected] = useState("");
   const [photos, setPhotos] = useState<Photo[]|undefined>(()=>readChatSnapshot<Photo[]>("gallery"));
   const [failed, setFailed] = useState(false);
+  const [album,setAlbum]=useState<Album>(()=>readChatSnapshot<Album>("gallery-album") ?? "All");
+  const viewport=useRef<HTMLDivElement>(null);
+  const ready=photos!==undefined;
+  useEffect(()=>{
+    if (ready && viewport.current) viewport.current.scrollTop=readChatSnapshot<number>("gallery-scroll:"+album) ?? 0;
+  },[album,ready]);
+  const visible=photos?.filter(photo=>album==="All" || (photo.character ?? "Erika")===album);
   useEffect(() => {
     const controller = new AbortController();
     const options={cache:"no-store",signal:controller.signal} as const;
@@ -33,12 +42,17 @@ export default function Photos() {
 
   return <main className="chat-shell">
     <ScreenHeader title="Photos"/>
-    <div className="chat-scroll">
+    <nav aria-label="Photo albums" className="flex gap-2 px-4 pb-2">
+      {albums.map(name=><button type="button" key={name} aria-pressed={name===album} className="rounded-full border px-3 py-2 text-sm aria-pressed:bg-[var(--panel)]"
+        onClick={()=>{writeChatSnapshot("gallery-album",name);setAlbum(name);}}>{name}</button>)}
+    </nav>
+    <div className="chat-scroll" ref={viewport}
+      onScroll={event=>writeChatSnapshot("gallery-scroll:"+album,event.currentTarget.scrollTop)}>
       {failed && <p role="status">Couldn’t load photos. Reload to try again.</p>}
       {!failed && !photos && <p role="status">Loading photos…</p>}
-      {photos?.length === 0 && <p>Photos saved in your chat will appear here.</p>}
+      {visible?.length === 0 && <p>No photos in this album yet.</p>}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {photos?.map(({ id, image, created_at, character }) => <li key={id} className="min-w-0">
+        {visible?.map(({ id, image, created_at, character }) => <li key={id} className="min-w-0">
           <button type="button" onClick={()=>setSelected(image)} className="block w-full overflow-hidden rounded-xl bg-[var(--panel)]">
             {/* Private photos use the same owner session as chat. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
