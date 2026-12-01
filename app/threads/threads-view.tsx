@@ -22,7 +22,7 @@ type ThreadData = {turns:SocialTurn[];outreach:CharacterOutreach[];inbox?:InboxR
 const dateLabel = (at:string) => new Date(at).toLocaleDateString([], {dateStyle:"medium"});
 const clock = (at:string) => new Date(at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
 
-export default function Threads({thread}:{thread?:SocialThread}) {
+export default function Threads({thread,allowReplyRetry}:{thread?:SocialThread;allowReplyRetry:boolean}) {
   const [search,setSearch] = useState("");
   const [actions,setActions] = useState<string>();
   const [inbox,setInbox] = useState<InboxRow[]>(()=>readChatSnapshot<InboxRow[]>("inbox") ?? []);
@@ -36,6 +36,7 @@ export default function Threads({thread}:{thread?:SocialThread}) {
   const [draft,setDraft] = useState(()=>readChatSnapshot<{message:string}>(attemptKey)?.message ?? "");
   const [status,setStatus] = useState("");
   const [sending,setSending] = useState(false);
+  const [retrying,setRetrying] = useState<string>();
   const data = thread ? conversations[thread] : undefined;
   const scroll=useConversationScroll(thread ?? "",!!data);
   const [earlier,setEarlier]=useState<{turns:SocialTurn[];nextBefore?:string}>();
@@ -109,6 +110,28 @@ export default function Threads({thread}:{thread?:SocialThread}) {
     } finally {
       paging.current=false;
       setLoadingEarlier(false);
+    }
+  }
+
+  async function retryReply(turn:SocialTurn) {
+    if (retrying) return;
+    setRetrying(turn.id);
+    setStatus("");
+    try {
+      const response=await fetch("/api/threads",{method:"PATCH",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({id:turn.id,thread:turn.thread})});
+      const row=await response.json();
+      if (!response.ok) throw Error(row.error || "Couldn’t retry the reply.");
+      const replace=(item:SocialTurn)=>item.id===turn.id ? row as SocialTurn : item;
+      setConversations(current=>{
+        const previous=current[turn.thread];
+        return previous ? {...current,[turn.thread]:{...previous,turns:previous.turns.map(replace)}} : current;
+      });
+      setEarlier(current=>current && {...current,turns:current.turns.map(replace)});
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Couldn’t retry the reply.");
+    } finally {
+      setRetrying(undefined);
     }
   }
 
@@ -279,7 +302,11 @@ export default function Threads({thread}:{thread?:SocialThread}) {
             <p className="text-right text-xs text-[var(--hint)]">
               {socialReplyProgress(turn,timelineNow)==="scheduled" ? "Reply scheduled" : "Waiting for reply"}
             </p>}
-          {turn.status==="failed" && <p className="text-right text-xs text-[var(--hint)]">{turn.failure_code==="budget_or_duplicate" ? "Text allowance unavailable. Your message is saved." : "Your message is saved. The reply couldn’t load."}</p>}
+          {turn.status==="failed" && <div className="flex justify-end gap-2 text-xs text-[var(--hint)]">
+            <span>{turn.failure_code==="budget_or_duplicate" ? "Text allowance unavailable. Your message is saved." : "Your message is saved. The reply couldn’t load."}</span>
+            {allowReplyRetry && !turn.initiated_by_character && turn.failure_code==="budget_or_duplicate" &&
+              <button type="button" className="text-[var(--accent)]" disabled={!!retrying} onClick={()=>void retryReply(turn)}>Retry reply</button>}
+          </div>}
         </article>}
       </div>)}
       {pending && <TypingDots name={pending.speaker}/>}

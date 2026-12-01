@@ -1,3 +1,4 @@
+import {requeueUnstartedSocialReply} from "@/lib/social-reply-retry";
 import {pageSocialThread,socialThreadBoundary} from "@/lib/social-thread-page";
 import {worldId} from "@/lib/shared-world-store";
 import {recentRequestedPhotos} from "@/lib/requested-photos";
@@ -84,5 +85,26 @@ export async function POST(request:Request) {
     return Response.json(claimed,{status:202,headers});
   } catch {
     return Response.json({error:"Conversation unavailable."},{status:503,headers});
+  }
+}
+
+export async function PATCH(request:Request) {
+  const denied=requireOwner(request);
+  if (denied) return denied;
+  if (process.env.VERCEL_ENV!=="preview" ||
+      process.env.SUPABASE_URL?.replace(/\/$/,"")!=="https://mvkpgxqpcwsrdiqywohk.supabase.co") {
+    return new Response(null,{status:404,headers});
+  }
+  const {thread,id}=await request.json().catch(()=>({})) ?? {};
+  if (!isSocialThread(thread) || typeof id!=="string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) {
+    return Response.json({error:"Invalid reply retry."},{status:400,headers});
+  }
+  try {
+    const row=await requeueUnstartedSocialReply(thread,id,new Date());
+    if (!row) return Response.json({error:"This reply can’t be retried without risking a duplicate."},{status:409,headers});
+    after(async()=>{await resolveSocialReply(row).catch(()=>undefined);});
+    return Response.json(row,{status:202,headers});
+  } catch {
+    return Response.json({error:"Couldn’t retry the reply."},{status:503,headers});
   }
 }

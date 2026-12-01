@@ -28,7 +28,7 @@ jobs:
       - name: Verify isolated synthetic fixtures
         run: |
           python3 tests/staging-test-policy.test.py
-          node --test tests/phone-photography.test.mjs tests/photo-assessment.test.mjs tests/requested-photo-worker.test.mjs tests/independent-life.test.mjs
+          node --test tests/phone-photography.test.mjs tests/photo-assessment.test.mjs tests/social-reply-retry.test.mjs tests/requested-photo-worker.test.mjs tests/independent-life.test.mjs
       - name: Install WebKit for viewer regression
         run: |
           python3 -m venv "$RUNNER_TEMP/erika-browser"
