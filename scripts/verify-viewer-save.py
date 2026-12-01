@@ -36,6 +36,7 @@ def verify_viewer_save(base, oidc, signed_cookie):
 
         context.route("**/*", isolated_route)
         preview = context.new_page()
+        preview.route(base + "/api/photos/**",lambda route:route.fulfill(status=404))
         startup_api = []
         preview.on("request", lambda req: startup_api.append(urlsplit(req.url).path)
                    if urlsplit(req.url).path.startswith("/api/") else None)
@@ -79,7 +80,6 @@ def verify_viewer_save(base, oidc, signed_cookie):
         preview.get_by_role("navigation", name="Main navigation").get_by_role("link", name="Home").click()
         expect(preview.get_by_role("navigation", name="Applications")).to_be_visible()
         print("Preview Vercel toolbar script detected:",preview.locator('script[src*="vercel.live"]').count()>0)
-        preview.route(base + "/api/photos/**",lambda route:route.fulfill(status=404))
         # Published captures must never contain the owner's Camera history or room details.
         sample_job = None
         sample_room = None
@@ -134,6 +134,7 @@ def verify_viewer_save(base, oidc, signed_cookie):
                 expect(month).to_be_visible()
                 month.get_by_role("button", name="Next month").click()
                 expect(month.get_by_role("button",pressed=True)).to_have_count(1)
+            expect(preview.locator(".contact-avatar img")).to_have_count(0)
             preview.screenshot(path=str(Path(os.environ["RUNNER_TEMP"]) / ("erika-"+name.lower()+".png")))
             if name == "Rooms":
                 preview.get_by_role("button", name="End session").click()
@@ -156,6 +157,11 @@ def verify_viewer_save(base, oidc, signed_cookie):
         expect(preview.get_by_role("button",name="Previous photo")).to_be_visible()
         preview.get_by_role("button",name="Close photo").click()
         expect(preview.get_by_role("dialog",name="Photo")).not_to_be_visible()
+        preview.get_by_role("navigation",name="Main navigation").get_by_role("link",name="Home").click()
+        preview.get_by_role("link",name="Contacts",exact=True).click()
+        expect(preview.get_by_role("heading",name="Contacts")).to_be_visible()
+        expect(preview.locator(".contact-avatar img")).to_have_count(0)
+        preview.screenshot(path=str(Path(os.environ["RUNNER_TEMP"]) / "erika-contacts.png"))
         preview.close()
         page = context.new_page()
         page.add_init_script("""
