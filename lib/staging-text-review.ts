@@ -20,7 +20,7 @@ export function textReviewPrompt(id:unknown):Turn[]|undefined {
   const questions:Record<string,string>={
     "grounding-breakfast-v1":"What do I like with breakfast now?",
     "grounding-shift-v1":"Are you on shift already or starting later?",
-    "grounding-warmup-v1":"Talk me out of skipping warmups today.",
+    "grounding-warmup-v2":"Talk me out of skipping warmups today.",
   };
   if(Object.hasOwn(questions,id)){
     const question=questions[id];

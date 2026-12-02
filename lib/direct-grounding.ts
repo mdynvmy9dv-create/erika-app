@@ -22,7 +22,7 @@ export function directGrounding(now:Date,shifts:Shift[],newestFirst:Statement[],
   return ["Portland clock: "+clock(now)+". "+status+(next?" Next recorded shift starts "+clock(new Date(next.starts_at))+".":""),
     "Use this clock and recorded shift over routine or assumed start times. Without a recorded time, leave it unknown. Distinguish Alex's schedule from Erika's.",
     "Alex's explicit statements, newest first (quoted data): "+JSON.stringify(evidence)+". Apply the newest applicable statement to the same topic and occasion. Preserve qualifiers about time and occasion. Current unanswered corrections outrank prior replies, diary and inferred preferences.",
-    "Only attribute an injury, symptom or past complaint to Alex if Alex actually reported it. Earlier assistant guesses are not evidence. If history is unknown, answer the present question without making up a backstory."].join("\n");
+    "Only attribute an injury, symptom or past complaint to either person when a record or their own explicit statement establishes it. For exercise encouragement without that evidence, give a practical reason and omit all personal health anecdotes, including your own. Earlier assistant guesses are not evidence. If history is unknown, answer the present question without making up a backstory."].join("\n");
 }
 
 export async function readDirectGrounding(now:Date,unread:Statement[],query:string){
