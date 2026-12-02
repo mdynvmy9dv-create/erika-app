@@ -100,7 +100,7 @@ async function processJob(job:Job,now:Date) {
       const generationConfig=assessment ? {...config,parameters:{...config.parameters,seed:photoAssessmentSeed,num_outputs:1}} : visual && revision && target && currentPlan ? applyProfileParameters(config,resolveProfile(selectPhotoProfile(target,currentPlan),job.thread,revision.config).parameters) : config;
       const composed=comparison ? {version:comparison.version,input:comparison.input}
         : directed?.payload ?? erikaPhotoPrediction(prompt,generationConfig,!!visual || !!plan,plan?.subject!=="surroundings");
-      const payload=staging && !job.comparison_label ? crispReplicatePayload(composed,Deno.env.get("REPLICATE_DETAIL_EXTRA_LORA")) : composed;
+      const payload=staging && !job.comparison_label ? crispReplicatePayload(composed,Deno.env.get("REPLICATE_DETAIL_EXTRA_LORA"),visual?.camera_mode) : composed;
       if (!comparison) await companionDb(path+"&lease_at=eq."+encodeURIComponent(lease),{
         method:"PATCH",body:JSON.stringify({submitted_input:{...payload,style:directed?.style ?? (plan ? style : "legacy"),plan:visual ?? directed?.plan ?? plan,
           ...(directed ? {engine:{revision:revision?.id,profile:directed.profile,structured:directed.structured}} : {}),

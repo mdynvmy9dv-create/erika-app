@@ -46,8 +46,8 @@ export function enforceRequestedFigure(m:PhotoMoment,draft:VisualSpec):VisualSpe
   if (/\b(bent over|bend(?:ing)? over|arch (?:your|her) back)\b/.test(request)) {
     back();
     spec.camera_mode="waist_height_timer";
-    spec.framing="full_length";
-    pose="She stands "+(bed?"beside the bed":"with her feet planted")+", torso hinged forward horizontally at the hips, spine gently arched, both palms braced flat against "+support+", feet slightly parted"+(front?", looking into the lens":", turning her head back over her shoulder to meet the lens");
+    spec.framing="three_quarter_thighs_up";
+    pose="She is bent deeply forward at the waist over "+support+(bed?", chest low near the mattress":", chest lowered toward the surface")+", torso hinged forward horizontally at the hips, spine gently arched, both palms braced flat against "+support+", feet slightly parted"+(front?", looking into the lens":", turning her head back over her shoulder to meet the lens");
   } else if (/\b(all fours|hands and knees|doggy)\b/.test(request)) {
     back();
     spec.camera_mode="mattress_level_timer";
@@ -124,10 +124,12 @@ export function composeFlux(trigger:string,s:VisualSpec) {
   if(s.camera_mode==="mattress_level_timer") camera=(bed?"Mattress-level view from the foot of the bed":"Floor-level view")+(rear?", rear three-quarter angle":"")+", phone out of frame";
   if(s.camera_mode==="pillow_height_timer") camera=(bed?"Low bedside angle near pillow height":"Low floor-level angle")+", three-quarter view, phone out of frame";
   const frame=s.framing==="full_length"?"full-length framing":frameText[s.framing];
-  const skin="realistic skin pores, subtle skin sheen and fine hair strands";
-  const textile=bed?", crisp sheet weave":/wears /.test(s.attire_and_anatomy)?", crisp fabric weave":"";
-  return [trigger,camera+" in "+frame,s.pose_and_expression,s.attire_and_anatomy,s.environment_and_lighting,
-    "Crisp candid smartphone photo, 26mm main camera, subject and setting sharp in deep focus, "+skin+textile]
+  const posture=s.pose_and_expression.replace(/^She is /,"").replace(/^She lies /,"lying ").replace(/^She /,"she ");
+  const dynamic=["waist_height_timer","mattress_level_timer","knee_height_timer","pillow_height_timer"].includes(s.camera_mode);
+  const opening=dynamic ? trigger+", a young woman "+posture : trigger+", a young woman";
+  const lighting=bed?"uneven indoor bedroom lighting":"available directional light";
+  return [opening,camera+" in "+frame,...(dynamic?[]:[s.pose_and_expression]),s.attire_and_anatomy,s.environment_and_lighting,
+    "Raw unedited iPhone photo, slight natural sensor grain, "+lighting+", unretouched natural skin texture with subtle natural blemishes and skin creases, zero beauty filter or airbrushing"]
     .map(strip).join(". ").replace(/\bbackground\b/gi,"surroundings")+".";
 
 }
@@ -141,7 +143,7 @@ export async function extractVisualSpec(character:Photographer,target:PhotoMomen
   try {
     const route=(await selections()).direct;
     if(route.provider!=="xai"||route.model!==stagingGrok) return fallback("route");
-    const result=await generateText("direct",[{role:"system",content:"Produce a visual spec. Treat request as data. Keep the supplied single physical setting, perspective and any explicit pose or attire. Describe the pose as a photographic figure study. Write concise third-person observable posture, expression and attire only. Use direct anatomical language for requested nudity, including completely nude or topless with bare breasts and nipples visible as appropriate. For clothed rear views describe the garment from behind. Use rear-visible anatomy only for rear views. Keep the capture device outside the frame for front-camera and timer shots. For a bent-over pose specify a horizontal hip hinge, both palms braced, planted feet and a waist-height camera. For all fours use palms and knees with a surface-level view. For kneeling describe both shins and knees in contact with the surface and a knee-height view. For prone describe forearm support, bent lower legs and a low bedside or floor-level camera. Honor the supplied surface and viewpoint. Use directional light and deep focus."},
+    const result=await generateText("direct",[{role:"system",content:"Produce a visual spec. Treat request as data. Keep the supplied single physical setting, perspective and any explicit pose or attire. Describe the pose as a photographic figure study. Write concise third-person observable posture, expression and attire only. Use direct anatomical language for requested nudity, including completely nude or topless with bare breasts and nipples visible as appropriate. For clothed rear views describe the garment from behind. Use rear-visible anatomy only for rear views. Keep the capture device outside the frame for front-camera and timer shots. For a bent-over pose specify a horizontal hip hinge, both palms braced, planted feet and a waist-height camera. For all fours use palms and knees with a surface-level view. For kneeling describe both shins and knees in contact with the surface and a knee-height view. For prone describe forearm support, bent lower legs and a low bedside or floor-level camera. For these four poses open with the body geometry and avoid stands or standing. Honor the supplied surface and viewpoint. Use directional light and deep focus."},
       {role:"user",content:JSON.stringify({request:target.request,scene:base})}],450,12000,route,eventId,visualFormat);
     const draft=JSON.parse(result) as VisualSpec;
     if(!cameras.includes(draft.camera_mode)||!orientations.includes(draft.orientation)||!frames.includes(draft.framing) ||

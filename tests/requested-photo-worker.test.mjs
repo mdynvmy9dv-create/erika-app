@@ -115,11 +115,15 @@ test("all three photo jobs reserve once, resume storage without another predicti
     assert.match(input.prompt,expected);
     assert.equal(input.output_format,"png");
     assert.equal(input.num_inference_steps,36);
-    assert.equal(input.guidance_scale,2.5);
-    assert.equal(input.lora_scale,0.95);
+    assert.equal(input.guidance_scale,2.2);
+    assert.equal(input.lora_scale,request.includes("breasts") ? 0.85 : 0.8);
     assert.equal(input.megapixels,"1");
     assert.equal(input.go_fast,false);
-    assert.equal(input.extra_lora,undefined);
+    assert.equal(input.extra_lora,"https://huggingface.co/XLabs-AI/flux-RealismLora/resolve/main/lora.safetensors");
+    assert.equal(input.extra_lora_scale,0.55);
+    assert.equal(input.aspect_ratio,/bent over|all fours|prone/.test(request)?"3:4":"9:16");
+    assert.match(input.prompt,/^ERIKAV2, a young woman/);
+    if(!request.includes("breasts")) assert.doesNotMatch(input.prompt,/\bstands?\b|\bstanding\b/i);
     if(request.includes("jeans") || request.includes("not naked")) assert.doesNotMatch(input.prompt,/completely naked|bare buttocks/);
     if(location==="Campus Courtyard") assert.doesNotMatch(input.prompt,/courtyard/i);
     if(request==="bent over naked" && process.env.PRINT_SHARPNESS_FIXTURE==="1") console.log("REPLICATE_WIRE",wire);

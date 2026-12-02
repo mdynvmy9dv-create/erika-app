@@ -49,16 +49,14 @@ export function erikaPhotoPrediction(prompt: string, config: PhotoConfig = origi
 }
 
 /** Final settings for ordinary staging renders; comparisons retain their saved inputs. */
-export function crispReplicatePayload(payload: ReturnType<typeof erikaPhotoPrediction>, detailLora?: string) {
+export function crispReplicatePayload(payload: ReturnType<typeof erikaPhotoPrediction>, detailLora?: string, cameraMode?: string) {
+  const folded=["waist_height_timer","mattress_level_timer","pillow_height_timer"].includes(cameraMode ?? "");
   const input: Record<string, Parameter> & {prompt:string} = {...payload.input,
     megapixels:"1", output_format:"png", go_fast:false, num_inference_steps:36,
-    guidance_scale:2.5, lora_scale:0.95};
+    guidance_scale:2.2, lora_scale:folded || cameraMode==="knee_height_timer" ? 0.8 : 0.85,
+    aspect_ratio:folded ? "3:4" : "9:16"};
   delete input.output_quality;
-  delete input.extra_lora;
-  delete input.extra_lora_scale;
-  if (detailLora?.trim()) {
-    input.extra_lora=detailLora.trim();
-    input.extra_lora_scale=0.5;
-  }
+  input.extra_lora=detailLora?.trim() || "https://huggingface.co/XLabs-AI/flux-RealismLora/resolve/main/lora.safetensors";
+  input.extra_lora_scale=0.55;
   return {version:payload.version,input};
 }

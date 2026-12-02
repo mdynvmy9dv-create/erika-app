@@ -20,7 +20,7 @@ export async function auditPhotoInputs(token:string) {
       const {status,data}=await get("/models/"+config.model+"/versions/"+config.version);
       const properties=data?.openapi_schema?.components?.schemas?.Input?.properties ?? {};
       return {character,status,checker:summarizePhotoSchema(config,data?.openapi_schema?.components?.schemas?.Input?.properties).checker,version:config.version,hardware:data?.hardware??null,
-        detailSchema:Object.fromEntries(["megapixels","output_format","extra_lora","extra_lora_scale","go_fast","guidance_scale","num_inference_steps","lora_scale"].filter(key=>properties[key]).map(key=>[key,properties[key]])),
+        detailSchema:Object.fromEntries(["aspect_ratio","image","prompt_strength","megapixels","output_format","extra_lora","extra_lora_scale","go_fast","guidance_scale","num_inference_steps","lora_scale"].filter(key=>properties[key]).map(key=>[key,properties[key]])),
         explicit:config.parameters,defaults:Object.fromEntries(fields.filter(key=>Object.hasOwn(properties,key))
           .map(key=>[key,properties[key]?.default ?? null]))};
     })),

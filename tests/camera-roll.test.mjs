@@ -13,7 +13,7 @@ for(const [location,activity,request,mode,camera] of examples) test("camera roll
   const spec=fallbackSpec("mia",route.target);
   const prompt=composeFlux("MIAV1",spec);
   assert.equal(route.mode,mode);assert.equal(spec.camera_mode,camera);
-  assert.ok(prompt.startsWith("MIAV1."));assert.doesNotMatch(prompt,/campus|brick|library|courtyard|send me|go to|show me|requested details:|subject pose:|setting:/i);
+  assert.ok(prompt.startsWith("MIAV1, a young woman"));assert.doesNotMatch(prompt,/campus|brick|library|courtyard|send me|go to|show me|requested details:|subject pose:|setting:/i);
   if(mode==="camera_roll_saved") assert.match(route.photo_framing,/Campus Courtyard/);
   if(request.includes("lingerie")) assert.match(prompt,/black lace lingerie/);
   if(request.includes("booty")) {assert.match(prompt,/bathroom/);assert.equal(spec.orientation,"rear_facing");}

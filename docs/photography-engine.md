@@ -56,4 +56,4 @@ The 16 controlled renders held $4.00. Replicate reported 127.500 seconds in tota
 
 ## Staging Replicate detail preset
 
-Ordinary requested and scheduled photos select lossless PNG, one megapixel, go_fast false, 36 steps, guidance_scale 2.5 and identity lora_scale 0.95 after profile selection. Seed and aspect ratio follow the approved model configuration. Explicit assessment and comparison requests retain their recorded parameters. Set the worker secret REPLICATE_DETAIL_EXTRA_LORA to a Replicate-supported LoRA reference to include an extra detail adapter at scale 0.5. An unset or blank value omits both extra fields.
+Ordinary staging photos use 1 MP PNG, 36 steps, BF16, guidance 2.2 and the public XLabs-AI/flux-RealismLora adapter at 0.55. REPLICATE_DETAIL_EXTRA_LORA overrides its URL. Folded views use 3:4, other views 9:16. The four mechanical poses use identity strength 0.80, others 0.85. Assessment and comparison inputs retain their saved settings.
