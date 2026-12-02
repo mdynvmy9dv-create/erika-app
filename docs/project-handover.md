@@ -243,3 +243,5 @@ The staging chat and Camera photo handlers read the character snapshot before qu
 Verification uses synthetic scenes, mock archive/worker transports and the full local suite. Actual pixels and physical iPhone behavior require separate observation. Historical media matching relies on saved capture descriptions rather than verified visual annotations. Rollback uses the preceding payday application release (47a5389) and Canadian worker 70. No database migration.
 
 Photo composer correction: garment extraction now tracks exclusion scope across coordinated items and distinguishes a subsequent positive clothing clause. A final-payload regression exercises excluded, included and mixed outfits. No image prediction is needed for these checks.
+
+Whole-outfit absences now explicitly override wardrobe fallback in both live image payload builders. Dry regressions distinguish this intent from colour names, negation, an outfit exception and an ordinary continuity photo.

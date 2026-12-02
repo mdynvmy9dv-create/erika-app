@@ -75,3 +75,21 @@ test("final model input preserves coordinated exclusions and mixed outfit reques
     else assert.doesNotMatch(prompt,/without/i);
   }
 });
+
+test("whole-outfit absence survives both submit paths, while colour and exceptions stay clothed",async()=>{
+  const {phonePhotoPrompt,resolvePhotoPlan}=await import("../lib/phone-photography.ts");
+  const {erikaPhotoPrediction}=await import("../lib/erika-photo.ts");
+  for(const [request,absent] of [["Without wearing anything, completely nude standing in front of a mirror",true],
+    ["A mirror selfie wearing nothing",true],["A selfie wearing nothing but a blue dress",false],
+    ["A nude coloured dress",false],["Standing, not completely nude",false],["A mirror selfie",false]]) {
+    const moment={request,location:"Apartment",activity:"At home",outfit:"Gray joggers and slippers"};
+    const config=identity("MIAV1");
+    const outputs=[replicatePhotoPayload(preparePhotograph("mia",moment,config,scene),schema).input.prompt,
+      erikaPhotoPrediction(phonePhotoPrompt(moment,resolvePhotoPlan("mia",moment)),config,true).input.prompt];
+    for(const prompt of outputs) {
+      assert.equal(prompt.includes("She is unclothed."),absent);
+      if(absent) assert.doesNotMatch(prompt,/joggers|slippers|purple coat|she wears/i);
+      else assert.match(prompt,/She wears/);
+    }
+  }
+});
