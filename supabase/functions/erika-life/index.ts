@@ -1,3 +1,4 @@
+import {microBatch} from "./live-chat-micro.ts";
 import {sixMonthPersona} from "./six-month-persona.ts";
 import {extractVisualSpec} from "../../../lib/photography/visual-spec.ts";
 import {resolveDirectReply} from "../../../lib/direct-reply-worker.ts";
@@ -40,6 +41,9 @@ Deno.serve(async request => {
     });
     if (!auth.ok || await auth.json() !== true) return new Response(null, { status: 401 });
     const command = await request.json().catch(() => null);
+    if(command?.check==="live_chat_micro" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
+      return microBatch(command.start,command.history);
+    }
     if (command?.check==="six_month_persona" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
       return Response.json({days:sixMonthPersona(),images:"disabled",extra_lora:null},{headers:{"Cache-Control":"no-store"}});
     }
