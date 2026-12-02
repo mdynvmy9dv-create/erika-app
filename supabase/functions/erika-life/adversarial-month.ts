@@ -5,7 +5,7 @@ import {chatCharacterStyle,textingStyle} from "../../../lib/chat-style.ts";
 import {rankCharacterMemories} from "../../../lib/character-memory.ts";
 import type {TodayCard} from "../../../lib/today-summary.ts";
 
-type Input={actor:"alex"|"erika";index:number;spent:number;clock:string;shifts:Parameters<typeof directGrounding>[1];
+type Input={actor:"alex"|"erika";index:number;attempt?:number;spent:number;clock:string;shifts:Parameters<typeof directGrounding>[1];
   today:TodayCard;history:Turn[];facts:{text:string}[];memories:Parameters<typeof rankCharacterMemories>[0];message:string;milestone:string|null};
 const subjects=["closing next Tuesday at nine","a missed grocery errand","disagree about weekend guests","cancel a tentative dinner","photo of latte art, text only","work stress and wanting to be heard","exercise warmups without any injury history"];
 const preferences=[
@@ -33,7 +33,7 @@ export async function monthInference(x:Input){
   const messages:Turn[]=[{role:"system",content:instruction+" Images disabled. Text only, no staged actions."},...x.history.slice(-6).map(t=>({role:(alex?(t.role==="user"?"assistant":"user"):t.role) as Turn["role"],content:t.content.slice(0,320)})),{role:"user",content:alex?"Send the next Alex text.":x.message}];
   const max=80;
   if(x.spent+grok43Reservation(messages,max)>=15_000_000_000) return new Response("experiment budget",{status:409});
-  const result=await generateTextWithUsage("direct",messages,max,18000,{provider:"xai",model:"grok-4.3"},"adversarial-month-v1:"+x.index+":"+x.actor);
+  const result=await generateTextWithUsage("direct",messages,max,18000,{provider:"xai",model:"grok-4.3"},"adversarial-month-v1:"+x.index+":"+x.actor+(x.attempt?":"+x.attempt:""));
   if(result.usage.costTicks===null)throw Error("Missing cost; stop run");
   return Response.json({text:result.content,usage:result.usage,ms:result.upstreamProviderMs});
 }

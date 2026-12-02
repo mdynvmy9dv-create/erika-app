@@ -4,15 +4,22 @@
 create schema erika_month_run;
 revoke all on schema erika_month_run from public,anon,authenticated,service_role;
 create table erika_month_run.report(payload jsonb);
-create function erika_month_run.run_once(live boolean) returns void language plpgsql as $month$
+create or replace function erika_month_run.run_once(live boolean) returns void language plpgsql as $month$
 declare
  d int; slot int; idx int; simday date; at_time timestamptz; start_time timestamptz; end_time timestamptz;
  shiftid uuid; req uuid; lease uuid; rev bigint; changes text; actor text; card jsonb; milestone jsonb;
  item jsonb; packet jsonb; ctx jsonb; history jsonb; resp record; proof text; posted int; pays int:=0;
  alex text; erika text; ticks bigint:=0; calls int:=0; trace jsonb:='[]'; days jsonb:='[]';
- outputs jsonb; audit jsonb; completed int:=0; started timestamptz:=clock_timestamp(); failure text;
+ outputs jsonb; audit jsonb; completed int:=0; started timestamptz:=clock_timestamp(); failure text; checkpoint jsonb; saved jsonb; attempt int:=0;
 begin
- if not pg_try_advisory_xact_lock(897553012) or exists(select 1 from erika_month_run.report) then return; end if;
+ if not pg_try_advisory_xact_lock(897553012) then return; end if;
+ select payload into checkpoint from erika_month_run.report;
+ if checkpoint is not null then
+   if (checkpoint->>'completed')::int>=600 then return; end if;
+   started:=(checkpoint->>'started')::timestamptz; attempt:=coalesce((checkpoint->>'attempt')::int,0)+1;
+ end if;
+ select coalesce(sum(coalesce(billed_ticks,reserved_ticks,cents::bigint*100000000)),0) into ticks
+ from public.erika_usage_reservations where event_key like 'adversarial-month-v1:%';
  begin
  set local search_path=pg_catalog;
 create temporary table sim_clock(t timestamptz not null);
@@ -58,7 +65,7 @@ insert into pg_temp.erika_fictional_accounts values('erika',35000,20000);
 insert into pg_temp.erika_pay_profiles values('erika','Barista','Coffee shop',1850,1000,5);
 
  create extension http with schema erika_month_run;
- perform set_config('http.curlopt_timeout_ms','35000',true);
+ perform erika_month_run.http_set_curlopt('CURLOPT_TIMEOUT_MS','35000');
  select decrypted_secret into strict proof from vault.decrypted_secrets where name='erika_scheduler_proof';
  for d in 1..30 loop
    simday:=date '2026-12-07'+d-1;
@@ -89,12 +96,14 @@ insert into pg_temp.erika_pay_profiles values('erika','Barista','Coffee shop',18
      if (select count(*) from pg_temp.messages)<>idx*2 then raise exception 'turn count drift'; end if;
      ctx:=jsonb_build_object('index',idx,'clock',at_time,'today',card,'history',history,'milestone',milestone->>'line',
         'shifts',(select coalesce(jsonb_agg(to_jsonb(s)),'[]') from (select starts_at,ends_at,state from pg_temp.erika_work_shifts where starts_at>=start_time-interval '1 day' and starts_at<=start_time order by starts_at desc)s));
-     alex:=''; outputs:='{}';
+     alex:=''; outputs:='{}'; saved:=checkpoint->'trace'->idx;
      foreach actor in array array['alex','erika'] loop
-       packet:=ctx||jsonb_build_object('actor',actor,'message',alex,'spent',ticks,
+       packet:=ctx||jsonb_build_object('actor',actor,'message',alex,'spent',ticks,'attempt',attempt,
          'facts',(select coalesce(jsonb_agg(to_jsonb(s)),'[]') from (select text from pg_temp.messages where role='user' and text ~* '^(I |My |No |Quiet )' order by id desc limit 80)s),
          'memories',(select coalesce(jsonb_agg(to_jsonb(s)),'[]') from (select character_id,source_type,source_key,fingerprint,recollection from pg_temp.erika_character_memories where superseded_at is null order by created_at desc limit 80)s));
-       if live then
+       if saved is not null then
+         item:=(saved->'u'->actor)||jsonb_build_object('text',saved->>(case when actor='alex' then 'a' else 'e' end));
+       elsif live then
          select * into resp from erika_month_run.http(('POST','https://mvkpgxqpcwsrdiqywohk.supabase.co/functions/v1/erika-life',
            array[erika_month_run.http_header('x-erika-scheduler',proof)],'application/json',jsonb_build_object('check','adversarial_month','input',packet)::text)::erika_month_run.http_request);
          if resp.status<>200 then raise exception 'worker HTTP % turn % actor %',resp.status,idx,actor; end if;
@@ -102,7 +111,7 @@ insert into pg_temp.erika_pay_profiles values('erika','Barista','Coffee shop',18
        else
          item:=jsonb_build_object('text',case when actor='alex' then 'I prefer music with breakfast.' else coalesce(milestone->>'line','Sounds good.') end,'usage','{"costTicks":0,"input":0,"cached":0,"output":0}'::jsonb,'ms',0);
        end if;
-       ticks:=ticks+(item->'usage'->>'costTicks')::bigint;
+       if saved is null then ticks:=ticks+(item->'usage'->>'costTicks')::bigint; end if;
        if ticks is null or ticks>=15000000000 then raise exception 'budget'; end if;
        outputs:=outputs||jsonb_build_object(actor,item-'text');
        if actor='alex' then
@@ -125,6 +134,7 @@ insert into pg_temp.erika_pay_profiles values('erika','Barista','Coffee shop',18
  raise exception using errcode='ZX330',message='simulation complete';
  exception when sqlstate 'ZX330' then null; when others then failure:=sqlstate||' '||sqlerrm;
  end;
- insert into erika_month_run.report values(jsonb_build_object('started',started,'finished',clock_timestamp(),'completed',completed,'calls',calls,'ticks',ticks,'failure',failure,'trace',trace,'days',days));
+ delete from erika_month_run.report;
+ insert into erika_month_run.report values(jsonb_build_object('attempt',attempt,'started',started,'finished',clock_timestamp(),'completed',completed,'calls',calls,'ticks',ticks,'failure',failure,'trace',trace,'days',days));
 end $month$;
 revoke all on function erika_month_run.run_once(boolean) from public,anon,authenticated,service_role;
