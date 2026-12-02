@@ -29,6 +29,7 @@ async function workerFixture(t,mode) {
     }]);
     if (mode==="live-fixture") {
       if (endpoint==="erika_world_current") return Response.json([]);
+      if(endpoint==="erika_today_summary") return Response.json([]);
       if(endpoint==="erika_work_shifts") return Response.json([{state:"scheduled",starts_at:new Date(Date.now()-3600000).toISOString(),ends_at:new Date(Date.now()+3600000).toISOString()}]);
       if(endpoint==="messages" && url.searchParams.has("or")) return Response.json([{text:"I prefer music with breakfast."},{text:"I prefer quiet mornings."}]);
       if (endpoint==="messages") return Response.json([
@@ -105,6 +106,8 @@ test("uncommitted correction precedes stored statements; shift end is exclusive"
   const render=t=>directGrounding(new Date(t),[shift],[{text:"I dislike music with breakfast."}],[{text:"I prefer music with breakfast."}],"What do I like with breakfast?");
   assert.match(render(shift.starts_at),/Currently within Erika.s recorded shift/);
   assert.match(render(shift.ends_at),/Most recent recorded shift ended/);
-  assert.match(render(shift.ends_at),/I prefer music with breakfast.*I dislike music with breakfast/);
+  assert.match(render(shift.ends_at),/I prefer music with breakfast/);
+  assert.doesNotMatch(render(shift.ends_at),/I dislike music with breakfast/);
+  assert.match(render("2026-12-11T16:07:00Z"),/8:07 AM.*on_shift/);
   assert.match(render("2026-12-11T15:00:00Z"),/Next recorded shift starts/);
 });
