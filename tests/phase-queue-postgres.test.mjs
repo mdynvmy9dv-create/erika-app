@@ -6,7 +6,7 @@ import {PGlite} from "@electric-sql/pglite";
 const migration=(file)=>readFile(new URL("../supabase/migrations/"+file,import.meta.url),"utf8");
 const ids=Array.from({length:10},(_,n)=>"00000000-0000-4000-8000-"+String(n+1).padStart(12,"0"));
 
-async function fixture(t) {
+async function fixture(t,returnDb=false) {
   const db=new PGlite();
   t.after(()=>db.close());
   await db.exec(`
@@ -34,6 +34,7 @@ async function fixture(t) {
   for (const file of ["20261201090000_conversation_revision_guards.sql","20261201100000_direct_reply_queue.sql",
     "20261201100100_activity_outcomes.sql","20261201120000_world_room_validation.sql",
     "20261201222312_character_emotional_continuity.sql","20261201223732_fictional_economy.sql","20261201233501_career_paydays.sql"]) await db.exec(await migration(file));
+  if(returnDb) return db;
   return async (sql, params=[]) => (await db.query(sql,params)).rows;
 }
 
@@ -315,4 +316,26 @@ test("a pending career milestone cannot be consumed by a group reply",async t=>{
   assert.ok((await q("select erika_recent_career_milestone('mia') event"))[0].event);
   assert.equal((await complete(ids[2],"mia",await insert(ids[2],"mia"))).length,1);
   assert.equal((await q("select erika_recent_career_milestone('mia') event"))[0].event,null);
+});
+
+test("six simulated months commit private turns, settle pay once and isolate household state",async t=>{
+  const {sixMonthPersona}=await import("../supabase/functions/erika-life/six-month-persona.ts");
+  const db=await fixture(t,true);
+  const template=await readFile(new URL("../scripts/staging/six-month-simulation.sql",import.meta.url),"utf8");
+  const sql=template.replace("__PERSONA__","'"+JSON.stringify(sixMonthPersona()).replaceAll("'","''")+"'");
+  await db.exec("begin");
+  try {
+    const run=await db.exec(sql);
+    const rows=run.at(-1).rows;
+    assert.deepEqual(rows.map(x=>x.day),[30,90,180]);
+    assert.equal(rows[2].result.turns,180);
+    assert.equal(rows[2].result.photoRequests,8);
+    assert.equal(rows[2].result.paydays,26);
+    assert.equal(rows[2].result.unmentioned,0);
+    assert.equal(rows[2].result.beliefs["quiet mornings"],"dislikes");
+    assert.equal(rows[0].result.trailRecall,true);
+    assert.equal(rows[2].result.recentTrail,false);
+    assert.equal(rows[2].result.trailRecall,true);
+    assert.equal((await db.query("select count(*)::int n from public.messages")).rows[0].n,0);
+  } finally {await db.exec("rollback");}
 });

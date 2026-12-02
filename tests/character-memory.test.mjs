@@ -18,3 +18,23 @@ test("a multi-day recollection stays with its owner until explicitly shared in a
   assert.ok(!prompt.includes("sapphire"));
   assert.deepEqual(rankCharacterMemories([...memories,...memories],"mia","climbing"),rankCharacterMemories(memories,"mia","climbing"));
 });
+
+test("specific private recall can retrieve evidence outside the recent window",async t=>{
+  const {recallCharacter}=await import("../lib/character-memory.ts");
+  const env={SUPABASE_URL:"https://memory.fixture",SUPABASE_SECRET_KEY:"sb_secret_fixture"};
+  for(const [key,value] of Object.entries(env)){
+    const prior=process.env[key];process.env[key]=value;
+    t.after(()=>{if(prior===undefined)delete process.env[key];else process.env[key]=prior;});
+  }
+  const paths=[];
+  t.mock.method(globalThis,"fetch",async url=>{
+    const params=new URL(url).searchParams;paths.push(params);
+    assert.equal(params.get("character_id"),"eq.erika");
+    assert.equal(params.get("superseded_at"),"is.null");
+    if(params.get("limit")==="80")return Response.json([{character_id:"erika",source_type:"direct",recollection:"Alex said: What was my favorite trail again?"}]);
+    assert.equal(params.get("and"),"(recollection.ilike.*favorite*,recollection.ilike.*trail*)");
+    return Response.json([{character_id:"erika",source_type:"direct",fingerprint:"recollection",recollection:"My favorite trail is Wildwood."}]);
+  });
+  assert.match((await recallCharacter("erika","What was my favorite trail again?"))[0].recollection,/Wildwood/);
+  assert.equal(paths.length,2);
+});

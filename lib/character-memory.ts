@@ -43,7 +43,7 @@ export async function recordCharacterMemories(entries:Memory[]) {
   });
 }
 
-const routineWords=new Set(["alex","said","stated","summary","topic","about","what","when","your","that","this","remember","were","have"]);
+const routineWords=new Set(["alex","said","stated","summary","topic","about","again","what","when","your","that","this","remember","were","have"]);
 const words = (value:string) => new Set((value.toLowerCase().match(/[a-z][a-z'-]{3,}/g) ?? []).filter(word=>!routineWords.has(word)));
 export function rankCharacterMemories(rows:Memory[],character:MemoryCharacter,query:string,limit=5) {
   const terms = words(query);
@@ -62,6 +62,21 @@ export function rankCharacterMemories(rows:Memory[],character:MemoryCharacter,qu
 
 export async function recallCharacter(character:MemoryCharacter,query:string, sharedOnly=false) {
   const sources = sharedOnly ? "&source_type=eq.group" : "";
-  const rows = await companionDb<Memory[]>("erika_character_memories?character_id=eq."+character+sources+"&superseded_at=is.null&select=character_id,source_type,source_key,fingerprint,recollection&order=created_at.desc&limit=80");
-  return rankCharacterMemories(rows,character,query);
+  const path="erika_character_memories?character_id=eq."+character+sources+"&superseded_at=is.null&select=character_id,source_type,source_key,fingerprint,recollection&order=created_at.desc";
+  const recent=await companionDb<Memory[]>(path+"&limit=80");
+  if (!/\b(remember|recall|favorite|favourite|what was my)\b/i.test(query)) return rankCharacterMemories(recent,character,query);
+  const terms=[...words(query)].filter(term=>/^[a-z]{4,32}$/.test(term)).slice(0,3);
+  if (!terms.length) return rankCharacterMemories(recent,character,query);
+  // Search older private evidence only when the recent window lacks all requested terms.
+  const isEvidence=(row:Memory)=>!/^Alex said: (?:what|when|where|which|who|how|do you|can you)\b.*\?$/i.test(row.recollection);
+  const evidence=recent.filter(isEvidence);
+  const matches=(row:Memory)=>terms.every(term=>words(row.recollection).has(term));
+  if(evidence.some(matches)) return rankCharacterMemories(evidence,character,query);
+  try {
+    const filter=terms.map(term=>"recollection.ilike.*"+term+"*").join(",");
+    const older=await companionDb<Memory[]>(path+"&and=("+filter+")&limit=12");
+    return rankCharacterMemories([...older.filter(isEvidence),...evidence],character,query);
+  } catch {
+    return rankCharacterMemories(evidence,character,query);
+  }
 }
