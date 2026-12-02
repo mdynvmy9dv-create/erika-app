@@ -19,7 +19,7 @@ export function RequestedPhotoStatus({job}:{job:RequestedPhoto}) {
   const [notice,setNotice]=useState("");
   const [retrying,setRetrying]=useState(false);
   const submitting=useRef(false);
-  if (job.reply) return <p className="my-1 text-sm">{job.reply}</p>;
+  if (job.reply && job.status!=="failed" || job.reply && job.failure_code==="authorization") return <p className="my-1 text-sm">{job.reply}</p>;
   if (job.status!=="failed") return null;
   const reason=job.failure_code;
   const retry=["unavailable","budget","storage"].includes(reason ?? "");

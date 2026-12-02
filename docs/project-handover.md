@@ -247,3 +247,6 @@ Photo composer correction: garment extraction now tracks exclusion scope across 
 Whole-outfit absences now explicitly override wardrobe fallback in both live image payload builders. Dry regressions distinguish this intent from colour names, negation, an outfit exception and an ordinary continuity photo.
 
 Mirror requests now preserve reflected viewpoint, explicit rear orientation and whole-outfit removal together. Regression exercises both final payloads for all three identity triggers.
+
+### Camera-roll throwbacks
+Personal staging photo requests route before queuing. A saved-photo framing cue uses the actual current place. The asynchronous render receives a separately resolved target scene. No archive lookup or character movement is needed. Mia’s indoor targets use her established apartment rooms. A fresh image goes through the existing reservation, prediction and private delivery lifecycle. The default and previously activated model parameters stay in place. The worker requests a strict VisualSpec from the selected Grok route. Missing or invalid output uses deterministic composition. Ordinary text turns do not invoke this extractor. Dry fixtures cover two throwbacks, a prone over-shoulder shot and a two-handed kitchen activity. The preceding staging rollback point is 749a3f7 with worker 74. No database migration.

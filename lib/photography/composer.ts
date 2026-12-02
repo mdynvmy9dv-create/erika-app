@@ -58,7 +58,7 @@ function requestsNoClothing(request:string) {
   });
 }
 
-function requestedAttire(request:string) {
+export function requestedAttire(request:string) {
   const included:string[]=[], excluded:string[]=[];
   let previousEnd=0, negative=false;
   for (const item of request.matchAll(garments)) {

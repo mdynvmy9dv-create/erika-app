@@ -1,6 +1,5 @@
 import {portlandTime} from "@/lib/life-schedule";
-import {needsArchive} from "@/lib/photography/composer";
-import {resolveArchivedPhoto} from "@/lib/photography/archive";
+import {photoRoute,fallbackSpec,composeFlux} from "@/lib/photography/visual-spec";
 import {personalPhotoQuery} from "@/lib/photo-assessment";
 import {readCharacterSnapshot} from "@/lib/character-scene";
 import {phonePhotoPrompt,resolvePhotoPlan,type PhotoMoment} from "@/lib/phone-photography";
@@ -35,22 +34,17 @@ export async function POST(request:Request) {
     const [previous]=await companionDb<RequestedPhoto[]>(lookup);
     if (previous) return previous.request_text===message ? Response.json(previous)
       : Response.json({error:"Photo request ID is already in use."},{status:409});
-    if (!await activeCharacterPhoto(thread)) return Response.json({error:"This character’s photo model is unavailable."},{status:409});
+    const identity=await activeCharacterPhoto(thread);
+    if (!identity) return Response.json({error:"This character’s photo model is unavailable."},{status:409});
     const snapshot=await readCharacterSnapshot(thread);
     const moment:PhotoMoment={request:message,hour:portlandTime(new Date()).hour,activity:snapshot.activity,location:snapshot.location,outfit:snapshot.clothing};
-    let disposition={},reply="";
-    let prompt="Saved photo lookup.";
-    if (needsArchive(moment)) {
-      const archive=await resolveArchivedPhoto(thread,id,moment);
-      disposition=archive.image ? {status:"done",image_path:archive.image,delivered_at:new Date().toISOString()} :
-        {status:"failed",failure_code:"authorization"};
-      reply=archive.reply;
-    } else {
-      prompt=phonePhotoPrompt(moment,resolvePhotoPlan(thread,moment));
-    }
+    const route=photoRoute(thread,moment);
+    const plan=resolvePhotoPlan(thread,route.target);
+    const prompt=plan.subject==="surroundings" ? phonePhotoPrompt(route.target,plan) :
+      composeFlux(identity.trigger,fallbackSpec(thread,route.target));
     const [row]=await companionDb<RequestedPhoto[]>(requestedPhotoTable+"?on_conflict=id&select="+requestedPhotoFields,{
       method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},
-      body:JSON.stringify({id,thread,request_text:message,prompt,capture_context:{...moment,...(reply ? {reply} : {})},...disposition,...(camera ? {origin:"camera"} : {})}),
+      body:JSON.stringify({id,thread,request_text:message,prompt,capture_context:{...route.target,delivery_mode:route.mode,photo_framing:route.photo_framing,reply:route.reply},...(camera ? {origin:"camera"} : {})}),
     });
     if (row) return Response.json(row,{status:202});
     const [existing]=await companionDb<RequestedPhoto[]>(lookup);

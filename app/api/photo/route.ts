@@ -1,5 +1,4 @@
-import {needsArchive} from "@/lib/photography/composer";
-import {resolveArchivedPhoto} from "@/lib/photography/archive";
+import {photoRoute,extractVisualSpec,composeFlux} from "@/lib/photography/visual-spec";
 import {readCharacterSnapshot,readErikaScene} from "@/lib/character-scene";
 import {portlandTime} from "@/lib/life-schedule";
 import {phonePhotoPrompt,resolvePhotoPlan} from "@/lib/phone-photography";
@@ -176,20 +175,18 @@ export async function POST(request: Request) {
         return Response.json({error:"Invalid photo request."},{status:400});
       const snapshot=await readCharacterSnapshot(character);
       const moment={hour:portlandTime(new Date()).hour,request:requestText,location:snapshot.location,activity:snapshot.activity,outfit:snapshot.clothing};
-      if(needsArchive(moment)) {
-        const archive=await resolveArchivedPhoto(character,id,moment);
-        return Response.json({...archive,imageUrl:archive.image,type:archive.image?"photo":"text"});
-      }
+      const route=photoRoute(character,moment);
       const config=await activeCharacterPhoto(character);
       if (!config) return Response.json({error:"Photo identity unavailable."},{status:409});
-      const plan=resolvePhotoPlan(character,moment);
-      const composed=phonePhotoPrompt(moment,plan);
+      const plan=resolvePhotoPlan(character,route.target);
+      const composed=plan.subject==="surroundings" ? phonePhotoPrompt(route.target,plan) :
+        composeFlux(config.trigger,await extractVisualSpec(character,route.target,"photo-direction:"+id));
       const [settings]=await companionDb<{photo_reservation_cents:number}[]>("erika_delivery_settings?id=eq.1&select=photo_reservation_cents");
       if (!settings || !await companionRpc<boolean>("erika_reserve_budget",{event_id:character+"-solo:"+id,amount:settings.photo_reservation_cents}))
         return Response.json({error:"Request already used or allowance exhausted."},{status:409});
       const stored=await saveImage(await generateCharacterPhoto(composed,config,true,plan.subject==="character"));
       if (character==="erika") await companionDb("erika_state?id=eq.1",{method:"PATCH",body:JSON.stringify({last_photo_url:stored.url})}).catch(()=>console.warn("Could not record the last delivered photo"));
-      return Response.json({type:"photo",character,image:stored.url,imageUrl:stored.url,...(character==="erika"?{metadata:{backend:"state",storageFile:stored.fileName}}:{})});
+      return Response.json({type:"photo",character,reply:route.reply,image:stored.url,imageUrl:stored.url,...(character==="erika"?{metadata:{backend:"state",storageFile:stored.fileName}}:{})});
     }
     if (character !== "erika") return new Response(null,{status:404});
     const state = await loadState();

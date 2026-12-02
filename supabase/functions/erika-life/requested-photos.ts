@@ -1,4 +1,6 @@
-import {needsArchive} from "../../../lib/photography/composer.ts";
+import {photoRoute,extractVisualSpec,composeFlux} from "../../../lib/photography/visual-spec.ts";
+import {resolvePhotoPlan} from "../../../lib/phone-photography.ts";
+import {applyProfileParameters,resolveProfile,selectPhotoProfile} from "../../../lib/photography/profiles.ts";
 import {activeEngineRevision,previewPhotograph} from "../../../lib/photography/studio.ts";
 import {assessmentFilter,isPhotoAssessment,photoAssessmentLabel,photoAssessmentSeed} from "../../../lib/photo-assessment.ts";
 import {planPhonePhotoWithTrace} from "../../../lib/photo-planning.ts";
@@ -74,13 +76,11 @@ async function processJob(job:Job,now:Date) {
         await settle({status:"failed",failure_code:"unavailable"});
         return false;
       }
-      if (!job.comparison_label && context && needsArchive(context)) {
-        // Historical queued jobs may predate routing at capture. Never reserve for an incompatible scene.
-        await settle({status:"failed",failure_code:"authorization"});
-        return false;
-      }
+      const target=context && !job.comparison_label ? ("delivery_mode" in context ? context : photoRoute(job.thread,context).target) : undefined;
+      const currentPlan=target ? resolvePhotoPlan(job.thread,target) : undefined;
+      const visual=target && currentPlan?.subject==="character" ? await extractVisualSpec(job.thread,target,"photo-direction:"+job.id) : undefined;
       const revision=staging && context && !job.comparison_label ? await activeEngineRevision() : undefined;
-      const directed=revision && context ? await previewPhotograph(job.thread,context,token,revision.config,
+      const directed=!visual && revision && context ? await previewPhotograph(job.thread,context,token,revision.config,
         {eventId:"photo-direction:"+job.id}) : undefined;
       const reserved=await companionRpc<boolean>("erika_reserve_budget",{
         event_id:"requested-photo:"+job.id,amount:settings.photo_reservation_cents,
@@ -91,16 +91,16 @@ async function processJob(job:Job,now:Date) {
         return false;
       }
       const [capture,style]=await Promise.all([
-        context && !comparison && !directed ? planPhonePhotoWithTrace(job.thread,context,"photo-direction:"+job.id) : null,
+        context && !visual && !comparison && !directed ? planPhonePhotoWithTrace(job.thread,context,"photo-direction:"+job.id) : null,
         directed ? Promise.resolve(directed.style) : activePhotoStyle(),
       ]);
       const plan=capture?.plan;
-      const prompt=context && plan ? phonePhotoPrompt(context,plan,style) : job.prompt;
-      const generationConfig=assessment ? {...config,parameters:{...config.parameters,seed:photoAssessmentSeed,num_outputs:1}} : config;
+      const prompt=visual ? composeFlux(config.trigger,visual) : context && plan ? phonePhotoPrompt(context,plan,style) : job.prompt;
+      const generationConfig=assessment ? {...config,parameters:{...config.parameters,seed:photoAssessmentSeed,num_outputs:1}} : visual && revision && target && currentPlan ? applyProfileParameters(config,resolveProfile(selectPhotoProfile(target,currentPlan),job.thread,revision.config).parameters) : config;
       const payload=comparison ? {version:comparison.version,input:comparison.input}
-        : directed?.payload ?? erikaPhotoPrediction(prompt,generationConfig,!!plan,plan?.subject!=="surroundings");
+        : directed?.payload ?? erikaPhotoPrediction(prompt,generationConfig,!!visual || !!plan,plan?.subject!=="surroundings");
       if (!comparison) await companionDb(path+"&lease_at=eq."+encodeURIComponent(lease),{
-        method:"PATCH",body:JSON.stringify({submitted_input:{...payload,style:directed?.style ?? (plan ? style : "legacy"),plan:directed?.plan ?? plan,
+        method:"PATCH",body:JSON.stringify({submitted_input:{...payload,style:directed?.style ?? (plan ? style : "legacy"),plan:visual ?? directed?.plan ?? plan,
           ...(directed ? {engine:{revision:revision?.id,profile:directed.profile,structured:directed.structured}} : {}),
           decision:capture && {source:capture.source,suggestion:capture.suggestion},
           identity:{model:config.model,trigger:config.trigger}}}),

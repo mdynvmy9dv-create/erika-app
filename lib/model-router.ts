@@ -63,7 +63,7 @@ export async function checkGrokCredential() {
 // Every workflow supplies app-owned context and receives plain text.
 export class TextBudgetUnavailable extends Error {}
 export const grokTextContextBytes = 13000;
-export async function generateTextWithUsage(task: ModelTask, messages: Turn[], maxTokens = 220, timeoutMs = 60000, allowed?: Selection, eventId?:string, json=false) {
+export async function generateTextWithUsage(task: ModelTask, messages: Turn[], maxTokens = 220, timeoutMs = 60000, allowed?: Selection, eventId?:string, json:boolean|{type:string;json_schema:object}=false) {
   const routerStarted=Date.now();
   const selection = (await selections())[task];
   if (allowed && (allowed.provider !== selection.provider || allowed.model !== selection.model)) {
@@ -76,7 +76,7 @@ export async function generateTextWithUsage(task: ModelTask, messages: Turn[], m
   if (grok && (new TextEncoder().encode(JSON.stringify(messages)).byteLength>grokTextContextBytes || maxTokens>500)) {
     throw Error("Text request exceeds the approved Grok context envelope.");
   }
-  const estimated=grok && eventId ? grok43Reservation(messages,maxTokens) : undefined;
+  const estimated=grok && eventId ? grok43Reservation(typeof json==="object"?[...messages,{role:"system",content:JSON.stringify(json)}]:messages,maxTokens) : undefined;
   if (eventId) {
     if (!supportedStagingText(selection)) throw new TextBudgetUnavailable();
     const reserved=estimated===undefined
@@ -88,7 +88,7 @@ export async function generateTextWithUsage(task: ModelTask, messages: Turn[], m
   const response = await fetch(provider.base.replace(/\/$/, "") + "/chat/completions", {
     method:"POST", redirect:"error", cache:"no-store", signal:AbortSignal.timeout(timeoutMs),
     headers:{"Content-Type":"application/json", ...(provider.key ? {Authorization:"Bearer " + provider.key} : {})},
-    body:JSON.stringify({model:selection.model, messages, ...limit, ...(grok ? {reasoning_effort:"none",...(json ? {response_format:{type:"json_object"}} : {})} : {})}),
+    body:JSON.stringify({model:selection.model, messages, ...limit, ...(grok ? {reasoning_effort:"none",...(json ? {response_format:typeof json==="object"?json:{type:"json_object"}} : {})} : {})}),
   });
   if (!response.ok) throw Error("The selected language model returned HTTP " + response.status);
   const payload=await response.json();
@@ -109,6 +109,6 @@ export async function generateTextWithUsage(task: ModelTask, messages: Turn[], m
   }};
 }
 
-export async function generateText(task:ModelTask,messages:Turn[],maxTokens=220,timeoutMs=60000,allowed?:Selection,eventId?:string,json=false) {
+export async function generateText(task:ModelTask,messages:Turn[],maxTokens=220,timeoutMs=60000,allowed?:Selection,eventId?:string,json:boolean|{type:string;json_schema:object}=false) {
   return (await generateTextWithUsage(task,messages,maxTokens,timeoutMs,allowed,eventId,json)).content;
 }
