@@ -87,7 +87,7 @@ test("whole-outfit absence survives both submit paths, while colour and exceptio
     const outputs=[replicatePhotoPayload(preparePhotograph("mia",moment,config,scene),schema).input.prompt,
       erikaPhotoPrediction(phonePhotoPrompt(moment,resolvePhotoPlan("mia",moment)),config,true).input.prompt];
     for(const prompt of outputs) {
-      assert.equal(prompt.includes("She is unclothed."),absent);
+      assert.equal(prompt.includes("She is completely naked."),absent);
       if(absent) assert.doesNotMatch(prompt,/joggers|slippers|purple coat|she wears/i);
       else assert.match(prompt,/She wears/);
     }
@@ -105,7 +105,7 @@ test("wardrobe override, reflected viewpoint and subject orientation coexist in 
       const plan=resolvePhotoPlan(character,shot);
       for(const prompt of [replicatePhotoPayload(preparePhotograph(character,shot,config,scene),schema).input.prompt,
           erikaPhotoPrediction(phonePhotoPrompt(shot,plan),config,true).input.prompt]) {
-        assert.match(prompt,/Mirror selfie/);assert.match(prompt,/rear-facing/);assert.match(prompt,/She is unclothed/);
+        assert.match(prompt,/Mirror selfie/);assert.match(prompt,/rear-facing/);assert.match(prompt,/She is completely naked/);
         assert.doesNotMatch(prompt,/slip|socks|purple coat|front-camera/i);
       }
     }

@@ -51,10 +51,10 @@ function requestsNoClothing(request:string) {
   // A colour, a negated state, and "nothing but a dress" describe different outfits.
   const clauses=normalized.split(/[,;.!?]|\bbut(?=\s+(?:not|keep|make))\b/);
   return clauses.some(clause=>{
-    if (/\b(?:not|never)\s+(?:(?:fully|completely)\s+)?(?:nude|naked|unclothed)\b/.test(clause)) return false;
+    if (/\b(?:not|never)\s+(?:(?:fully|completely)\s+)?(?:nude|naked)\b/.test(clause)) return false;
     return /\b(?:without wearing anything|wearing (?:nothing|no (?:clothes|clothing))|without (?:any )?(?:clothes|clothing)|no clothes on|nothing on)\b(?!\s+(?:but|except|under|over|on top|else))/.test(clause) ||
-      /\b(?:completely|fully|totally) (?:nude|naked|unclothed)\b/.test(clause) ||
-      /\b(?:naked|unclothed)\b|\bnude(?=\s*(?:$|standing|sitting|in front|in the|at home|by the|mirror selfie))/.test(clause);
+      /\b(?:completely|fully|totally) (?:nude|naked)\b/.test(clause) ||
+      /\b(?:naked)\b|\bnude(?=\s*(?:$|standing|sitting|in front|in the|at home|by the|mirror selfie))/.test(clause);
   });
 }
 
@@ -89,7 +89,7 @@ export function resolveVisualScene(moment:PhotoMoment,plan:PhotoPlan,triggerToke
   const safe=(s:string|undefined)=>s && !/\b(send me|picture of you|go to|requested details|subject pose|setting:)\b/i.test(s)?s.trim():"";
   return {triggerToken:person?triggerToken:"",cameraAndFraming:camera+" in "+framing,
     subjectActionAndPose:person?[plan.pose && "She is "+plan.pose,action ? "She is "+posture+bed : (!plan.pose && safe(moment.activity)),safe(details.expression),safe(details.gaze)].filter(Boolean).map(s=>sentence(String(s))).join(" "):(object?"The "+object.toLowerCase()+" is the subject, with no person in frame":"The surroundings are visible with no person in frame"),
-    attireAndAppearance:person?[noClothing ? "She is unclothed" : "",safe(clothes) && "She wears "+safe(clothes),!noClothing && excluded.length ? "She is without "+excluded.join(" or ") : "",plan.framing==="close"?"Her visible face in clear focus shows natural skin texture":"Her skin retains its natural texture"].filter(Boolean).map(sentence).join(" "):"",
+    attireAndAppearance:person?[noClothing ? "She is completely naked" : "",safe(clothes) && "She wears "+safe(clothes),!noClothing && excluded.length ? "She is without "+excluded.join(" or ") : "",plan.framing==="close"?"Her visible face in clear focus shows natural skin texture":"Her skin retains its natural texture"].filter(Boolean).map(sentence).join(" "):"",
     environment:[safe(place) && "The photograph is set in "+safe(place), moment.hour===undefined?"Available light falls across the scene":/courtyard|park|trail|beach|outdoor/i.test(moment.location)?(moment.hour>=7 && moment.hour<18?"Natural daylight":"Ambient outdoor light"):(moment.hour>=7 && moment.hour<18?"Soft indoor daylight":"Soft interior lighting")].filter(Boolean).map(sentence).join(" ")};
 }
 
