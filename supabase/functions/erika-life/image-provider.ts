@@ -2,9 +2,10 @@ const endpoint = "fal-ai/flux-lora";
 const stagingUrl = "https://mvkpgxqpcwsrdiqywohk.supabase.co";
 type Env = (name: string) => string | undefined;
 
-export function imageProvider(read: Env, predictionId?: string | null) {
+export function imageProvider(read: Env, predictionId?: string | null, character?: string) {
   if (predictionId) return predictionId.startsWith("fal:") ? "fal" : "replicate";
-  const selected = read("IMAGE_PROVIDER")?.trim() || "replicate";
+  const override = character === "erika" ? read("IMAGE_PROVIDER_ERIKA")?.trim() : undefined;
+  const selected = override || read("IMAGE_PROVIDER")?.trim() || "replicate";
   if (selected === "replicate") return selected;
   if (selected === "fal" && read("SUPABASE_URL")?.replace(/\/$/, "") === stagingUrl) return selected;
   throw Error("Invalid staging image provider.");

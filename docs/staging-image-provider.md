@@ -12,3 +12,7 @@ Set these values in the Canadian staging project's Supabase Edge Function secret
 Configure credentials and all enabled characters' weights before opting in. The worker carries the composed prompt into a 576 × 1024 portrait and maps the staging identity's approved checker setting to fal. Existing Replicate credentials also support the photography studio's schema lookup. Replicate-specific model audits and portrait calibration keep their native transport.
 
 To roll back, set IMAGE_PROVIDER to replicate. Keep both provider credentials available until pending requests finish. The saved prediction ID selects the original queue for polling and storage retries. An uncertain submission stops without a second paid submission. Mocked verification requires no live keys.
+
+## Erika-only trial
+
+Keep IMAGE_PROVIDER unset or set to replicate. Configure FAL_KEY and FAL_LORA_ERIKA_URL in staging, then set IMAGE_PROVIDER_ERIKA to fal. This applies to new requested and scheduled Erika jobs. Remove the override to end the trial. Pending jobs retain their original transport.

@@ -78,7 +78,7 @@ async function photo(day:string, state:State, settings:Settings, moment:string) 
   const token=Deno.env.get("REPLICATE_API_TOKEN");
   if(!settings.photos || !moment || ["done","failed","starting","saving"].includes(state.photo_status)) return false;
   const read=(name:string)=>Deno.env.get(name);
-  const selected=imageProvider(read,state.prediction_id);
+  const selected=imageProvider(read,state.prediction_id,"erika");
   if (!(selected==="fal" ? read("FAL_KEY") : token)) return false;
   const headers={Authorization:"Bearer "+token,"Content-Type":"application/json"};
   if(state.photo_status==="none"){

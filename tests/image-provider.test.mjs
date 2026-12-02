@@ -40,3 +40,13 @@ test("fal submits the composed portrait once and resolves its queued image", asy
   await assert.rejects(downloadPhoto("https://fal.media.evil.invalid/x","fal"),/unexpected/);
   await assert.rejects(downloadPhoto("https://v3.fal.media/x"),/unexpected/);
 });
+
+test("Erika can use fal while other characters and in-flight jobs retain their provider", () => {
+  const env = {SUPABASE_URL:"https://mvkpgxqpcwsrdiqywohk.supabase.co", IMAGE_PROVIDER_ERIKA:"fal"};
+  const read = name => env[name];
+  assert.equal(imageProvider(read,null,"erika"),"fal");
+  for (const other of ["bella","mia"]) assert.equal(imageProvider(read,null,other),"replicate");
+  assert.equal(imageProvider(read,"existing","erika"),"replicate");
+  delete env.IMAGE_PROVIDER_ERIKA;
+  assert.equal(imageProvider(read,"fal:existing","erika"),"fal");
+});
