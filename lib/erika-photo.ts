@@ -49,11 +49,8 @@ export function erikaPhotoPrediction(prompt: string, config: PhotoConfig = origi
 }
 
 export type DetailCharacter = "erika" | "mia" | "bella";
-const detailAdapters = {
-  erika: {url:"https://huggingface.co/XLabs-AI/flux-RealismLora/resolve/main/lora.safetensors",scale:0.55},
-  mia: {url:"https://huggingface.co/Emil1337/amateur-photography/resolve/main/amateur_snapshot.safetensors",scale:0.40},
-  bella: {url:"https://huggingface.co/Emil1337/amateur-photography/resolve/main/Improved_Amateur.safetensors",scale:0.40},
-};
+const defaultDetailUrl="https://huggingface.co/shahtab/FLUXNSFWunlock/resolve/main/aidmaNSFWunlock-FLUX-V0.2.safetensors";
+const detailTrigger="aidmaNSWFunlock";
 
 function adapterScale(value:string|undefined) {
   if (!value?.trim()) return undefined;
@@ -62,13 +59,12 @@ function adapterScale(value:string|undefined) {
 }
 
 export function detailAdapter(character:DetailCharacter,env:(key:string)=>string|undefined) {
-  const preset=detailAdapters[character];
   const key="REPLICATE_DETAIL_EXTRA_LORA";
   const local=key+"_"+character.toUpperCase();
   const globalUrl=env(key)?.trim();
-  const url=env(local)?.trim() || globalUrl || preset.url;
+  const url=env(local)?.trim() || globalUrl || defaultDetailUrl;
   const scale=adapterScale(env(local+"_SCALE")) ?? adapterScale(env(key+"_SCALE")) ??
-    (globalUrl && !env(local)?.trim() ? 0.55 : preset.scale);
+    (globalUrl && url===globalUrl && url!==defaultDetailUrl ? 0.55 : 0.85);
   return {url,scale};
 }
 
@@ -82,5 +78,9 @@ export function crispReplicatePayload(payload: ReturnType<typeof erikaPhotoPredi
   delete input.output_quality;
   input.extra_lora=adapter.url;
   input.extra_lora_scale=adapter.scale;
+  if (adapter.url===defaultDetailUrl && !input.prompt.split(/[^\w]+/).includes(detailTrigger)) {
+    const tail="Raw unedited iPhone photo";
+    input.prompt=input.prompt.includes(tail) ? input.prompt.replace(tail,detailTrigger+". "+tail) : input.prompt+" "+detailTrigger;
+  }
   return {version:payload.version,input};
 }
