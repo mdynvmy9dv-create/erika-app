@@ -78,7 +78,8 @@ async function processJob(job:Job,now:Date) {
       }
       const target=context && !job.comparison_label ? ("delivery_mode" in context ? context : photoRoute(job.thread,context).target) : undefined;
       const currentPlan=target ? resolvePhotoPlan(job.thread,target) : undefined;
-      const visual=target && currentPlan?.subject==="character" ? await extractVisualSpec(job.thread,target,"photo-direction:"+job.id) : undefined;
+      let visualSource:string|undefined;
+      const visual=target && currentPlan?.subject==="character" ? await extractVisualSpec(job.thread,target,"photo-direction:"+job.id,source=>{visualSource=source;}) : undefined;
       const revision=staging && context && !job.comparison_label ? await activeEngineRevision() : undefined;
       const directed=!visual && revision && context ? await previewPhotograph(job.thread,context,token,revision.config,
         {eventId:"photo-direction:"+job.id}) : undefined;
@@ -102,7 +103,7 @@ async function processJob(job:Job,now:Date) {
       if (!comparison) await companionDb(path+"&lease_at=eq."+encodeURIComponent(lease),{
         method:"PATCH",body:JSON.stringify({submitted_input:{...payload,style:directed?.style ?? (plan ? style : "legacy"),plan:visual ?? directed?.plan ?? plan,
           ...(directed ? {engine:{revision:revision?.id,profile:directed.profile,structured:directed.structured}} : {}),
-          decision:capture && {source:capture.source,suggestion:capture.suggestion},
+          visualSource,decision:capture && {source:capture.source,suggestion:capture.suggestion},
           identity:{model:config.model,trigger:config.trigger}}}),
       });
       failure="submission_uncertain";

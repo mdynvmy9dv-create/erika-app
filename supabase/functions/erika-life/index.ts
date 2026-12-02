@@ -1,3 +1,4 @@
+import {extractVisualSpec} from "../../../lib/photography/visual-spec.ts";
 import {resolveDirectReply} from "../../../lib/direct-reply-worker.ts";
 import {dryRunCameraFixture,isCameraFixture} from "../../../lib/photography/fixtures.ts";
 import {isPhotoThread} from "../../../lib/requested-photos.ts";
@@ -38,6 +39,12 @@ Deno.serve(async request => {
     });
     if (!auth.ok || await auth.json() !== true) return new Response(null, { status: 401 });
     const command = await request.json().catch(() => null);
+    if (command?.check==="visual_spec_probe" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
+      let source="unknown";
+      const spec=await extractVisualSpec("mia",{request:"A selfie in a blue shirt",location:"Bedroom",outfit:"Blue shirt",activity:"At home",hour:14},
+        "visual-spec-probe:"+crypto.randomUUID(),value=>{source=value;});
+      return Response.json({source,camera:spec.camera_mode},{headers:{"Cache-Control":"no-store"}});
+    }
     if (command?.check==="grok_provider") return Response.json(await checkGrokCredential());
     if (command?.check === "setup_push") {
       const ready = await setupPushKeys();
