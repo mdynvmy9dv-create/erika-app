@@ -66,7 +66,7 @@ test("all three photo jobs reserve once, resume storage without another predicti
     await drainRequestedPhotos(now);
     assert.equal(current.status,"pending");
     assert.equal(JSON.parse(wire).input.extra_lora,"https://huggingface.co/shahtab/FLUXNSFWunlock/resolve/main/aidmaNSFWunlock-FLUX-V0.2.safetensors");
-    assert.equal(JSON.parse(wire).input.extra_lora_scale,0.85);
+    assert.equal(JSON.parse(wire).input.extra_lora_scale,0.60);
     assert.equal(JSON.parse(wire).input.prompt.match(/\baidmaNSWFunlock\b/g)?.length,1);
     assert.equal(JSON.parse(wire).input.aspect_ratio,"9:16");
     assert.equal(JSON.parse(wire).input.guidance_scale,2.2);
@@ -126,7 +126,7 @@ test("all three photo jobs reserve once, resume storage without another predicti
     assert.equal(input.megapixels,"1");
     assert.equal(input.go_fast,false);
     assert.equal(input.extra_lora,"https://huggingface.co/shahtab/FLUXNSFWunlock/resolve/main/aidmaNSFWunlock-FLUX-V0.2.safetensors");
-    assert.equal(input.extra_lora_scale,0.85);
+    assert.equal(input.extra_lora_scale,0.60);
     assert.equal(input.aspect_ratio,/bent over|all fours|prone/.test(request)?"3:4":"9:16");
     assert.match(input.prompt,/^ERIKAV2, a young woman/);
     assert.match(input.prompt,/visible pores, faint freckles, subtle under-eye creases, and wispy flyaway hair strands, zero beauty filter or airbrushing\.$/);

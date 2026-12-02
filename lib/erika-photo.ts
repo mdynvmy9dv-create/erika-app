@@ -64,7 +64,7 @@ export function detailAdapter(character:DetailCharacter,env:(key:string)=>string
   const globalUrl=env(key)?.trim();
   const url=env(local)?.trim() || globalUrl || defaultDetailUrl;
   const scale=adapterScale(env(local+"_SCALE")) ?? adapterScale(env(key+"_SCALE")) ??
-    (globalUrl && url===globalUrl && url!==defaultDetailUrl ? 0.55 : 0.85);
+    (globalUrl && url===globalUrl && url!==defaultDetailUrl ? 0.55 : 0.60);
   return {url,scale};
 }
 
