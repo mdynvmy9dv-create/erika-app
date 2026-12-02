@@ -1,3 +1,4 @@
+import * as imageProvider from "../supabase/functions/erika-life/image-provider.ts";
 import * as phonePhotography from "../lib/phone-photography.ts";
 import assert from "node:assert/strict";
 import {test} from "node:test";
@@ -64,6 +65,7 @@ test("proactive delivery retries without duplicate texts or photo predictions", 
  });
  const exports={};
  new Function("require","exports","Deno",code)(name=>{
+   if(name.includes("image-provider"))return imageProvider;
    if(name.includes("companion-storage"))return storage;
    if(name.includes("photo-download"))return {downloadPhoto:async()=>({bytes:new Uint8Array([137,80,78,71]),contentType:"image/png",extension:"png"})};
    if(name.includes("character-scene"))return {readErikaScene:async()=>({outfit:{occasion:"casual",description:"White tee"},environment:null})};
@@ -74,7 +76,7 @@ test("proactive delivery retries without duplicate texts or photo predictions", 
    if(name.includes("erika-photo"))return {erikaPhotoPrediction:prompt=>({input:{prompt}})};
    if(name.includes("push-endpoint"))return {validPushEndpoint};
    return {};
- },exports,{env:{get:name=>name==="SUPABASE_URL"?"https://test.invalid":"fixture"}});
+ },exports,{env:{get:name=>({SUPABASE_URL:"https://test.invalid",REPLICATE_API_TOKEN:"fixture",SUPABASE_SERVICE_ROLE_KEY:"fixture"})[name]}});
  await exports.deliverLife(day);
  assert.equal(state.photo_status,"pending");
  await exports.deliverLife(day);

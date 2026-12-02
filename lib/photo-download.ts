@@ -14,10 +14,11 @@ export function imageFormat(bytes: Uint8Array) {
   throw Error("The generated photo did not contain supported image bytes");
 }
 
-export async function downloadPhoto(source: string) {
+export async function downloadPhoto(source: string, provider: "replicate" | "fal" = "replicate") {
   const url = new URL(source);
+  const domain = provider === "fal" ? "fal.media" : "replicate.delivery";
   if (url.protocol !== "https:" || url.username || url.password || url.port ||
-      !(url.hostname === "replicate.delivery" || url.hostname.endsWith(".replicate.delivery"))) {
+      !(url.hostname === domain || url.hostname.endsWith("." + domain))) {
     throw Error("The photo provider returned an unexpected download URL");
   }
   // Some delivery objects use a generic binary content type.

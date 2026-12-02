@@ -1,0 +1,14 @@
+# Staging image provider
+
+Set these values in the Canadian staging project's Supabase Edge Function secrets. The erika-life worker reads them at runtime. Keep credentials and signed model URLs out of browser configuration, logs, and Git.
+
+| Setting | Value |
+| --- | --- |
+| IMAGE_PROVIDER | Defaults to replicate. Set to fal to route new requested and scheduled chat photos through fal-ai/flux-lora. |
+| FAL_KEY | Worker credential for fal queue submission, status and results. |
+| FAL_LORA_ERIKA_URL, FAL_LORA_BELLA_URL, FAL_LORA_MIA_URL | HTTPS model-weight URLs accessible to fal for each approved character identity. |
+| FAL_LORA_ERIKA_SCALE, FAL_LORA_BELLA_SCALE, FAL_LORA_MIA_SCALE | Optional numeric override per character. Defaults to the identity's configured lora_scale, then 1. |
+
+Configure credentials and all enabled characters' weights before opting in. The worker carries the composed prompt into a 576 × 1024 portrait and maps the staging identity's approved checker setting to fal. Existing Replicate credentials also support the photography studio's schema lookup. Replicate-specific model audits and portrait calibration keep their native transport.
+
+To roll back, set IMAGE_PROVIDER to replicate. Keep both provider credentials available until pending requests finish. The saved prediction ID selects the original queue for polling and storage retries. An uncertain submission stops without a second paid submission. Mocked verification requires no live keys.

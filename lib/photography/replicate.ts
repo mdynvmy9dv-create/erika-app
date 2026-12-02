@@ -14,13 +14,18 @@ export async function loadReplicateInputSchema(model:string,version:string,token
   return schema as ReplicateInputSchema;
 }
 
-export function replicatePhotoPayload(prepared:PreparedPhotograph,schema:ReplicateInputSchema,seed?:number) {
+export function composedPhotoPayload(prepared:PreparedPhotograph,seed?:number) {
   const {identity,scene,prompt}=prepared;
   const escape=(s:string)=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
   const clean=prompt.replace(new RegExp("(^|\\W)("+["ERIKAV2","ERIKAFINAL","MIAV1",identity.trigger].map(escape).join("|")+")(?=$|\\W)","gi"),"$1").trim();
   const input={...identity.parameters,...(seed!==undefined ? {seed} : {}),
     prompt:scene.subjects.length ? identity.trigger+", "+clean : clean};
-  for (const [key,value] of Object.entries(input)) {
+  return {version:identity.version,input};
+}
+
+export function replicatePhotoPayload(prepared:PreparedPhotograph,schema:ReplicateInputSchema,seed?:number) {
+  const payload=composedPhotoPayload(prepared,seed);
+  for (const [key,value] of Object.entries(payload.input)) {
     const field=schema[key];
     if (!field || (field.enum && !field.enum.includes(value)) ||
       (field.type==="integer" && !Number.isInteger(value)) ||
@@ -30,5 +35,5 @@ export function replicatePhotoPayload(prepared:PreparedPhotograph,schema:Replica
       (typeof value==="number" && ((field.minimum!==undefined && value<field.minimum) ||
         (field.maximum!==undefined && value>field.maximum)))) throw Error("Unsupported Replicate input: "+key);
   }
-  return {version:identity.version,input};
+  return payload;
 }

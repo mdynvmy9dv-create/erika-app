@@ -15,7 +15,8 @@ type Trace=RequestedPhoto & {
   request_text:string;
   capture_context:{request?:string;outfit?:string;location?:string;activity?:string}|null;
   submitted_input:{
-    version?:string;style?:string;plan?:unknown;
+    version?:string;style?:string;plan?:unknown;provider?:"fal";
+    falSettings?:{scale:number;image_size:{width:number;height:number};enable_safety_checker:boolean};
     input?:Record<string,unknown>;
     engine?:{revision?:number;profile?:string;structured?:unknown;fixture?:string;variant?:string};
     decision?:{source?:string;suggestion?:unknown};
@@ -70,10 +71,13 @@ export async function GET(request:Request) {
       const model=models.find(model=>model.available && model.character===row.thread && model.version===row.submitted_input?.version);
       const checker=model?.available ? model.checker : undefined;
       const submittedChecker=input?.disable_safety_checker;
-      const safetyChecker=!input ? "unknown" : checker?.supported!==true ? "unknown"
+      const fal=row.submitted_input?.provider==="fal";
+      const falSettings=row.submitted_input?.falSettings;
+      const safetyChecker=fal && falSettings ? (falSettings.enable_safety_checker ? "enabled" : "disabled") : !input ? "unknown" : checker?.supported!==true ? "unknown"
         : Object.hasOwn(input,"disable_safety_checker") ? submittedChecker===false ? "enabled" : submittedChecker===true ? "disabled" : "unknown"
         : checker.default;
       return {
+        provider:fal ? "fal.ai" : "Replicate",
         purpose:isPhotoAssessment(row.comparison_label) ? "assessment" : row.comparison_label ? "comparison" : row.origin,
         engineTrace:id && row.submitted_input?.engine ? {
           ...row.submitted_input.engine,originalRequest:row.request_text,finalPrompt:prompt,
@@ -91,7 +95,7 @@ export async function GET(request:Request) {
         interpretation:{source:row.submitted_input?.decision?.source,suggestion:parsePhotoPlan(row.submitted_input?.decision?.suggestion)},
         capturedScene:{location:!!row.capture_context?.location,outfit:!!row.capture_context?.outfit,activity:!!row.capture_context?.activity},
         promptLength:prompt.length || null,continuityOutfitIncluded:/\bWearing\s/.test(prompt),
-        parameters:photoParameters(input),
+        parameters:falSettings ? {lora_scale:falSettings.scale,aspect_ratio:falSettings.image_size.width+"×"+falSettings.image_size.height} : photoParameters(input),
       };
     })},{headers});
   } catch {

@@ -1,3 +1,4 @@
+import {imageProvider,falIdentity,falInput,submitFal,pollFal} from "./image-provider.ts";
 import {readErikaScene} from "../../../lib/character-scene.ts";
 import {planPhonePhoto} from "../../../lib/photo-planning.ts";
 import {phonePhotoPrompt} from "../../../lib/phone-photography.ts";
@@ -75,7 +76,10 @@ export async function pushInbox(now:Date) {
 }
 async function photo(day:string, state:State, settings:Settings, moment:string) {
   const token=Deno.env.get("REPLICATE_API_TOKEN");
-  if(!settings.photos || !token || !moment || ["done","failed","starting","saving"].includes(state.photo_status)) return false;
+  if(!settings.photos || !moment || ["done","failed","starting","saving"].includes(state.photo_status)) return false;
+  const read=(name:string)=>Deno.env.get(name);
+  const selected=imageProvider(read,state.prediction_id);
+  if (!(selected==="fal" ? read("FAL_KEY") : token)) return false;
   const headers={Authorization:"Bearer "+token,"Content-Type":"application/json"};
   if(state.photo_status==="none"){
     const weekday=new Date(day+"T12:00:00Z").getUTCDay();
@@ -84,6 +88,8 @@ async function photo(day:string, state:State, settings:Settings, moment:string) 
     if (outfit && ["swim", "lounge"].includes(outfit.occasion)) return false;
     if(!await claim(day,"photo_status","none",{photo_status:"starting"})) return false;
     try{
+      const config=await activePhotoConfig();
+      const identity=selected==="fal" ? falIdentity(read,"erika",config.parameters.lora_scale) : undefined;
       if(!await companionRpc<boolean>("erika_reserve_budget",{event_id:"photo:"+day,amount:settings.photo_reservation_cents})){
         await claim(day,"photo_status","starting",{photo_status:"failed"});
         return false;
@@ -91,7 +97,13 @@ async function photo(day:string, state:State, settings:Settings, moment:string) 
       const context={request:"",activity:moment,location:environment?.description ?? "",outfit:outfit?.description ?? ""};
       const [plan,style]=await Promise.all([planPhonePhoto("erika",context,"photo-direction:daily:"+day),activePhotoStyle()]);
       const prompt=phonePhotoPrompt(context,plan,style);
-      const started=await fetch(predictions,{method:"POST",headers:{...headers,"Cancel-After":"1m"},redirect:"error",signal:AbortSignal.timeout(15000),body:JSON.stringify(erikaPhotoPrediction(prompt, await activePhotoConfig(),true,plan.subject==="character"))});
+      const payload=erikaPhotoPrediction(prompt,config,true,plan.subject==="character");
+      if (identity) {
+        const id=await submitFal(falInput(payload.input.prompt,identity,config.parameters.disable_safety_checker===true));
+        await claim(day,"photo_status","starting",{photo_status:"pending",prediction_id:id});
+        return false;
+      }
+      const started=await fetch(predictions,{method:"POST",headers:{...headers,"Cancel-After":"1m"},redirect:"error",signal:AbortSignal.timeout(15000),body:JSON.stringify(payload)});
       if(!started.ok)throw Error("Photo prediction failed");
       const prediction=await started.json();
       if(typeof prediction.id!=="string")throw Error("Photo prediction ID missing");
@@ -104,8 +116,11 @@ async function photo(day:string, state:State, settings:Settings, moment:string) 
     }
   }
   if(state.photo_status!=="pending" || !state.prediction_id) return false;
-  const poll=await fetch(predictions+"/"+encodeURIComponent(state.prediction_id),{headers,redirect:"error",signal:AbortSignal.timeout(10000)});
-  if(!poll.ok) return false;
+  const poll=selected==="fal" ? await pollFal(state.prediction_id) : await fetch(predictions+"/"+encodeURIComponent(state.prediction_id),{headers,redirect:"error",signal:AbortSignal.timeout(10000)});
+  if(!poll.ok) {
+    if(selected==="fal" && poll.status===404) await claim(day,"photo_status","pending",{photo_status:"failed"});
+    return false;
+  }
   const prediction=await poll.json();
   if(["failed","canceled"].includes(prediction.status)){
     await claim(day,"photo_status","pending",{photo_status:"failed"});
@@ -114,7 +129,7 @@ async function photo(day:string, state:State, settings:Settings, moment:string) 
   if(prediction.status!=="succeeded" || !await claim(day,"photo_status","pending",{photo_status:"saving"})) return false;
   try {
     const output=Array.isArray(prediction.output)?prediction.output[0]:prediction.output;
-    const { bytes, contentType:type, extension } = await downloadPhoto(output);
+    const { bytes, contentType:type, extension } = await downloadPhoto(output,selected);
     const name="erika-life-"+day+"."+extension;
     const url=Deno.env.get("SUPABASE_URL"), key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const stored=await fetch(url+"/storage/v1/object/erika-photos/"+name,{
