@@ -245,3 +245,5 @@ Verification uses synthetic scenes, mock archive/worker transports and the full 
 Photo composer correction: garment extraction now tracks exclusion scope across coordinated items and distinguishes a subsequent positive clothing clause. A final-payload regression exercises excluded, included and mixed outfits. No image prediction is needed for these checks.
 
 Whole-outfit absences now explicitly override wardrobe fallback in both live image payload builders. Dry regressions distinguish this intent from colour names, negation, an outfit exception and an ordinary continuity photo.
+
+Mirror requests now preserve reflected viewpoint, explicit rear orientation and whole-outfit removal together. Regression exercises both final payloads for all three identity triggers.

@@ -93,3 +93,21 @@ test("whole-outfit absence survives both submit paths, while colour and exceptio
     }
   }
 });
+
+test("wardrobe override, reflected viewpoint and subject orientation coexist in both payloads",async()=>{
+  const {phonePhotoPrompt,resolvePhotoPlan}=await import("../lib/phone-photography.ts");
+  const {erikaPhotoPrediction}=await import("../lib/erika-photo.ts");
+  const moment={request:"Wearing no clothing standing in front of a mirror, showing your backside",location:"Bedroom",activity:"At home",outfit:"Slip and socks"};
+  for(const [character,trigger] of Object.entries(ids)) {
+    for(const [attire,pose] of [["no clothing","backside"],["no clothes","ass"]]) {
+      const shot={...moment,request:moment.request.replace("no clothing",attire).replace("backside",pose)};
+      const config=identity(trigger);
+      const plan=resolvePhotoPlan(character,shot);
+      for(const prompt of [replicatePhotoPayload(preparePhotograph(character,shot,config,scene),schema).input.prompt,
+          erikaPhotoPrediction(phonePhotoPrompt(shot,plan),config,true).input.prompt]) {
+        assert.match(prompt,/Mirror selfie/);assert.match(prompt,/rear-facing/);assert.match(prompt,/She is unclothed/);
+        assert.doesNotMatch(prompt,/slip|socks|purple coat|front-camera/i);
+      }
+    }
+  }
+});

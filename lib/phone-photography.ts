@@ -23,14 +23,14 @@ export const photographyHabits={
 export type Photographer=keyof typeof photographyHabits;
 
 function requestedCamera(request:string):CameraMode|undefined {
-  if (/\b(?:mirror\s+selfie|selfie in (?:the |a )?mirror)\b/i.test(request)) return "mirror";
+  if (/\b(?:mirror\s+selfie|in front of (?:the |a |your )?mirror|selfie in (?:the |a )?mirror)\b/i.test(request)) return "mirror";
   if (/\b(?:taken by (?:a|your) friend|friend took|ask .* to take)\b/i.test(request)) return "friend";
   if (/\bcandid\b/i.test(request)) return "candid";
   if (/\b(?:rear camera|back camera)\b/i.test(request)) return "rear";
   if (/\b(?:selfie|front camera)\b/i.test(request)) return "front";
 }
 const ownFace=/\b(?:your face|your portrait|face close.up|headshot)\b/i;
-const rearDetail=/\b(?:your (?:glutes|booty)|glute pose)\b/i;
+const rearDetail=/\b(?:your (?:glutes|booty|buttocks|butt|backside|ass)|glute pose)\b/i;
 
 function requestedPose(request:string):PhotoPose|undefined {
   if (/\b(?:three.quarter rear|three.quarter back)\b/i.test(request)) return "three-quarter rear";

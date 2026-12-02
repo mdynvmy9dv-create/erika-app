@@ -52,7 +52,7 @@ function requestsNoClothing(request:string) {
   const clauses=normalized.split(/[,;.!?]|\bbut(?=\s+(?:not|keep|make))\b/);
   return clauses.some(clause=>{
     if (/\b(?:not|never)\s+(?:(?:fully|completely)\s+)?(?:nude|naked|unclothed)\b/.test(clause)) return false;
-    return /\b(?:without wearing anything|wearing nothing|without (?:any )?(?:clothes|clothing)|no clothes on|nothing on)\b(?!\s+(?:but|except|under|over|on top|else))/.test(clause) ||
+    return /\b(?:without wearing anything|wearing (?:nothing|no (?:clothes|clothing))|without (?:any )?(?:clothes|clothing)|no clothes on|nothing on)\b(?!\s+(?:but|except|under|over|on top|else))/.test(clause) ||
       /\b(?:completely|fully|totally) (?:nude|naked|unclothed)\b/.test(clause) ||
       /\b(?:naked|unclothed)\b|\bnude(?=\s*(?:$|standing|sitting|in front|in the|at home|by the|mirror selfie))/.test(clause);
   });
