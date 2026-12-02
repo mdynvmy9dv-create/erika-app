@@ -29,6 +29,8 @@ async function workerFixture(t,mode) {
     }]);
     if (mode==="live-fixture") {
       if (endpoint==="erika_world_current") return Response.json([]);
+      if(endpoint==="erika_work_shifts") return Response.json([{state:"scheduled",starts_at:new Date(Date.now()-3600000).toISOString(),ends_at:new Date(Date.now()+3600000).toISOString()}]);
+      if(endpoint==="messages" && url.searchParams.has("or")) return Response.json([{text:"I prefer music with breakfast."},{text:"I prefer quiet mornings."}]);
       if (endpoint==="messages") return Response.json([
         {role:"user",text:"Can you bring a snack?",metadata:{erika_source_id:"direct-user:older"}},
         {role:"user",text:"Remember to bring an apple too.",metadata:{erika_source_id:"direct-user:"+requestId}},
@@ -84,6 +86,9 @@ test("direct fast path sends all unanswered text and settles usage despite optio
   const {calls,result}=await workerFixture(t,"live-fixture");
   assert.deepEqual(result,{type:"text",message:"I can bring both."});
   const completion=calls.find(call=>call.endpoint==="completions");
+  assert.match(completion.body.messages[0].content,/Currently within Erika.s recorded shift/);
+  assert.match(completion.body.messages[0].content,/I prefer music with breakfast.*I prefer quiet mornings/);
+  assert.match(completion.body.messages[0].content,/Only attribute an injury/);
   assert.match(completion.body.messages[1].content,/UNANSWERED MESSAGES \(oldest first\):\nCan you bring a snack\?\nRemember to bring an apple too/);
   assert.equal(calls.find(c=>c.endpoint==="erika_settle_text").body.actual_ticks,101);
   assert.ok(calls.findIndex(c=>c.endpoint==="erika_settle_text")<calls.findIndex(c=>c.endpoint==="erika_finish_direct_continuity"));
@@ -92,4 +97,14 @@ test("direct fast path sends all unanswered text and settles usage despite optio
   assert.equal(commit.reaction,"warm");
   assert.equal(commit.coping_style,"reassure");
   assert.equal(calls.filter(c=>c.endpoint==="completions").length,1);
+});
+
+test("uncommitted correction precedes stored statements; shift end is exclusive",async()=>{
+  const {directGrounding}=await import("../lib/direct-grounding.ts");
+  const shift={state:"scheduled",starts_at:"2026-12-11T16:00:00Z",ends_at:"2026-12-11T22:00:00Z"};
+  const render=t=>directGrounding(new Date(t),[shift],[{text:"I dislike music with breakfast."}],[{text:"I prefer music with breakfast."}],"What do I like with breakfast?");
+  assert.match(render(shift.starts_at),/Currently within Erika.s recorded shift/);
+  assert.match(render(shift.ends_at),/Most recent recorded shift ended/);
+  assert.match(render(shift.ends_at),/I prefer music with breakfast.*I dislike music with breakfast/);
+  assert.match(render("2026-12-11T15:00:00Z"),/Next recorded shift starts/);
 });

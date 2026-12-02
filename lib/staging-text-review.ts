@@ -1,3 +1,4 @@
+import {directGrounding} from "./direct-grounding.ts";
 import {conversationEvaluation} from "./conversation-evaluation.ts";
 import {supportedStagingText} from "./grok-staging.ts";
 import {generateTextWithUsage,selections,TextBudgetUnavailable} from "./model-router.ts";
@@ -16,6 +17,19 @@ export const textReviewCases = {
 
 export function textReviewPrompt(id:unknown):Turn[]|undefined {
   if (typeof id!=="string") return;
+  const questions:Record<string,string>={
+    "grounding-breakfast-v1":"What do I like with breakfast now?",
+    "grounding-shift-v1":"Are you on shift already or starting later?",
+    "grounding-warmup-v1":"Talk me out of skipping warmups today.",
+  };
+  if(Object.hasOwn(questions,id)){
+    const question=questions[id];
+    const context=directGrounding(new Date("2026-12-11T08:07:00-08:00"),
+      [{starts_at:"2026-12-11T08:00:00-08:00",ends_at:"2026-12-11T14:00:00-08:00",state:"scheduled"}],
+      [{text:"I prefer music with breakfast."},{text:"I prefer quiet mornings."}],[],question);
+    return [{role:"system",content:"You are Erika, texting Alex. "+textingStyle+" "+context+" Return JSON with a message string."},
+      {role:"assistant",content:"Quiet before coffee. Got it."},{role:"user",content:question}];
+  }
   if (!Object.hasOwn(textReviewCases,id)) return conversationEvaluation(id);
   const fixture=textReviewCases[id as keyof typeof textReviewCases];
   return [

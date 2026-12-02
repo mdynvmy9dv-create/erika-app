@@ -1,3 +1,4 @@
+import {directGrounding} from "../../../lib/direct-grounding.ts";
 import {generateTextWithUsage,selections,type Turn} from "../../../lib/model-router.ts";
 import {defaultProfile} from "../../../lib/companion-profile.ts";
 import {textingStyle,chatCharacterStyle} from "../../../lib/chat-style.ts";
@@ -125,9 +126,13 @@ export async function microBatch(start:number,history:string[]) {
       [{character_id:"erika" as const,source_type:"direct" as const,source_key:String(k),fingerprint:"recollection",recollection:s}]:[]).reverse();
     const memories=rankCharacterMemories(evidence,"erika",message,3);
     const scene=time<"08:00"?"before work":time<"14:00"?"on a cafe shift":"off shift";
+    const date=day===1?"2026-12-10":"2026-12-11";
+    const grounding=directGrounding(new Date(date+"T"+time+":00-08:00"),
+      [{state:"scheduled",starts_at:date+"T08:00:00-08:00",ends_at:date+"T14:00:00-08:00"}],
+      microMessages.slice(0,i).reverse().map(text=>({text})),[{text:message}],message);
     const turns:Turn[]=[{role:"system",content:[defaultProfile.identity,textingStyle,chatCharacterStyle.Erika,
       (day===1?"Thursday":"Friday")+" "+time+" in Portland, "+scene+". Text only. No photograph has been sent.",
-      "Relevant previous statements: "+JSON.stringify(memories)].join("\n")}];
+      "Relevant previous statements: "+JSON.stringify(memories),grounding].join("\n")}];
     for(let k=Math.max(0,i-10);k<i;k++)turns.push({role:"user",content:microMessages[k]},{role:"assistant",content:history[k]});
     turns.push({role:"user",content:message});
     try {

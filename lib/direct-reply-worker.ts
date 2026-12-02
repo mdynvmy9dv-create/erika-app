@@ -1,3 +1,4 @@
+import {readDirectGrounding} from "./direct-grounding.ts";
 import process from "node:process";
 import {directQueueEnabled} from "./direct-queue-policy.ts";
 import {formatMainTranscript,readMainTranscript} from "./main-conversation.ts";
@@ -64,7 +65,8 @@ export async function resolveDirectReply(requestId:string|null=null) {
     }
     const userText=latest.text;
     const isPlanOrRecall=/\b(?:plan|remember|promis\w*|yesterday|earlier|tomorrow|hike|calendar|cancel|reschedul\w*|wear|closet)\b/i.test(userText);
-    const [initialState, diaryRows, initialWardrobe, profile, life, imported, recollections, world, routes, transcript, continuity, spending, career] = await Promise.all([
+    const now=new Date();
+    const [initialState, diaryRows, initialWardrobe, profile, life, imported, recollections, world, routes, transcript, continuity, spending, career, grounding] = await Promise.all([
       loadState(),
       isPlanOrRecall ? optionalContext("diary",()=>loadDiary(8),[]) : [],
       loadWardrobe(),
@@ -78,6 +80,7 @@ export async function resolveDirectReply(requestId:string|null=null) {
       readContinuity("erika","private",userText),
       fictionalSpendingSignal("erika","private",userText),
       readCareerMilestone("erika","private"),
+      readDirectGrounding(now,unread,userText),
     ]);
     const diary=diaryRows.filter(entry=>displayableChatText(entry.summary.replace(/^She said: "/,"")));
     let state=initialState;
@@ -109,7 +112,7 @@ export async function resolveDirectReply(requestId:string|null=null) {
     const outfit = clothing || clothingLine(state);
 
     const conversationContext = formatMainTranscript(transcript.slice(-7),250).slice(-1500);
-    const now = new Date();
+
     const {day}=lifeWindow(now);
     const route=routes.direct;
     if (!supportedStagingText(route)) throw new TextBudgetUnavailable();
@@ -156,7 +159,7 @@ ${isPlanOrRecall ? formatWardrobe(wardrobe).slice(0,420) : ""}
 DIARY:
 ${formatDiary(diary).slice(0,500)}
 
-Current Portland time: ${new Intl.DateTimeFormat("en-US", {dateStyle:"full",timeStyle:"short",timeZone:"America/Los_Angeles"}).format(now)}.
+${grounding}
 ${planInstructions}
 Return JSON only:
 {"type":"text","message":"..."} or {"type":"silent","message":null} when an exchange naturally ends. If the message confirms or changes a plan, reply and include the applicable plan data.`,
