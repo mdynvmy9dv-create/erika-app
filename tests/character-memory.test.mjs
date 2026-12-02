@@ -38,3 +38,11 @@ test("specific private recall can retrieve evidence outside the recent window",a
   assert.match((await recallCharacter("erika","What was my favorite trail again?"))[0].recollection,/Wildwood/);
   assert.equal(paths.length,2);
 });
+
+test("a later explicit correction to the same topic wins recall even when older wording matches",()=>{
+  const row=(claim)=>({character_id:"erika",source_type:"direct",source_key:claim,
+    fingerprint:"explicit-fact",recollection:"Alex stated: "+claim+" (topic summary: breakfast music)."});
+  const ranked=rankCharacterMemories([row("I prefer silence now."),row("I prefer music.")],"erika","Remember my breakfast music?");
+  assert.equal(ranked.length,1);
+  assert.match(ranked[0].recollection,/silence now/);
+});
