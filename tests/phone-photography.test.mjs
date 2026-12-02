@@ -168,3 +168,11 @@ test("only a willing archive decision can attach the matching private image",asy
     keys.forEach((key,i)=>{if(old[i]===undefined) delete process.env[key];else process.env[key]=old[i];});
   }
 });
+
+test("fallback submission keeps exclusions even when the saved outfit includes both garments",()=>{
+  const shot={...moment,request:"Photo without wearing a shirt or bra",outfit:"White shirt and bra"};
+  const plan=resolvePhotoPlan("mia",shot);
+  const result=erikaPhotoPrediction(phonePhotoPrompt(shot,plan),undefined,true,true);
+  assert.match(result.input.prompt,/without shirt or bra/);
+  assert.doesNotMatch(result.input.prompt,/She wears|white shirt/i);
+});

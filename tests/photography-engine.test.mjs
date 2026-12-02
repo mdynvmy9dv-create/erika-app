@@ -58,3 +58,20 @@ test("profile override precedence preserves the approved model pin",()=>{
   assert.equal(payload.input.guidance_scale,4.5);
   assert.equal(baseline.parameters.guidance_scale,3.5);
 });
+
+test("final model input preserves coordinated exclusions and mixed outfit requests",()=>{
+  for(const [request,positive,negative] of [
+    ["Without wearing a shirt or bra",null,"shirt or bra"],
+    ["Wear a blue dress without a jacket","blue dress","jacket"],
+    ["No jacket or hoodie, wear a red shirt","red shirt","jacket or hoodie"],
+    ["Wear a shirt and bra","shirt and bra",null],
+  ]) {
+    const moment={request,location:"Apartment",activity:"At home",outfit:"Black jacket and hoodie"};
+    const prepared=preparePhotograph("mia",moment,identity("MIAV1"),scene);
+    const prompt=replicatePhotoPayload(prepared,schema).input.prompt;
+    if(positive) assert.ok(prompt.includes("She wears "+positive+"."));
+    else assert.doesNotMatch(prompt,/She wears/i);
+    if(negative) assert.ok(prompt.includes("She is without "+negative+"."));
+    else assert.doesNotMatch(prompt,/without/i);
+  }
+});
