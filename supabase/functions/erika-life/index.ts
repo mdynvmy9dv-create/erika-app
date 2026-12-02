@@ -1,3 +1,4 @@
+import {serveWeights} from "./erika-weights.ts";
 import {extractVisualSpec} from "../../../lib/photography/visual-spec.ts";
 import {resolveDirectReply} from "../../../lib/direct-reply-worker.ts";
 import {dryRunCameraFixture,isCameraFixture} from "../../../lib/photography/fixtures.ts";
@@ -23,6 +24,9 @@ import { checkGrokCredential,selections } from "../../../lib/model-router.ts";
 import { advanceLife } from "../../../lib/life-engine.ts";
 
 Deno.serve(async request => {
+  if (["GET","HEAD"].includes(request.method) && new URL(request.url).pathname.includes("/erika-life/weights/")) {
+    return serveWeights(request,Deno.env.get("SUPABASE_URL")?.replace(/\/$/,""));
+  }
   if (request.method !== "POST") return new Response(null, { status: 405 });
   const proof = request.headers.get("x-erika-scheduler") ?? "";
   if (!/^[a-f0-9]{64}$/.test(proof)) return new Response(null, { status: 401 });

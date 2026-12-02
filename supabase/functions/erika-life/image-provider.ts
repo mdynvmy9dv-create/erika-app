@@ -1,3 +1,5 @@
+import {companionDb} from "../../../lib/companion-storage.ts";
+import {weightUrl} from "./erika-weights.ts";
 const endpoint = "fal-ai/flux-lora";
 const stagingUrl = "https://mvkpgxqpcwsrdiqywohk.supabase.co";
 type Env = (name: string) => string | undefined;
@@ -9,6 +11,21 @@ export function imageProvider(read: Env, predictionId?: string | null, character
   if (selected === "replicate") return selected;
   if (selected === "fal" && read("SUPABASE_URL")?.replace(/\/$/, "") === stagingUrl) return selected;
   throw Error("Invalid staging image provider.");
+}
+
+// Explicit worker secrets take precedence. Existing prediction IDs always retain their queue.
+export async function pilotEnv(read: Env, character: string, predictionId?: string | null) {
+  if (predictionId || character !== "erika" || read("SUPABASE_URL")?.replace(/\/$/, "") !== stagingUrl) return read;
+  const explicit = read("IMAGE_PROVIDER_ERIKA")?.trim() || read("IMAGE_PROVIDER")?.trim();
+  if (explicit && (explicit !== "fal" || read("FAL_LORA_ERIKA_URL"))) return read;
+  const [pilot] = await companionDb<{archive_locator:string;enabled:boolean}[]>(
+    "erika_weight_pilot?id=eq.true&select=archive_locator,enabled");
+  if (!pilot?.enabled) return read;
+  return (name: string) => {
+    if (name === "IMAGE_PROVIDER_ERIKA") return explicit || "fal";
+    if (name === "FAL_LORA_ERIKA_URL") return read(name) || weightUrl(pilot.archive_locator);
+    return read(name);
+  };
 }
 
 export function falIdentity(read: Env, character: string, defaultScale: unknown) {

@@ -1,4 +1,4 @@
-import {imageProvider,falIdentity,falInput,submitFal,pollFal} from "./image-provider.ts";
+import {pilotEnv,imageProvider,falIdentity,falInput,submitFal,pollFal} from "./image-provider.ts";
 import {photoRoute,extractVisualSpec,composeFlux} from "../../../lib/photography/visual-spec.ts";
 import {resolvePhotoPlan} from "../../../lib/phone-photography.ts";
 import {applyProfileParameters,resolveProfile,selectPhotoProfile} from "../../../lib/photography/profiles.ts";
@@ -41,7 +41,7 @@ async function processJob(job:Job,now:Date) {
   let failure=job.prediction_id ? "storage" : "unavailable";
   try {
     const token=Deno.env.get("REPLICATE_API_TOKEN");
-    const read=(name:string)=>Deno.env.get(name);
+    const read=await pilotEnv((name:string)=>Deno.env.get(name),job.thread,job.prediction_id);
     const selected=imageProvider(read,job.prediction_id,job.thread);
     const credential=selected==="fal" ? read("FAL_KEY") : token;
     if (!credential || job.status==="starting" || now.getTime()-Date.parse(job.resumed_at ?? job.created_at)>20*60000) {

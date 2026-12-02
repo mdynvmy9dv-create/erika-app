@@ -16,3 +16,5 @@ To roll back, set IMAGE_PROVIDER to replicate. Keep both provider credentials av
 ## Erika-only trial
 
 Keep IMAGE_PROVIDER unset or set to replicate. Configure FAL_KEY and FAL_LORA_ERIKA_URL in staging, then set IMAGE_PROVIDER_ERIKA to fal. This applies to new requested and scheduled Erika jobs. Remove the override to end the trial. Pending jobs retain their original transport.
+
+The staging Erika pilot can stream the approved Replicate archive member through the worker's weights route. It forwards validated byte ranges against the pinned archive ETag and returns only the safetensors member. Treat its unlisted URL like the original download link. With both provider secrets unset, the service-only erika_weight_pilot row opts Erika into fal when enabled. Disable that row or set IMAGE_PROVIDER_ERIKA=replicate to stop new fal jobs. No credentials or archive download links belong in Git.
