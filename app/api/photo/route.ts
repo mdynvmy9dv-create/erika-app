@@ -1,5 +1,7 @@
-import {readErikaScene} from "@/lib/character-scene";
-import {activePhotoStyle} from "@/lib/photo-style-store";
+import {needsArchive} from "@/lib/photography/composer";
+import {resolveArchivedPhoto} from "@/lib/photography/archive";
+import {readCharacterSnapshot,readErikaScene} from "@/lib/character-scene";
+import {portlandTime} from "@/lib/life-schedule";
 import {phonePhotoPrompt,resolvePhotoPlan} from "@/lib/phone-photography";
 import {activeCharacterPhoto} from "@/lib/character-photo-identity";
 import {companionDb,companionRpc} from "@/lib/companion-storage";
@@ -165,24 +167,31 @@ export async function POST(request: Request) {
     if (character !== "erika" && character !== "bella" && character !== "mia") {
       return Response.json({error:"Only supported solo identities can be used here."},{status:400});
     }
-    if (character !== "erika") {
-      if (process.env.VERCEL_ENV !== "preview") return new Response(null,{status:404});
-      const id = body?.requestId;
-      if (typeof id !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id) ||
-        typeof rawPrompt !== "string" || !rawPrompt.trim() || rawPrompt.length>2000) {
-        return Response.json({error:"Use an explicit solo prompt and request ID."},{status:400});
+    if (process.env.VERCEL_ENV==="preview") {
+      const id=body?.requestId;
+      if (typeof id!=="string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))
+        return Response.json({error:"A photo request ID is required."},{status:400});
+      const requestText=body?.photoRequest ?? rawPrompt;
+      if (typeof requestText!=="string" || requestText.length>2000)
+        return Response.json({error:"Invalid photo request."},{status:400});
+      const snapshot=await readCharacterSnapshot(character);
+      const moment={hour:portlandTime(new Date()).hour,request:requestText,location:snapshot.location,activity:snapshot.activity,outfit:snapshot.clothing};
+      if(needsArchive(moment)) {
+        const archive=await resolveArchivedPhoto(character,id,moment);
+        return Response.json({...archive,imageUrl:archive.image,type:archive.image?"photo":"text"});
       }
-      const config = await activeCharacterPhoto(character);
-      if (!config) return Response.json({error:"The solo identity is unavailable."},{status:409});
-      const [settings] = await companionDb<{photo_reservation_cents:number}[]>("erika_delivery_settings?id=eq.1&select=photo_reservation_cents");
-      if (!settings || !await companionRpc<boolean>("erika_reserve_budget",{event_id:character+"-solo:"+id,amount:settings.photo_reservation_cents})) {
-        return Response.json({error:"This request was already used or the staging budget is exhausted."},{status:409});
-      }
-      const output = await generateCharacterPhoto(rawPrompt.trim(),config);
-      const stored = await saveImage(output);
-      return Response.json({type:"photo",character,image:stored.url,imageUrl:stored.url});
+      const config=await activeCharacterPhoto(character);
+      if (!config) return Response.json({error:"Photo identity unavailable."},{status:409});
+      const plan=resolvePhotoPlan(character,moment);
+      const composed=phonePhotoPrompt(moment,plan);
+      const [settings]=await companionDb<{photo_reservation_cents:number}[]>("erika_delivery_settings?id=eq.1&select=photo_reservation_cents");
+      if (!settings || !await companionRpc<boolean>("erika_reserve_budget",{event_id:character+"-solo:"+id,amount:settings.photo_reservation_cents}))
+        return Response.json({error:"Request already used or allowance exhausted."},{status:409});
+      const stored=await saveImage(await generateCharacterPhoto(composed,config,true,plan.subject==="character"));
+      if (character==="erika") await companionDb("erika_state?id=eq.1",{method:"PATCH",body:JSON.stringify({last_photo_url:stored.url})}).catch(()=>console.warn("Could not record the last delivered photo"));
+      return Response.json({type:"photo",character,image:stored.url,imageUrl:stored.url,...(character==="erika"?{metadata:{backend:"state",storageFile:stored.fileName}}:{})});
     }
-
+    if (character !== "erika") return new Response(null,{status:404});
     const state = await loadState();
     const {outfit,environment,activity,location}=await readErikaScene(new Date(),state);
     const prompt =
@@ -193,22 +202,7 @@ export async function POST(request: Request) {
         : currentPhotoScene(compilePhotoPromptFromState(state, outfit?.description, !outfit && !environment), outfit, environment);
 
     const config = await activePhotoConfig();
-    if (process.env.VERCEL_ENV === "preview") {
-      const id = body?.requestId;
-      if (typeof id !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)) {
-        return Response.json({error:"A photo request ID is required."},{status:400});
-      }
-      const [settings] = await companionDb<{photo_reservation_cents:number}[]>("erika_delivery_settings?id=eq.1&select=photo_reservation_cents");
-      if (!settings || !await companionRpc<boolean>("erika_reserve_budget",{event_id:"erika-solo:"+id,amount:settings.photo_reservation_cents})) {
-        return Response.json({error:"This request was already used or the staging budget is exhausted."},{status:409});
-      }
-    }
-    const usePhoneStyle=process.env.VERCEL_ENV==="preview" && (typeof body?.photoRequest==="string" || rawPrompt==="");
-    const finalMoment={request:typeof body?.photoRequest==="string" ? body.photoRequest.trim().slice(0,1600) : "",
-      activity,location:environment?.description ?? location,outfit:outfit?.description ?? ""};
-    const plan=resolvePhotoPlan("erika",finalMoment);
-    const imageUrl = await generateCharacterPhoto(usePhoneStyle ? phonePhotoPrompt(finalMoment,plan,await activePhotoStyle()) : prompt,
-      config,usePhoneStyle,!usePhoneStyle || plan.subject==="character");
+    const imageUrl=await generateCharacterPhoto(prompt,config);
     const stored = await saveImage(imageUrl);
     // Update delivery metadata without overwriting a newer scene or outfit.
     await companionDb("erika_state?id=eq.1",{method:"PATCH",

@@ -92,7 +92,8 @@ export default function Camera() {
             <img src={job.image_path+"?thumb=1"} alt="" loading="lazy" className="max-h-52 rounded-lg"/>
           </button>}
           <p>{job.request_text}</p>
-          {job.status!=="done" && <p role="status" className="text-sm text-[var(--hint)]">
+          {job.reply && <p>{job.reply}</p>}
+          {!job.reply && job.status!=="done" && <p role="status" className="text-sm text-[var(--hint)]">
             {job.status==="failed" ? job.failure_code==="budget" ? "The photo allowance has been reached." : "The photograph couldn’t be completed." :
               job.status==="pending" ? "Generating" : "Waiting to generate"}
           </p>}

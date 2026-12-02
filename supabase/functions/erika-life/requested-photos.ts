@@ -1,3 +1,4 @@
+import {needsArchive} from "../../../lib/photography/composer.ts";
 import {activeEngineRevision,previewPhotograph} from "../../../lib/photography/studio.ts";
 import {assessmentFilter,isPhotoAssessment,photoAssessmentLabel,photoAssessmentSeed} from "../../../lib/photo-assessment.ts";
 import {planPhonePhotoWithTrace} from "../../../lib/photo-planning.ts";
@@ -71,6 +72,11 @@ async function processJob(job:Job,now:Date) {
       if (job.comparison_label && (!assessment || prebuilt) && (!comparison || comparison.version!==config.version ||
         (comparison.input.disable_safety_checker===true && !approvedDisabledChecker) || comparison.input.num_outputs!==1)) {
         await settle({status:"failed",failure_code:"unavailable"});
+        return false;
+      }
+      if (!job.comparison_label && context && needsArchive(context)) {
+        // Historical queued jobs may predate routing at capture. Never reserve for an incompatible scene.
+        await settle({status:"failed",failure_code:"authorization"});
         return false;
       }
       const revision=staging && context && !job.comparison_label ? await activeEngineRevision() : undefined;

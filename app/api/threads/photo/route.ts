@@ -1,5 +1,8 @@
+import {portlandTime} from "@/lib/life-schedule";
+import {needsArchive} from "@/lib/photography/composer";
+import {resolveArchivedPhoto} from "@/lib/photography/archive";
 import {personalPhotoQuery} from "@/lib/photo-assessment";
-import {readErikaScene,readSocialScene} from "@/lib/character-scene";
+import {readCharacterSnapshot} from "@/lib/character-scene";
 import {phonePhotoPrompt,resolvePhotoPlan,type PhotoMoment} from "@/lib/phone-photography";
 import {looksLikePhotoRequest} from "@/lib/photo-request-intent";
 import {activeCharacterPhoto} from "@/lib/character-photo-identity";
@@ -33,18 +36,21 @@ export async function POST(request:Request) {
     if (previous) return previous.request_text===message ? Response.json(previous)
       : Response.json({error:"Photo request ID is already in use."},{status:409});
     if (!await activeCharacterPhoto(thread)) return Response.json({error:"This character’s photo model is unavailable."},{status:409});
-    let moment:PhotoMoment;
-    if (thread==="erika") {
-      const {clothing,location,environment,activity}=await readErikaScene(new Date());
-      moment={request:message,activity,location:environment ? environment.name+". "+environment.description : location,outfit:clothing};
+    const snapshot=await readCharacterSnapshot(thread);
+    const moment:PhotoMoment={request:message,hour:portlandTime(new Date()).hour,activity:snapshot.activity,location:snapshot.location,outfit:snapshot.clothing};
+    let disposition={},reply="";
+    let prompt="Saved photo lookup.";
+    if (needsArchive(moment)) {
+      const archive=await resolveArchivedPhoto(thread,id,moment);
+      disposition=archive.image ? {status:"done",image_path:archive.image,delivered_at:new Date().toISOString()} :
+        {status:"failed",failure_code:"authorization"};
+      reply=archive.reply;
     } else {
-      const context=await readSocialScene(thread==="bella" ? "Bella" : "Mia");
-      moment={request:message,activity:context.activity,location:context.environment?.description ?? context.location,outfit:context.outfit};
+      prompt=phonePhotoPrompt(moment,resolvePhotoPlan(thread,moment));
     }
-    const prompt=phonePhotoPrompt(moment,resolvePhotoPlan(thread,moment));
     const [row]=await companionDb<RequestedPhoto[]>(requestedPhotoTable+"?on_conflict=id&select="+requestedPhotoFields,{
       method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=representation"},
-      body:JSON.stringify({id,thread,request_text:message,prompt,capture_context:moment,...(camera ? {origin:"camera"} : {})}),
+      body:JSON.stringify({id,thread,request_text:message,prompt,capture_context:{...moment,...(reply ? {reply} : {})},...disposition,...(camera ? {origin:"camera"} : {})}),
     });
     if (row) return Response.json(row,{status:202});
     const [existing]=await companionDb<RequestedPhoto[]>(lookup);

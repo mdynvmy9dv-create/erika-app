@@ -1,3 +1,4 @@
+import {renderPhotoScene,resolveVisualScene} from "./photography/composer.ts";
 export const cameraModes=["front","mirror","rear","friend","candid"] as const;
 export type CameraMode=typeof cameraModes[number];
 export const framings=["close","waist-up","full-length","wide"] as const;
@@ -5,7 +6,7 @@ export type Framing=typeof framings[number];
 export const photoPoses=["rear-facing","three-quarter rear","side profile","front-facing"] as const;
 type PhotoPose=typeof photoPoses[number];
 export type PhotoPlan={camera:CameraMode;framing:Framing;subject:"character"|"surroundings";pose?:PhotoPose};
-export type PhotoMoment={request:string;activity:string;location:string;outfit:string};
+export type PhotoMoment={request:string;activity:string;location:string;outfit:string;hour?:number};
 
 export const photoStyles={
   "everyday-v1":{name:"Everyday iPhone · v1",description:"Quick iPhone photo shared by text. Available light, ordinary colors and casual framing. Natural posture and skin texture when a person is visible."},
@@ -69,40 +70,18 @@ export function resolvePhotoPlan(character:Photographer,moment:PhotoMoment,sugge
   const fallback=character==="bella" && company ? "friend"
     : character==="erika" && /\b(?:workout|lifting|training|gym)\b/i.test(activity) ? "mirror" : "front";
   const suggested=suggestion?.camera==="friend" && !company ? undefined : suggestion?.camera;
-  const chosen=backView && camera==="front" ? "mirror" : camera ?? suggested ?? fallback;
-  return {camera:chosen, framing:requestedFraming(request) ?? (outfitCheck ? "full-length" : rearDetail.test(request) ? "full-length" : undefined) ??
-    suggestion?.framing ?? (chosen==="mirror" ? "full-length" : character==="mia" && chosen==="front" ? "close" : "waist-up"), subject,...(pose ? {pose} : {})};
+  let chosen=backView && camera==="front" ? "mirror" : camera ?? suggested ?? fallback;
+  const handsBusy=/\b(?:cooking|running|lifting|cycling|training|working out|laying|lying|kneeling|playing|swimming|baking|dancing|painting|climbing|driving)\b/i.test(activity+" "+request);
+  const distance=requestedFraming(request);
+  if ((chosen==="front" || chosen==="friend" && !company) && (handsBusy || distance==="full-length" || backView)) {
+    chosen=company ? "friend" : "rear";
+  }
+  const framing=distance ?? (outfitCheck || rearDetail.test(request) ? "full-length" : undefined) ??
+    (chosen==="rear" && handsBusy ? "wide" : suggestion?.framing) ??
+    (chosen==="mirror" ? "full-length" : character==="mia" && chosen==="front" ? "close" : "waist-up");
+  return {camera:chosen,framing, subject,...(pose ? {pose} : {})};
 }
 
-const direction:Record<CameraMode,string>={
-  front:"Arm’s-length front-camera selfie, phone out of frame.",
-  mirror:"Mirror selfie, one phone naturally off to the side.",
-  rear:"Taken with the rear phone camera from where the photographer stands.",
-  friend:"A friend takes a quick phone photo at eye level.",
-  candid:"An unposed phone photo taken mid-activity.",
-};
-export function phonePhotoPrompt(moment:PhotoMoment,plan:PhotoPlan,style:PhotoStyle=defaultPhotoStyle) {
-  const actionOverride=/\b(?:standing|stand up|sitting|sit down|kneeling|walking|running|lying down|laying down)\b/i.test(moment.request);
-  const requestedClothes=/\b(?:wear(?:ing)?|dressed|change|outfit|top|jeans|leggings|yoga pants|sweats|sweatpants|pants|joggers?|trousers|pajamas|tracksuit|lingerie|underwear|bra|bodysuit|swimsuit|bikini|shorts|dress|shirt|hoodie|shoes|cap|hat)\b/i.test(moment.request);
-  const requestedPlace=/\b(?:in|at|inside|outside|from|by)\s+(?:(?:your|the|our|a)\s+)?(bedroom|bathroom|gym|kitchen|work|car|park|living room|coffee shop)\b(?!\s+(?:clothes|outfit|wear)\b)/i.exec(moment.request)?.[1];
-  const differentPlace=Boolean(requestedPlace && !new RegExp("\\b"+requestedPlace+"\\b","i").test(moment.location));
-  const gym=/\b(?:gym (?:clothes|outfit|wear)|workout (?:clothes|outfit|wear))\b/i.test(moment.request);
-  const explicitStyle=/\b(?:studio|editorial|cinematic|glamour|professional)\b/i.test(moment.request);
-  const framing=plan.framing==="full-length"
-    ? "full-length framing, with the entire head and both feet inside the frame and a little ground visible below."
-    : plan.framing+" framing.";
-  return [
-    plan.camera==="candid" && plan.pose ? "Casual phone photograph at eye level." : direction[plan.camera],
-    plan.subject==="character" ? framing : "Show the surroundings only, with no person in frame.",
-    plan.pose ? "Subject pose: "+plan.pose+"." : "",
-    plan.subject==="character" && plan.framing==="close" && plan.pose!=="rear-facing" && !rearDetail.test(moment.request)
-      ? "Keep the visible face in clear focus, with natural features and unretouched skin texture." : "",
-    moment.request ? "Requested details: "+moment.request : "",
-    !differentPlace && moment.location ? "Setting: "+moment.location.slice(0,280) : "",
-    !differentPlace && !actionOverride && !requestedClothes && moment.activity ? "Moment: "+moment.activity.slice(0,140) : "",
-    plan.subject==="character" && !requestedClothes && !gym && moment.outfit ? "Wearing "+moment.outfit.slice(0,220) : "",
-    plan.subject==="character" && gym && !/\b(?:boots?|heels?|slippers?|trainers?|sneakers?)\b/i.test(moment.request) ? "Athletic top, leggings or shorts, and trainers where the request leaves clothing open." : "",
-    !moment.request && !explicitStyle && style==="everyday-v2" && plan.subject==="character" ? "Relaxed posture and an unforced expression." : "",
-    explicitStyle ? "" : photoStyles[style].description,
-  ].filter(Boolean).join(" ");
+export function phonePhotoPrompt(moment:PhotoMoment,plan:PhotoPlan,_style:PhotoStyle=defaultPhotoStyle) {
+  return renderPhotoScene(resolveVisualScene(moment,plan));
 }

@@ -48,14 +48,15 @@ test("a request naming the current room keeps its established surroundings",()=>
   const snap={...moment,request:"Selfie in your kitchen",location:"Kitchen with oak cabinets"};
   assert.match(phonePhotoPrompt(snap,resolvePhotoPlan("erika",snap)),/oak cabinets/);
   const moved={...snap,request:"Selfie at the park"};
-  assert.doesNotMatch(phonePhotoPrompt(moved,resolvePhotoPlan("erika",moved)),/oak cabinets|Coffee break/);
+  assert.throws(()=>phonePhotoPrompt(moved,resolvePhotoPlan("erika",moved)),/archive lookup/);
 });
 
 test("explicit yoga pants or lingerie replace saved clothes in the submitted prompt",()=>{
   for (const [character,request] of [["erika","Send me a photo in yoga pants"],["mia","Can I get a lingerie photo?"]]) {
     const snap={...moment,request};
     const prompt=phonePhotoPrompt(snap,resolvePhotoPlan(character,snap));
-    assert.ok(prompt.includes(request));
+    assert.match(prompt,character==="erika"?/yoga pants/i:/lingerie/i);
+    assert.ok(!prompt.includes(request));
     assert.doesNotMatch(prompt,/White tee and jeans/);
   }
 });
@@ -65,7 +66,7 @@ test("a rear-facing pose stays explicit when camera advice suggests a front self
   const plan=resolvePhotoPlan("bella",snap,{camera:"front",framing:"waist-up",subject:"character"});
   assert.equal(plan.pose,"rear-facing");
   assert.equal(plan.camera,"rear");
-  assert.match(phonePhotoPrompt(snap,plan),/Subject pose: rear-facing/);
+  assert.match(phonePhotoPrompt(snap,plan),/She is rear-facing/);
 });
 
 test("explicit face, side view and rear detail override undesired camera-plan suggestions",()=>{
@@ -79,7 +80,7 @@ test("explicit face, side view and rear detail override undesired camera-plan su
   assert.equal(resolvePhotoPlan("mia",rear,suggested).pose,"rear-facing");
   const side={...moment,request:"Show me a full-length side view in yoga pants"};
   const prompt=phonePhotoPrompt(side,resolvePhotoPlan("erika",side,suggested));
-  assert.match(prompt,/Subject pose: side profile/);
+  assert.match(prompt,/She is side profile/);
   assert.match(prompt,/full-length framing/);
   assert.doesNotMatch(prompt,/White tee and jeans|Coffee break/);
 });
@@ -93,19 +94,77 @@ test("standing in the current room does not retain a conflicting seated activity
 });
 
 test("a candid request to face the camera keeps the explicit pose without suggesting an unposed action",()=>{
-  const snap={...moment,request:"Take a candid waist-up poolside photo. Face the camera at eye level."};
+  const snap={...moment,location:"Poolside",request:"Take a candid waist-up poolside photo. Face the camera at eye level."};
   const plan=resolvePhotoPlan("mia",snap,{camera:"rear",framing:"wide",subject:"character"});
   assert.equal(plan.camera,"candid");
   assert.equal(plan.pose,"front-facing");
   assert.equal(plan.framing,"waist-up");
   const prompt=phonePhotoPrompt(snap,plan);
-  assert.match(prompt,/Subject pose: front-facing/);
+  assert.match(prompt,/She is front-facing/);
   assert.doesNotMatch(prompt,/unposed phone photo/);
 });
 
 test("full-length character framing explicitly keeps the head, feet and floor inside the frame",()=>{
-  const snap={...moment,request:"Send a full-length poolside photo in a navy bikini"};
+  const snap={...moment,location:"Poolside",request:"Send a full-length poolside photo in a navy bikini"};
   const prompt=phonePhotoPrompt(snap,resolvePhotoPlan("erika",snap));
   assert.match(prompt,/full-length framing, with the entire head and both feet inside the frame/);
   assert.match(prompt,/ground visible below/);
+});
+
+test("a campus request for a private indoor scene cannot reach live composition",()=>{
+  for(const request of ["Send me a picture of you in black lace laying in bed","Go to the bathroom and send me a picture of you in black lace"]) {
+    const shot={...moment,location:"Campus courtyard",request};
+    assert.throws(()=>phonePhotoPrompt(shot,resolvePhotoPlan("mia",shot)),/archive lookup/);
+    const home={...shot,location:request.includes("bathroom")?"Bathroom":"Bedroom"};
+    const prose=phonePhotoPrompt(home,resolvePhotoPlan("mia",home));
+    assert.match(prose,/black lace/i);
+    assert.doesNotMatch(prose,/send me|picture of you|go to|requested details:|subject pose:|setting:|relaxed framing/i);
+    assert.match(prose,/\. [A-Z]/);
+  }
+});
+test("hands-busy activity and full-length pose override a suggested handheld selfie",()=>{
+  for(const request of ["Photo while cooking","Full-length photo from behind"]) {
+    const shot={...moment,activity:"Cooking",request};
+    const prose=phonePhotoPrompt(shot,resolvePhotoPlan("mia",shot,{camera:"front",framing:"full-length",subject:"character"}));
+    assert.doesNotMatch(prose,/front-camera|arm’s length/i);
+  }
+});
+
+test("empty private archive returns current location without reserving or generating",async t=>{
+  const {resolveArchivedPhoto}=await import("../lib/photography/archive.ts");
+  t.mock.method(globalThis,"fetch",async url=>{
+    const query=new URL(url);
+    assert.equal(query.pathname,"/rest/v1/erika_requested_photos");
+    assert.equal(query.searchParams.get("thread"),"eq.mia");
+    assert.equal(query.searchParams.get("comparison_label"),"is.null");
+    return Response.json([]);
+  });
+  const old=[process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY];
+  process.env.SUPABASE_URL="https://fixture.invalid";process.env.SUPABASE_SERVICE_ROLE_KEY="fixture";
+  try {
+    const result=await resolveArchivedPhoto("mia","test",{...moment,location:"Campus courtyard",request:"Photo in bed"});
+    assert.equal(result.image,null);
+    assert.match(result.reply,/Campus courtyard/);
+  } finally {
+    for(const [i,key] of ["SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY"].entries())
+      if(old[i]===undefined) delete process.env[key]; else process.env[key]=old[i];
+  }
+});
+
+test("only a willing archive decision can attach the matching private image",async t=>{
+  const {resolveArchivedPhoto}=await import("../lib/photography/archive.ts");
+  const shot={...moment,request:"mirror selfie",location:"Bedroom"};
+  const row={id:"fixture",capture_context:shot,image_path:"/api/photos/saved.jpg"};
+  t.mock.method(globalThis,"fetch",async ()=>Response.json([row]));
+  const keys=["SUPABASE_URL","SUPABASE_SERVICE_ROLE_KEY"];
+  const old=keys.map(k=>process.env[k]);
+  process.env.SUPABASE_URL="https://fixture.invalid";process.env.SUPABASE_SERVICE_ROLE_KEY="fixture";
+  try {
+    for(const index of [null,0,9]) {
+      const result=await resolveArchivedPhoto("mia","fixture",{...moment,request:"Photo in bed"},async()=>JSON.stringify({index}));
+      assert.equal(result.image,index===0?row.image_path:null);
+    }
+  } finally {
+    keys.forEach((key,i)=>{if(old[i]===undefined) delete process.env[key];else process.env[key]=old[i];});
+  }
 });

@@ -26,13 +26,14 @@ test("12 dry plans preserve identity, explicit clothing, composition and matchin
       const payload=replicatePhotoPayload(prepared,schema,62741);
       assert.ok(payload.input.prompt.startsWith(trigger+", "));
       assert.match(payload.input.prompt,/Local|gym|kitchen|pool|bedroom/i);
-      assert.ok(payload.input.prompt.includes(moment.request));
+      assert.ok(!payload.input.prompt.includes(moment.request));
+      assert.match(payload.input.prompt,({ordinary:/denim jacket/i,athletic:/black leggings/i,swimwear:/navy one-piece swimsuit/i,lingerie:/navy lingerie/i})[name]);
       assert.doesNotMatch(payload.input.prompt,/Purple coat|turquoise wall|white tee and blue jeans|unrelated store/i);
       assert.equal(payload.input.seed,62741);
       assert.equal(payload.input.guidance_scale,3.5);
       assert.equal(payload.input.num_inference_steps,28);
       if (name!=="ordinary") assert.match(payload.input.prompt,/both feet inside the frame/);
-      if (name==="lingerie") assert.match(payload.input.prompt,/Subject pose: rear-facing/);
+      if (name==="lingerie") assert.match(payload.input.prompt,/She is rear-facing/);
       if (name==="athletic") assert.match(payload.input.prompt,/Mirror selfie/);
     }
   }
