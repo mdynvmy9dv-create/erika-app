@@ -62,6 +62,8 @@ test("proactive delivery retries without duplicate texts or photo predictions", 
    if(path.includes("/storage/v1/object/"))return new Response(null,{status:201});
    throw Error(path);
  });
+ const visualSpec=await import("../lib/photography/visual-spec.ts");
+ const photoBuilder=await import("../lib/erika-photo.ts");
  const exports={};
  new Function("require","exports","Deno",code)(name=>{
    if(name.includes("companion-storage"))return storage;
@@ -70,8 +72,9 @@ test("proactive delivery retries without duplicate texts or photo predictions", 
    if(name.includes("phone-photography"))return phonePhotography;
    if(name.includes("photo-planning"))return {planPhonePhoto:async (character,moment)=>phonePhotography.resolvePhotoPlan(character,moment)};
    if(name.includes("photo-style-store"))return {activePhotoStyle:async()=>"everyday-v2"};
-   if(name.includes("photo-model-config"))return {activePhotoConfig:async()=>({})};
-   if(name.includes("erika-photo"))return {erikaPhotoPrediction:prompt=>({input:{prompt}})};
+   if(name.includes("photo-model-config"))return {activePhotoConfig:async()=>photoBuilder.originalPhotoConfig};
+   if(name.includes("visual-spec"))return visualSpec;
+   if(name.includes("erika-photo"))return photoBuilder;
    if(name.includes("push-endpoint"))return {validPushEndpoint};
    return {};
  },exports,{env:{get:name=>name==="SUPABASE_URL"?"https://test.invalid":"fixture"}});

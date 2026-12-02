@@ -1,3 +1,4 @@
+import {composeFlux,fallbackSpec} from "../../../lib/photography/visual-spec.ts";
 import {readErikaScene} from "../../../lib/character-scene.ts";
 import {planPhonePhoto} from "../../../lib/photo-planning.ts";
 import {phonePhotoPrompt} from "../../../lib/phone-photography.ts";
@@ -90,9 +91,11 @@ async function photo(day:string, state:State, settings:Settings, moment:string) 
       }
       const context={request:"",activity:moment,location:environment?.description ?? "",outfit:outfit?.description ?? ""};
       const [plan,style]=await Promise.all([planPhonePhoto("erika",context,"photo-direction:daily:"+day),activePhotoStyle()]);
-      const prompt=phonePhotoPrompt(context,plan,style);
-      const composed=erikaPhotoPrediction(prompt,await activePhotoConfig(),true,plan.subject==="character");
-      const payload=Deno.env.get("SUPABASE_URL")?.replace(/\/$/,"")==="https://mvkpgxqpcwsrdiqywohk.supabase.co" ? crispReplicatePayload(composed,Deno.env.get("REPLICATE_DETAIL_EXTRA_LORA")) : composed;
+      const config=await activePhotoConfig();
+      const visual=plan.subject==="character" ? fallbackSpec("erika",context) : undefined;
+      const prompt=visual ? composeFlux(config.trigger,visual) : phonePhotoPrompt(context,plan,style);
+      const composed=erikaPhotoPrediction(prompt,config,true,!!visual);
+      const payload=crispReplicatePayload(composed,Deno.env.get("REPLICATE_DETAIL_EXTRA_LORA"),visual?.camera_mode);
       const started=await fetch(predictions,{method:"POST",headers:{...headers,"Cancel-After":"1m"},redirect:"error",signal:AbortSignal.timeout(15000),body:JSON.stringify(payload)});
       if(!started.ok)throw Error("Photo prediction failed");
       const prediction=await started.json();

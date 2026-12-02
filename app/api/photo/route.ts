@@ -1,3 +1,4 @@
+import {crispReplicatePayload} from "@/lib/erika-photo";
 import {photoRoute,extractVisualSpec,composeFlux} from "@/lib/photography/visual-spec";
 import {readCharacterSnapshot,readErikaScene} from "@/lib/character-scene";
 import {portlandTime} from "@/lib/life-schedule";
@@ -70,14 +71,14 @@ async function waitForPrediction(prediction: Prediction) {
   return current;
 }
 
-async function generateCharacterPhoto(prompt:string, config:PhotoConfig, composed=false, includesCharacter=true) {
+async function generateCharacterPhoto(prompt:string, config:PhotoConfig, composed=false, includesCharacter=true,cameraMode?:string) {
   const response = await fetch(PREDICTIONS_URL, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${REPLICATE_API_TOKEN}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify(erikaPhotoPrediction(prompt, config,composed,includesCharacter)),
+    body: JSON.stringify(crispReplicatePayload(erikaPhotoPrediction(prompt,config,composed,includesCharacter),process.env.REPLICATE_DETAIL_EXTRA_LORA,cameraMode)),
   });
 
   if (!response.ok) {
@@ -179,12 +180,12 @@ export async function POST(request: Request) {
       const config=await activeCharacterPhoto(character);
       if (!config) return Response.json({error:"Photo identity unavailable."},{status:409});
       const plan=resolvePhotoPlan(character,route.target);
-      const composed=plan.subject==="surroundings" ? phonePhotoPrompt(route.target,plan) :
-        composeFlux(config.trigger,await extractVisualSpec(character,route.target,"photo-direction:"+id));
+      const visual=plan.subject==="character" ? await extractVisualSpec(character,route.target,"photo-direction:"+id) : undefined;
+      const composed=visual ? composeFlux(config.trigger,visual) : phonePhotoPrompt(route.target,plan);
       const [settings]=await companionDb<{photo_reservation_cents:number}[]>("erika_delivery_settings?id=eq.1&select=photo_reservation_cents");
       if (!settings || !await companionRpc<boolean>("erika_reserve_budget",{event_id:character+"-solo:"+id,amount:settings.photo_reservation_cents}))
         return Response.json({error:"Request already used or allowance exhausted."},{status:409});
-      const stored=await saveImage(await generateCharacterPhoto(composed,config,true,plan.subject==="character"));
+      const stored=await saveImage(await generateCharacterPhoto(composed,config,true,!!visual,visual?.camera_mode));
       if (character==="erika") await companionDb("erika_state?id=eq.1",{method:"PATCH",body:JSON.stringify({last_photo_url:stored.url})}).catch(()=>console.warn("Could not record the last delivered photo"));
       return Response.json({type:"photo",character,reply:route.reply,image:stored.url,imageUrl:stored.url,...(character==="erika"?{metadata:{backend:"state",storageFile:stored.fileName}}:{})});
     }

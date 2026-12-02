@@ -65,6 +65,8 @@ test("all three photo jobs reserve once, resume storage without another predicti
     reset(thread);
     await drainRequestedPhotos(now);
     assert.equal(current.status,"pending");
+    assert.equal(JSON.parse(wire).input.extra_lora_scale,0.55);
+    assert.equal(JSON.parse(wire).input.guidance_scale,2.2);
     await drainRequestedPhotos(now);
     assert.equal(current.status,"done");
     assert.deepEqual(current.submitted_input.providerResult,{status:"succeeded",version:config.version,seconds:2.5});
@@ -96,10 +98,11 @@ test("all three photo jobs reserve once, resume storage without another predicti
   await drainRequestedPhotos(now);
   assert.deepEqual([current.status,reservations,submissions,uploads],["done",1,1,1]);
 
-  env.SUPABASE_URL="https://mvkpgxqpcwsrdiqywohk.supabase.co";
+  
   Object.assign(config,{model:"mdynvmy9dv-create/appone",version:"2e2bb88657f2b36356fe90276ba5094045abc973845231abb73b23660b8ff11a",
     trigger:"ERIKAV2",parameters:{aspect_ratio:"9:16",num_outputs:1,disable_safety_checker:true,go_fast:false,lora_scale:1,guidance_scale:3.5,num_inference_steps:28}});
   for (const [request,location,expected] of [
+    ["Send me a front-camera selfie","Bedroom",/^ERIKAV2, a young woman in a close-up front-camera iPhone selfie from arm's length, phone out of frame/],
     ["bent over naked","Bedroom",/both palms braced flat against the mattress edge/],
     ["Send me a picture of your bare breasts","Bedroom",/topless with bare breasts/],
     ["on all fours in jeans","Bedroom",/jeans/],
@@ -116,16 +119,18 @@ test("all three photo jobs reserve once, resume storage without another predicti
     assert.equal(input.output_format,"png");
     assert.equal(input.num_inference_steps,36);
     assert.equal(input.guidance_scale,2.2);
-    assert.equal(input.lora_scale,request.includes("breasts") ? 0.85 : 0.8);
+    assert.equal(input.lora_scale,/selfie|breasts/.test(request) ? 0.85 : 0.8);
     assert.equal(input.megapixels,"1");
     assert.equal(input.go_fast,false);
     assert.equal(input.extra_lora,"https://huggingface.co/XLabs-AI/flux-RealismLora/resolve/main/lora.safetensors");
     assert.equal(input.extra_lora_scale,0.55);
     assert.equal(input.aspect_ratio,/bent over|all fours|prone/.test(request)?"3:4":"9:16");
     assert.match(input.prompt,/^ERIKAV2, a young woman/);
-    if(!request.includes("breasts")) assert.doesNotMatch(input.prompt,/\bstands?\b|\bstanding\b/i);
+    assert.match(input.prompt,/visible pores, faint freckles, subtle under-eye creases, and wispy flyaway hair strands, zero beauty filter or airbrushing\.$/);
+    if(request.includes("selfie")) assert.match(input.prompt,/cotton tee and jeans/);
+    if(!/selfie|breasts/.test(request)) assert.doesNotMatch(input.prompt,/\bstands?\b|\bstanding\b/i);
     if(request.includes("jeans") || request.includes("not naked")) assert.doesNotMatch(input.prompt,/completely naked|bare buttocks/);
     if(location==="Campus Courtyard") assert.doesNotMatch(input.prompt,/courtyard/i);
-    if(request==="bent over naked" && process.env.PRINT_SHARPNESS_FIXTURE==="1") console.log("REPLICATE_WIRE",wire);
+    if((request==="bent over naked" || request.includes("selfie")) && process.env.PRINT_SHARPNESS_FIXTURE==="1") console.log("REPLICATE_WIRE",wire);
   }
 });

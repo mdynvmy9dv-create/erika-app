@@ -67,6 +67,7 @@ export function enforceRequestedFigure(m:PhotoMoment,draft:VisualSpec):VisualSpe
     if(spec.framing!=="full_length") spec.framing="three_quarter_thighs_up";
     pose=bed?"She lies back reclined across the rumpled bed pillows and sheets":"She reclines on her back";
   }
+  if (!pose && /\b(seated|sitting|sit down)\b/.test(request)) pose="She sits comfortably with her shoulders relaxed";
   if (pose) spec.pose_and_expression=pose;
   const lowerFocus=/\b(ass|booty|butt|buttocks)\b/.test(request);
   if (lowerFocus && !pose && !front) {
@@ -108,12 +109,12 @@ export function fallbackSpec(character:Photographer,m:PhotoMoment):VisualSpec {
   if ((rear||over) && (noClothing||/take off your top|topless/i.test(r))) attire="Her bare back and shoulders face the lens"+(noClothing?", with her bare waist, buttocks and legs visible":"");
   if ((rear||over) && /cleavage|breasts?|chest|neckline/i.test(attire)) attire="Only the rear silhouette and the back of her outfit are visible";
   const pose=prone?"She lies on her stomach on the bed":lying?"She rests on the bed":active?(/^\w+ing\b/i.test(m.activity)?"She is "+m.activity[0].toLowerCase()+m.activity.slice(1):"She continues her activity with both hands occupied"): "She stands comfortably";
-  const lighting=outdoor?(m.hour!==undefined && (m.hour<7||m.hour>=18)?"available evening light":"natural daylight"):(m.hour!==undefined && (m.hour<7||m.hour>=18)?"directional interior lamplight":"directional room light");
+  const lighting=outdoor?(m.hour!==undefined && (m.hour<7||m.hour>=18)?"available outdoor evening light":"natural outdoor daylight"):(m.hour!==undefined && (m.hour<7||m.hour>=18)?"directional interior lamplight":"directional room light");
   const room=/bedroom/i.test(m.location)?"bedroom with rumpled white sheets, a wooden headboard and warm bedside lamplight":/bathroom/i.test(m.location)?"bathroom with a tiled vanity and warm mirror lights":"";
   return enforceRequestedFigure(m,{camera_mode,orientation,framing,pose_and_expression:pose+(over?", looking back over her shoulder":rear?", with her back toward the camera":", her expression relaxed"),
     attire_and_anatomy:attire,environment_and_lighting:room?"She is in a "+room:"The scene is set in "+(/^(bedroom|kitchen|bathroom)$/i.test(m.location)?"the "+m.location.toLowerCase():m.location)+", with "+lighting});
 }
-const cameraText={waist_height_timer:"A waist-height timer captures the pose from four feet away, phone out of frame",mattress_level_timer:"A low surface-level timer keeps the phone out of frame",pillow_height_timer:"A low timer at pillow height keeps the phone out of frame",knee_height_timer:"A knee-height timer keeps the phone out of frame",counter_or_bedside_eye_level:"An eye-level timer shot keeps the phone out of frame",front_close_selfie:"The front-camera viewpoint keeps the phone out of frame",mirror_reflection:"The mirror reflects her and the phone held to one side",
+const cameraText={waist_height_timer:"A waist-height timer captures the pose from four feet away, phone out of frame",mattress_level_timer:"A low surface-level timer keeps the phone out of frame",pillow_height_timer:"A low timer at pillow height keeps the phone out of frame",knee_height_timer:"A knee-height timer keeps the phone out of frame",counter_or_bedside_eye_level:"An eye-level timer shot keeps the phone out of frame",front_close_selfie:"The front-camera viewpoint keeps the phone out of frame",mirror_reflection:"The mirror catches her reflection with the phone held outside the crop",
   propped_timer_candid:"A counter-level timer captures the scene",third_person_candid:"A handheld phone captures the activity from a nearby viewpoint"};
 const frameText={close_portrait:"a close portrait",medium_waist_up:"a waist-up composition",three_quarter_thighs_up:"a composition from her thighs upward",full_length:"a full-length view with space beneath her feet"};
 export function composeFlux(trigger:string,s:VisualSpec) {
@@ -126,10 +127,18 @@ export function composeFlux(trigger:string,s:VisualSpec) {
   const frame=s.framing==="full_length"?"full-length framing":frameText[s.framing];
   const posture=s.pose_and_expression.replace(/^She is /,"").replace(/^She lies /,"lying ").replace(/^She /,"she ");
   const dynamic=["waist_height_timer","mattress_level_timer","knee_height_timer","pillow_height_timer"].includes(s.camera_mode);
-  const opening=dynamic ? trigger+", a young woman "+posture : trigger+", a young woman";
-  const lighting=bed?"uneven indoor bedroom lighting":"available directional light";
-  return [opening,camera+" in "+frame,...(dynamic?[]:[s.pose_and_expression]),s.attire_and_anatomy,s.environment_and_lighting,
-    "Raw unedited iPhone photo, slight natural sensor grain, "+lighting+", unretouched natural skin texture with subtle natural blemishes and skin creases, zero beauty filter or airbrushing"]
+  const selfie=s.camera_mode==="front_close_selfie";
+  const outdoor=/\b(outdoors?|park|trail|courtyard|street|beach|daylight outdoors)\b/i.test(s.environment_and_lighting);
+  const lighting=outdoor?"uneven natural outdoor light":"uneven indoor room light";
+  const portrait=selfie || (!dynamic && !rear && s.orientation==="front_facing");
+  const shadows=portrait?"Light from one side casts gentle natural shadows across her face and collarbone":"Light from one side casts gentle shadows across the scene";
+  const opening=trigger+", a young woman ";
+  const device=camera.includes("phone out of frame")?"":", phone out of frame";
+  const viewpoint=selfie?"in a close-up front-camera iPhone selfie from arm's length, phone out of frame, "+(s.framing==="close_portrait"?"chest-up":"waist-up")+" composition":
+    "in "+frame+", "+camera[0].toLowerCase()+camera.slice(1)+device;
+  const pose=portrait?s.pose_and_expression+", head tilted slightly, making natural eye contact with the lens":s.pose_and_expression;
+  return [dynamic?opening+posture:opening+viewpoint,dynamic?camera+" in "+frame:pose,s.attire_and_anatomy,s.environment_and_lighting,shadows,
+    "Raw unedited iPhone photo, slight natural sensor grain, "+lighting+", unretouched natural skin texture with visible pores, faint freckles, subtle under-eye creases, and wispy flyaway hair strands, zero beauty filter or airbrushing"]
     .map(strip).join(". ").replace(/\bbackground\b/gi,"surroundings")+".";
 
 }
@@ -159,7 +168,7 @@ export async function extractVisualSpec(character:Photographer,target:PhotoMomen
       !requestedPlaces(attire).length;
     const spec=enforceRequestedFigure(target,{...base,pose_and_expression:pose,attire_and_anatomy:attireFits?attire:base.attire_and_anatomy});
     const length=composeFlux("ID",spec).split(/\s+/).length;
-    if (length<60 || length>165) return fallback("length");
+    if (length<60 || length>210) return fallback("length");
     if (pose===base.pose_and_expression && !attireFits) return fallback("incompatible_fields");
     onDecision?.("grok");
     return spec;
