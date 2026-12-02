@@ -65,7 +65,10 @@ test("all three photo jobs reserve once, resume storage without another predicti
     reset(thread);
     await drainRequestedPhotos(now);
     assert.equal(current.status,"pending");
-    assert.equal(JSON.parse(wire).input.extra_lora_scale,0.55);
+    const adapterFile={erika:"XLabs-AI/flux-RealismLora/resolve/main/lora.safetensors",mia:"Emil1337/amateur-photography/resolve/main/amateur_snapshot.safetensors",bella:"Emil1337/amateur-photography/resolve/main/Improved_Amateur.safetensors"};
+    assert.equal(JSON.parse(wire).input.extra_lora,"https://huggingface.co/"+adapterFile[thread]);
+    assert.equal(JSON.parse(wire).input.extra_lora_scale,thread==="erika"?0.55:0.4);
+    assert.equal(JSON.parse(wire).input.aspect_ratio,"9:16");
     assert.equal(JSON.parse(wire).input.guidance_scale,2.2);
     await drainRequestedPhotos(now);
     assert.equal(current.status,"done");

@@ -56,3 +56,16 @@ test("daily activity selects stable visual environments without overriding work 
     assert.match(prompt,/Gray shirt/);
   }
 });
+
+test("detail adapter resolves character and global overrides independently",async()=>{
+  const {detailAdapter}=await import("../lib/erika-photo.ts");
+  const vars={REPLICATE_DETAIL_EXTRA_LORA:"global",REPLICATE_DETAIL_EXTRA_LORA_MIA:"mia",
+    REPLICATE_DETAIL_EXTRA_LORA_SCALE:"0.48",REPLICATE_DETAIL_EXTRA_LORA_MIA_SCALE:"0"};
+  const get=key=>vars[key];
+  assert.deepEqual(detailAdapter("mia",get),{url:"mia",scale:0});
+  assert.deepEqual(detailAdapter("bella",get),{url:"global",scale:0.48});
+  vars.REPLICATE_DETAIL_EXTRA_LORA_MIA_SCALE="4";
+  assert.equal(detailAdapter("mia",get).scale,0.48);
+  delete vars.REPLICATE_DETAIL_EXTRA_LORA_SCALE;
+  assert.deepEqual(detailAdapter("bella",get),{url:"global",scale:0.55});
+});

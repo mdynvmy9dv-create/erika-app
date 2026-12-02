@@ -48,15 +48,39 @@ export function erikaPhotoPrediction(prompt: string, config: PhotoConfig = origi
   };
 }
 
+export type DetailCharacter = "erika" | "mia" | "bella";
+const detailAdapters = {
+  erika: {url:"https://huggingface.co/XLabs-AI/flux-RealismLora/resolve/main/lora.safetensors",scale:0.55},
+  mia: {url:"https://huggingface.co/Emil1337/amateur-photography/resolve/main/amateur_snapshot.safetensors",scale:0.40},
+  bella: {url:"https://huggingface.co/Emil1337/amateur-photography/resolve/main/Improved_Amateur.safetensors",scale:0.40},
+};
+
+function adapterScale(value:string|undefined) {
+  if (!value?.trim()) return undefined;
+  const scale=Number(value);
+  return Number.isFinite(scale) && scale>=-1 && scale<=3 ? scale : undefined;
+}
+
+export function detailAdapter(character:DetailCharacter,env:(key:string)=>string|undefined) {
+  const preset=detailAdapters[character];
+  const key="REPLICATE_DETAIL_EXTRA_LORA";
+  const local=key+"_"+character.toUpperCase();
+  const globalUrl=env(key)?.trim();
+  const url=env(local)?.trim() || globalUrl || preset.url;
+  const scale=adapterScale(env(local+"_SCALE")) ?? adapterScale(env(key+"_SCALE")) ??
+    (globalUrl && !env(local)?.trim() ? 0.55 : preset.scale);
+  return {url,scale};
+}
+
 /** Final settings for ordinary staging renders; comparisons retain their saved inputs. */
-export function crispReplicatePayload(payload: ReturnType<typeof erikaPhotoPrediction>, detailLora?: string, cameraMode?: string) {
+export function crispReplicatePayload(payload: ReturnType<typeof erikaPhotoPrediction>, adapter:ReturnType<typeof detailAdapter>, cameraMode?: string) {
   const folded=["waist_height_timer","mattress_level_timer","pillow_height_timer"].includes(cameraMode ?? "");
   const input: Record<string, Parameter> & {prompt:string} = {...payload.input,
     megapixels:"1", output_format:"png", go_fast:false, num_inference_steps:36,
     guidance_scale:2.2, lora_scale:folded || cameraMode==="knee_height_timer" ? 0.8 : 0.85,
     aspect_ratio:folded ? "3:4" : "9:16"};
   delete input.output_quality;
-  input.extra_lora=detailLora?.trim() || "https://huggingface.co/XLabs-AI/flux-RealismLora/resolve/main/lora.safetensors";
-  input.extra_lora_scale=0.55;
+  input.extra_lora=adapter.url;
+  input.extra_lora_scale=adapter.scale;
   return {version:payload.version,input};
 }

@@ -8,7 +8,7 @@ import {phonePhotoPrompt,type PhotoMoment} from "../../../lib/phone-photography.
 import {activePhotoStyle} from "../../../lib/photo-style-store.ts";
 import {activeCharacterPhoto} from "../../../lib/character-photo-identity.ts";
 import {companionDb,companionRpc} from "../../../lib/companion-storage.ts";
-import {crispReplicatePayload,erikaPhotoPrediction} from "../../../lib/erika-photo.ts";
+import {detailAdapter,crispReplicatePayload,erikaPhotoPrediction} from "../../../lib/erika-photo.ts";
 import {downloadPhoto} from "../../../lib/photo-download.ts";
 import {requestedPhotoTable,type RequestedPhoto} from "../../../lib/requested-photos.ts";
 
@@ -100,7 +100,7 @@ async function processJob(job:Job,now:Date) {
       const generationConfig=assessment ? {...config,parameters:{...config.parameters,seed:photoAssessmentSeed,num_outputs:1}} : visual && revision && target && currentPlan ? applyProfileParameters(config,resolveProfile(selectPhotoProfile(target,currentPlan),job.thread,revision.config).parameters) : config;
       const composed=comparison ? {version:comparison.version,input:comparison.input}
         : directed?.payload ?? erikaPhotoPrediction(prompt,generationConfig,!!visual || !!plan,plan?.subject!=="surroundings");
-      const payload=!job.comparison_label ? crispReplicatePayload(composed,Deno.env.get("REPLICATE_DETAIL_EXTRA_LORA"),visual?.camera_mode) : composed;
+      const payload=!job.comparison_label ? crispReplicatePayload(composed,detailAdapter(job.thread,key=>Deno.env.get(key)),visual?.camera_mode) : composed;
       if (!comparison) await companionDb(path+"&lease_at=eq."+encodeURIComponent(lease),{
         method:"PATCH",body:JSON.stringify({submitted_input:{...payload,style:directed?.style ?? (plan ? style : "legacy"),plan:visual ?? directed?.plan ?? plan,
           ...(directed ? {engine:{revision:revision?.id,profile:directed.profile,structured:directed.structured}} : {}),

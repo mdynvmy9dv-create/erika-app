@@ -8,7 +8,7 @@ import {activePhotoConfig} from "../../../lib/photo-model-config.ts";
 import webpush from "npm:web-push@3.6.7";
 import {companionDb,companionRpc} from "../../../lib/companion-storage.ts";
 import {validPushEndpoint} from "../../../lib/push-endpoint.ts";
-import {crispReplicatePayload,erikaPhotoPrediction} from "../../../lib/erika-photo.ts";
+import {detailAdapter,crispReplicatePayload,erikaPhotoPrediction} from "../../../lib/erika-photo.ts";
 
 type Settings = {proactive:boolean; photos:boolean; photo_reservation_cents:number};
 type State = {settled:boolean; push_claimed:boolean; photo_status:string; prediction_id:string|null};
@@ -95,7 +95,7 @@ async function photo(day:string, state:State, settings:Settings, moment:string) 
       const visual=plan.subject==="character" ? fallbackSpec("erika",context) : undefined;
       const prompt=visual ? composeFlux(config.trigger,visual) : phonePhotoPrompt(context,plan,style);
       const composed=erikaPhotoPrediction(prompt,config,true,!!visual);
-      const payload=crispReplicatePayload(composed,Deno.env.get("REPLICATE_DETAIL_EXTRA_LORA"),visual?.camera_mode);
+      const payload=crispReplicatePayload(composed,detailAdapter("erika",key=>Deno.env.get(key)),visual?.camera_mode);
       const started=await fetch(predictions,{method:"POST",headers:{...headers,"Cancel-After":"1m"},redirect:"error",signal:AbortSignal.timeout(15000),body:JSON.stringify(payload)});
       if(!started.ok)throw Error("Photo prediction failed");
       const prediction=await started.json();
