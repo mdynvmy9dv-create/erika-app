@@ -53,3 +53,7 @@ Keep the approved inference configuration. The sample is one seed and one Bella 
 ### November 30 Pacific ledger
 
 The 16 controlled renders held $4.00. Replicate reported 127.500 seconds in total, an estimated $0.19444 at the listed H100 rate before invoice reconciliation. Grok settled $0.0069778 for the dry run. The authoritative staging ledger shows $17.00 cap, $0.16167355 settled text, $0.0150640625 unsettled text, $13.63 flat cap accounting entries, and $3.1932623875 available. Flat entries include completed photos and do not establish invoice spend. No entries were released.
+
+## Staging Replicate detail preset
+
+Ordinary requested and scheduled photos select lossless PNG, one megapixel, go_fast false, 36 steps, guidance_scale 2.5 and identity lora_scale 0.95 after profile selection. Seed and aspect ratio follow the approved model configuration. Explicit assessment and comparison requests retain their recorded parameters. Set the worker secret REPLICATE_DETAIL_EXTRA_LORA to a Replicate-supported LoRA reference to include an extra detail adapter at scale 0.5. An unset or blank value omits both extra fields.

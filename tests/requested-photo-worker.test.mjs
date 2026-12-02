@@ -25,9 +25,11 @@ test("all three photo jobs reserve once, resume storage without another predicti
         uploads++;
         return new Response(null,{status:200});
       }
+      if (resource==="erika_photography_engine_state" || resource==="erika_model_routes" || resource==="erika_photo_style_state") result=[];
     } else if (url.hostname==="api.replicate.com" && options.method==="POST") {
       submissions++;
-      const request=JSON.parse(options.body);
+      wire=options.body;
+      const request=JSON.parse(wire);
       assert.equal(request.version,config.version);
       assert.match(request.input.prompt,new RegExp(config.trigger));
       if (reject) return new Response(null,{status:422});
@@ -53,7 +55,7 @@ test("all three photo jobs reserve once, resume storage without another predicti
     }
   });
 
-  let current,reservations,submissions,uploads,storageAvailable,budgetAllowed,reject,predictionStatus;
+  let wire,current,reservations,submissions,uploads,storageAvailable,budgetAllowed,reject,predictionStatus;
   const config={model:"fixture/solo",version:"a".repeat(64),trigger:"FIXTURE",label:"Fixture model",parameters:{}};
   function reset(thread) {
     current={id:crypto.randomUUID(),thread,created_at:now.toISOString(),status:"queued",prompt:"Gym portrait"};
@@ -93,4 +95,33 @@ test("all three photo jobs reserve once, resume storage without another predicti
   current.status="pending"; // The database retry RPC restores this state for a saved prediction.
   await drainRequestedPhotos(now);
   assert.deepEqual([current.status,reservations,submissions,uploads],["done",1,1,1]);
+
+  env.SUPABASE_URL="https://mvkpgxqpcwsrdiqywohk.supabase.co";
+  Object.assign(config,{model:"mdynvmy9dv-create/appone",version:"2e2bb88657f2b36356fe90276ba5094045abc973845231abb73b23660b8ff11a",
+    trigger:"ERIKAV2",parameters:{aspect_ratio:"9:16",num_outputs:1,disable_safety_checker:true,go_fast:false,lora_scale:1,guidance_scale:3.5,num_inference_steps:28}});
+  for (const [request,location,expected] of [
+    ["bent over naked","Bedroom",/both palms braced flat against the mattress edge/],
+    ["Send me a picture of your bare breasts","Bedroom",/topless with bare breasts/],
+    ["on all fours in jeans","Bedroom",/jeans/],
+    ["kneeling, not naked","Bedroom",/cotton tee/],
+    ["prone on the bed","Campus Courtyard",/wooden headboard/],
+  ]) {
+    reset("erika");
+    current.capture_context={request,location,activity:"",outfit:"cotton tee and jeans",hour:16};
+    wire=undefined;
+    await drainRequestedPhotos(now);
+    assert.equal(current.status,"pending");
+    const input=JSON.parse(wire).input;
+    assert.match(input.prompt,expected);
+    assert.equal(input.output_format,"png");
+    assert.equal(input.num_inference_steps,36);
+    assert.equal(input.guidance_scale,2.5);
+    assert.equal(input.lora_scale,0.95);
+    assert.equal(input.megapixels,"1");
+    assert.equal(input.go_fast,false);
+    assert.equal(input.extra_lora,undefined);
+    if(request.includes("jeans") || request.includes("not naked")) assert.doesNotMatch(input.prompt,/completely naked|bare buttocks/);
+    if(location==="Campus Courtyard") assert.doesNotMatch(input.prompt,/courtyard/i);
+    if(request==="bent over naked" && process.env.PRINT_SHARPNESS_FIXTURE==="1") console.log("REPLICATE_WIRE",wire);
+  }
 });

@@ -43,7 +43,7 @@ function sentence(value:string) {
   return clean ? clean[0].toUpperCase()+clean.slice(1)+"." : "";
 }
 export function renderPhotoScene(scene:ResolvedPhotoScene, lines=[scene.cameraAndFraming,scene.subjectActionAndPose,scene.attireAndAppearance,scene.environment]) {
-  return (scene.triggerToken ? scene.triggerToken+", " : "")+[...new Set(lines.map(sentence).filter(Boolean))].join(" ");
+  return (scene.triggerToken ? scene.triggerToken+", " : "")+[...new Set([...lines,"26mm main camera, deep focus with crisp detail throughout the scene"].map(sentence).filter(Boolean))].join(" ").replace(/\bbackground\b/gi,"surroundings");
 }
 const garments=/\b(?:(?:fitted|tight|opaque|navy|black|white|gray|grey|blue|red|green|denim|lace|athletic|long-sleeve|one-piece|full-coverage|mini|silk)\s+)*(?:black lace|yoga pants|leggings|jeans|shorts|pants|bra|briefs|underwear|thong|pajamas|lingerie|swimsuit|bikini|shirt|dress|jacket|hoodie|top|sweater)\b/gi;
 function requestsNoClothing(request:string) {
@@ -89,8 +89,8 @@ export function resolveVisualScene(moment:PhotoMoment,plan:PhotoPlan,triggerToke
   const safe=(s:string|undefined)=>s && !/\b(send me|picture of you|go to|requested details|subject pose|setting:)\b/i.test(s)?s.trim():"";
   return {triggerToken:person?triggerToken:"",cameraAndFraming:camera+" in "+framing,
     subjectActionAndPose:person?[plan.pose && "She is "+plan.pose,action ? "She is "+posture+bed : (!plan.pose && safe(moment.activity)),safe(details.expression),safe(details.gaze)].filter(Boolean).map(s=>sentence(String(s))).join(" "):(object?"The "+object.toLowerCase()+" is the subject, with no person in frame":"The surroundings are visible with no person in frame"),
-    attireAndAppearance:person?[noClothing ? "She is completely naked" : "",safe(clothes) && "She wears "+safe(clothes),!noClothing && excluded.length ? "She is without "+excluded.join(" or ") : "",plan.framing==="close"?"Her visible face in clear focus shows natural skin texture":"Her skin retains its natural texture"].filter(Boolean).map(sentence).join(" "):"",
-    environment:[safe(place) && "The photograph is set in "+safe(place), moment.hour===undefined?"Available light falls across the scene":/courtyard|park|trail|beach|outdoor/i.test(moment.location)?(moment.hour>=7 && moment.hour<18?"Natural daylight":"Ambient outdoor light"):(moment.hour>=7 && moment.hour<18?"Soft indoor daylight":"Soft interior lighting")].filter(Boolean).map(sentence).join(" ")};
+    attireAndAppearance:person?[noClothing ? "She is completely naked" : "",safe(clothes) && "She wears "+safe(clothes),!noClothing && excluded.length ? "She is without "+excluded.join(" or ") : "",plan.framing==="close"?"Her visible face in clear focus shows natural skin texture":"Her skin shows natural texture, realistic pores and subtle sheen, with fine hair strands in focus"].filter(Boolean).map(sentence).join(" "):"",
+    environment:[safe(place) && "The photograph is set in "+safe(place), moment.hour===undefined?"Directional available light":/courtyard|park|trail|beach|outdoor/i.test(moment.location)?(moment.hour>=7 && moment.hour<18?"Natural daylight":"Ambient outdoor light"):(moment.hour>=7 && moment.hour<18?"Directional window light":"Directional indoor lighting")].filter(Boolean).map(sentence).join(" ")};
 }
 
 

@@ -9,7 +9,7 @@ export type PhotoPlan={camera:CameraMode;framing:Framing;subject:"character"|"su
 export type PhotoMoment={request:string;activity:string;location:string;outfit:string;hour?:number};
 
 export const photoStyles={
-  "everyday-v1":{name:"Everyday iPhone · v1",description:"Quick iPhone photo shared by text. Available light, ordinary colors and casual framing. Natural posture and skin texture when a person is visible."},
+  "everyday-v1":{name:"Everyday iPhone · v1",description:"Quick iPhone photo shared by text. Available light, directional light and casual framing. Natural posture and skin texture when a person is visible."},
   "everyday-v2":{name:"Everyday iPhone · v2",description:"Casual iPhone snapshot in available light, with relaxed framing and no retouching."},
 } as const;
 export type PhotoStyle=keyof typeof photoStyles;

@@ -5,7 +5,7 @@ import {activeCharacterPhoto,photoCharacters} from "../../../lib/character-photo
 import {companionDb} from "../../../lib/companion-storage.ts";
 
 const fields=["model","lora_scale","guidance_scale","num_inference_steps","go_fast","aspect_ratio","megapixels","num_outputs",
-  "output_format","output_quality","prompt_strength","seed","extra_lora","prompt_enhancement","enhance_prompt","disable_safety_checker","nsfw","post_processing"];
+  "output_format","output_quality","prompt_strength","seed","extra_lora","extra_lora_scale","prompt_enhancement","enhance_prompt","disable_safety_checker","nsfw","post_processing"];
 
 export async function auditPhotoInputs(token:string) {
   const base="https://api.replicate.com/v1";
@@ -20,6 +20,7 @@ export async function auditPhotoInputs(token:string) {
       const {status,data}=await get("/models/"+config.model+"/versions/"+config.version);
       const properties=data?.openapi_schema?.components?.schemas?.Input?.properties ?? {};
       return {character,status,checker:summarizePhotoSchema(config,data?.openapi_schema?.components?.schemas?.Input?.properties).checker,version:config.version,hardware:data?.hardware??null,
+        detailSchema:Object.fromEntries(["megapixels","output_format","extra_lora","extra_lora_scale","go_fast","guidance_scale","num_inference_steps","lora_scale"].filter(key=>properties[key]).map(key=>[key,properties[key]])),
         explicit:config.parameters,defaults:Object.fromEntries(fields.filter(key=>Object.hasOwn(properties,key))
           .map(key=>[key,properties[key]?.default ?? null]))};
     })),

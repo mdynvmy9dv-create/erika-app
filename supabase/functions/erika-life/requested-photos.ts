@@ -1,4 +1,3 @@
-import {pilotEnv,imageProvider,falIdentity,falInput,submitFal,pollFal} from "./image-provider.ts";
 import {photoRoute,extractVisualSpec,composeFlux} from "../../../lib/photography/visual-spec.ts";
 import {resolvePhotoPlan} from "../../../lib/phone-photography.ts";
 import {applyProfileParameters,resolveProfile,selectPhotoProfile} from "../../../lib/photography/profiles.ts";
@@ -9,7 +8,7 @@ import {phonePhotoPrompt,type PhotoMoment} from "../../../lib/phone-photography.
 import {activePhotoStyle} from "../../../lib/photo-style-store.ts";
 import {activeCharacterPhoto} from "../../../lib/character-photo-identity.ts";
 import {companionDb,companionRpc} from "../../../lib/companion-storage.ts";
-import {erikaPhotoPrediction} from "../../../lib/erika-photo.ts";
+import {crispReplicatePayload,erikaPhotoPrediction} from "../../../lib/erika-photo.ts";
 import {downloadPhoto} from "../../../lib/photo-download.ts";
 import {requestedPhotoTable,type RequestedPhoto} from "../../../lib/requested-photos.ts";
 
@@ -41,11 +40,8 @@ async function processJob(job:Job,now:Date) {
   let failure=job.prediction_id ? "storage" : "unavailable";
   try {
     const token=Deno.env.get("REPLICATE_API_TOKEN");
-    const read=await pilotEnv((name:string)=>Deno.env.get(name),job.thread,job.prediction_id);
-    const selected=imageProvider(read,job.prediction_id,job.thread);
-    const credential=selected==="fal" ? read("FAL_KEY") : token;
-    if (!credential || job.status==="starting" || now.getTime()-Date.parse(job.resumed_at ?? job.created_at)>20*60000) {
-      await settle({status:"failed",failure_code:job.status==="starting" ? "submission_uncertain" : !credential ? failure : "expired"});
+    if (!token || job.status==="starting" || now.getTime()-Date.parse(job.resumed_at ?? job.created_at)>20*60000) {
+      await settle({status:"failed",failure_code:job.status==="starting" ? "submission_uncertain" : !token ? failure : "expired"});
       return false;
     }
     const headers={Authorization:"Bearer "+token,"Content-Type":"application/json"};
@@ -80,13 +76,12 @@ async function processJob(job:Job,now:Date) {
         await settle({status:"failed",failure_code:"unavailable"});
         return false;
       }
-      const identity=selected==="fal" ? falIdentity(read,job.thread,config.parameters.lora_scale) : undefined;
       const target=context && !job.comparison_label ? ("delivery_mode" in context ? context : photoRoute(job.thread,context).target) : undefined;
       const currentPlan=target ? resolvePhotoPlan(job.thread,target) : undefined;
       let visualSource:string|undefined;
       const visual=target && currentPlan?.subject==="character" ? await extractVisualSpec(job.thread,target,"photo-direction:"+job.id,source=>{visualSource=source;}) : undefined;
       const revision=staging && context && !job.comparison_label ? await activeEngineRevision() : undefined;
-      const directed=!visual && revision && context ? await previewPhotograph(job.thread,context,selected==="fal" ? null : token!,revision.config,
+      const directed=!visual && revision && context ? await previewPhotograph(job.thread,context,token,revision.config,
         {eventId:"photo-direction:"+job.id}) : undefined;
       const reserved=await companionRpc<boolean>("erika_reserve_budget",{
         event_id:"requested-photo:"+job.id,amount:settings.photo_reservation_cents,
@@ -103,21 +98,16 @@ async function processJob(job:Job,now:Date) {
       const plan=capture?.plan;
       const prompt=visual ? composeFlux(config.trigger,visual) : context && plan ? phonePhotoPrompt(context,plan,style) : job.prompt;
       const generationConfig=assessment ? {...config,parameters:{...config.parameters,seed:photoAssessmentSeed,num_outputs:1}} : visual && revision && target && currentPlan ? applyProfileParameters(config,resolveProfile(selectPhotoProfile(target,currentPlan),job.thread,revision.config).parameters) : config;
-      const payload=comparison ? {version:comparison.version,input:comparison.input}
+      const composed=comparison ? {version:comparison.version,input:comparison.input}
         : directed?.payload ?? erikaPhotoPrediction(prompt,generationConfig,!!visual || !!plan,plan?.subject!=="surroundings");
-      const falPayload=identity ? falInput(payload.input.prompt,identity,approvedDisabledChecker && payload.input.disable_safety_checker===true) : undefined;
-      if (!comparison || falPayload) await companionDb(path+"&lease_at=eq."+encodeURIComponent(lease),{
-        method:"PATCH",body:JSON.stringify({submitted_input:{...payload,...(falPayload ? {provider:selected,endpoint:"fal-ai/flux-lora",falSettings:{scale:identity!.scale,image_size:falPayload.image_size,enable_safety_checker:falPayload.enable_safety_checker}} : {}),style:directed?.style ?? (plan ? style : "legacy"),plan:visual ?? directed?.plan ?? plan,
+      const payload=staging && !job.comparison_label ? crispReplicatePayload(composed,Deno.env.get("REPLICATE_DETAIL_EXTRA_LORA")) : composed;
+      if (!comparison) await companionDb(path+"&lease_at=eq."+encodeURIComponent(lease),{
+        method:"PATCH",body:JSON.stringify({submitted_input:{...payload,style:directed?.style ?? (plan ? style : "legacy"),plan:visual ?? directed?.plan ?? plan,
           ...(directed ? {engine:{revision:revision?.id,profile:directed.profile,structured:directed.structured}} : {}),
           visualSource,decision:capture && {source:capture.source,suggestion:capture.suggestion},
           identity:{model:config.model,trigger:config.trigger}}}),
       });
       failure="submission_uncertain";
-      if (falPayload) {
-        const id=await submitFal(falPayload);
-        await settle({status:"pending",prediction_id:id});
-        return false;
-      }
       const response=await fetch(provider,{method:"POST",headers:{...headers,"Cancel-After":"2m"},redirect:"error",
         signal:AbortSignal.timeout(15000),body:JSON.stringify(payload)});
       if (!response.ok) {
@@ -131,7 +121,7 @@ async function processJob(job:Job,now:Date) {
       return false;
     }
     if (!job.prediction_id) throw Error("Photo prediction missing.");
-    const response=selected==="fal" ? await pollFal(job.prediction_id) : await fetch(provider+"/"+encodeURIComponent(job.prediction_id),{
+    const response=await fetch(provider+"/"+encodeURIComponent(job.prediction_id),{
       headers,redirect:"error",signal:AbortSignal.timeout(10000),
     });
     if (!response.ok) {
@@ -150,7 +140,7 @@ async function processJob(job:Job,now:Date) {
     };
     if (status!=="succeeded") {failure="provider_failed";throw Error("Photo generation failed.");}
     const result=Array.isArray(prediction.output) ? prediction.output[0] : prediction.output;
-    const {bytes,contentType,extension}=await downloadPhoto(result,selected);
+    const {bytes,contentType,extension}=await downloadPhoto(result);
     const name=job.thread+"-request-"+job.id+"."+extension;
     const key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const upload=await fetch(Deno.env.get("SUPABASE_URL")+"/storage/v1/object/erika-photos/"+name,{

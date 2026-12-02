@@ -47,3 +47,18 @@ export function erikaPhotoPrediction(prompt: string, config: PhotoConfig = origi
     input: { ...config.parameters, prompt: hasTrigger || !includesCharacter ? composed : `${config.trigger}, ${composed}` },
   };
 }
+
+/** Final settings for ordinary staging renders; comparisons retain their saved inputs. */
+export function crispReplicatePayload(payload: ReturnType<typeof erikaPhotoPrediction>, detailLora?: string) {
+  const input: Record<string, Parameter> & {prompt:string} = {...payload.input,
+    megapixels:"1", output_format:"png", go_fast:false, num_inference_steps:36,
+    guidance_scale:2.5, lora_scale:0.95};
+  delete input.output_quality;
+  delete input.extra_lora;
+  delete input.extra_lora_scale;
+  if (detailLora?.trim()) {
+    input.extra_lora=detailLora.trim();
+    input.extra_lora_scale=0.5;
+  }
+  return {version:payload.version,input};
+}

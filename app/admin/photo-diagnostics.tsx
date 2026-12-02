@@ -8,7 +8,7 @@ type Model={available:boolean;character:string;model?:string;version?:string;tri
   Partial<ReturnType<typeof summarizePhotoSchema>>;
 type Job={id:string;character:string;purpose:string;assessmentCase?:string;studyFixture?:string;studyVariant?:string;
   status:string;failure?:string;image?:string;
-  provider?:string;providerPredictionId?:string;safetyChecker:string;reservedCents:number|null;parameters:Parameters;
+  providerPredictionId?:string;safetyChecker:string;reservedCents:number|null;parameters:Parameters;
   providerResult?:{status:string;version?:string;seconds?:number}};
 type Report={provider:string;models:Model[];jobs:Job[]};
 
@@ -94,7 +94,7 @@ export default function PhotoDiagnostics() {
           </article>)}
         </div>
       </section>}
-      <p className="text-sm">Identity model configuration <strong>{report.provider}</strong></p>
+      <p className="text-sm">Provider <strong>{report.provider}</strong></p>
       <p className="text-sm">Model settings apply to inference. Replicate’s usage policies and model license terms apply independently.</p>
       <p className="text-sm"><a href="https://replicate.com/docs/topics/predictions/safety-checking" className="underline">Safety checking</a>
         {" · "}<a href="https://replicate.com/acceptable-use-policy" className="underline">Acceptable use</a></p>
@@ -110,15 +110,15 @@ export default function PhotoDiagnostics() {
         </> : <p>Approved model unavailable.</p>}
       </article>)}
       <details open><summary className="font-semibold">{study ? "Isolated comparison records" : "Recent prediction records"}</summary>
-        <p className="text-sm my-2">Reservations count against the staging cap. Provider invoice amounts are unavailable here.</p>
+        <p className="text-sm my-2">Reservations count against the staging cap. Replicate invoice amounts are unavailable here.</p>
         {report.jobs.map(job=><details key={job.id} className="my-2 rounded-xl border border-neutral-500/30 p-3">
           <summary>{title(job.character)} · {title(job.purpose)} · {title(job.status)}</summary>
           {job.assessmentCase && <p className="text-sm mt-2">{job.assessmentCase.replace("assessment-","").replace("-v1","").replaceAll("-"," ")}</p>}
           {job.studyFixture && <p className="text-sm">{title(job.studyFixture)}{job.studyVariant ? " · "+job.studyVariant : ""}</p>}
           <p className="text-sm mt-2">Checker {title(job.safetyChecker)} · {job.reservedCents===null ? "No reservation shown" : "$"+(job.reservedCents/100).toFixed(2)+" reserved"}</p>
           {job.failure && <p className="text-sm">Failure {job.failure.replaceAll("_"," ")}</p>}
-          {job.providerPredictionId && <p className="text-sm break-all">{job.provider} prediction <code>{job.providerPredictionId}</code></p>}
-          {job.providerResult && <p className="text-sm">{job.provider} {job.providerResult.status}{job.providerResult.seconds!==undefined ? " · "+job.providerResult.seconds.toFixed(2)+" s" : ""}</p>}
+          {job.providerPredictionId && <p className="text-sm break-all">Prediction <code>{job.providerPredictionId}</code></p>}
+          {job.providerResult && <p className="text-sm">Replicate {job.providerResult.status}{job.providerResult.seconds!==undefined ? " · "+job.providerResult.seconds.toFixed(2)+" s" : ""}</p>}
           {job.image && <div className="flex flex-wrap gap-3 text-sm">
             <a href={job.image} className="underline">Open private original</a>
             {dimensions[job.id] ? <span role="status">{dimensions[job.id]}</span>
