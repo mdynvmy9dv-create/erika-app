@@ -368,3 +368,32 @@ test("peer queue reuses lease and revision checks and rejects outsiders and conc
   const {rows}=await db.query("select * from erika_finish_social_revision($1,$2,1,'Hi','[]')",[ids[0],lease]);
   assert.equal(rows[0].reply,"Hi");
 });
+
+test("peer emotions persist by character and counterpart and decay within the thread",async t=>{
+  const db=await fixture(t,true);
+  for(const file of ["20261203090000_conversation_membership.sql","20261203090100_peer_disclosure.sql","20261203090400_peer_queue.sql","20261203090500_thread_emotion.sql"])
+    await db.exec(await migration(file));
+  await db.query(`insert into erika_social_turns(id,thread,author,speaker,message,status,reply)
+    values($1,'erika-mia','mia','Erika','What happened?','done',
+    'I feel jealous. I am angry. I am happy. I love you.')`,[ids[0]]);
+  const recall=async(thread,actor,target)=>(await db.query("select * from erika_read_thread_emotions($1,$2,$3)",[thread,actor,target])).rows;
+  assert.deepEqual((await recall("erika-mia","erika","mia")).map(row=>row.emotion).sort(),["anger","happiness","jealousy","love"]);
+  assert.deepEqual(await recall("group","erika","mia"),[]);
+  assert.deepEqual(await recall("erika-mia","mia","erika"),[]);
+  await db.exec("update erika_thread_emotions set updated_at=now()-interval '21 hours'");
+  assert.deepEqual(await recall("erika-mia","erika","mia"),[]);
+});
+
+test("committed replies track intentions for all three personas without crossing audiences",async t=>{
+  const db=await fixture(t,true);
+  for(const file of ["20261203090000_conversation_membership.sql","20261203090100_peer_disclosure.sql","20261203090400_peer_queue.sql","20261203090500_thread_emotion.sql"])
+    await db.exec(await migration(file));
+  for(const [index,thread,speaker,author] of [[0,"erika-mia","Erika","mia"],[1,"erika-bella","Bella","erika"],[2,"bella-mia","Mia","bella"]]){
+    const recall=async scope=>(await db.query("select * from erika_read_thread_intentions($1,$2,$3)",[scope,speaker.toLowerCase(),author])).rows;
+    for(const [offset,line,state] of [[0,"I need to talk. I feel happy.","active"],[3,"I have class.","stalled"],[6,"I feel reassured.","fulfilled"]]){
+      await db.query("insert into erika_social_turns(id,thread,author,speaker,message,status,reply) values($1,$2,$3,$4,'Hello','done',$5)",[ids[index+offset],thread,author,speaker,line]);
+      assert.deepEqual(await recall(thread),[{kind:"need",state}]);
+      assert.deepEqual(await recall("group"),[]);
+    }
+  }
+});

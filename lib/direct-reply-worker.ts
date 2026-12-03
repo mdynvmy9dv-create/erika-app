@@ -1,3 +1,4 @@
+import {threadAffect} from "./thread-affect.ts";
 import {recordedShiftReply} from "./direct-shift-gate.ts";
 import {readDirectGrounding} from "./direct-grounding.ts";
 import process from "node:process";
@@ -124,6 +125,7 @@ export async function resolveDirectReply(requestId:string|null=null) {
     const budgetId="grok-direct:"+job.request_id+":"+lease;
     const contextReady=performance.now();
     const scheduleReply=await recordedShiftReply(userText,transcript,new Date());
+    const affectContext=scheduleReply===null ? await optionalContext("thread_affect",()=>threadAffect("main","erika","alex"),"") : "";
     const provider = scheduleReply===null ? await generateTextWithUsage("direct", withCareerMilestone(withFictionalSpending(withReplyContinuity([
           {
             role: "system",
@@ -162,6 +164,7 @@ DIARY:
 ${formatDiary(diary).slice(0,500)}
 
 ${grounding}
+${affectContext}
 ${planInstructions}
 Return JSON only:
 {"type":"text","message":"..."} or {"type":"silent","message":null} when an exchange naturally ends. If the message confirms or changes a plan, reply and include the applicable plan data.`,

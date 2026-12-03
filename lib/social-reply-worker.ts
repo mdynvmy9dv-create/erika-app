@@ -1,3 +1,4 @@
+import {threadAffect} from "./thread-affect.ts";
 import {isThreadMember,type Participant} from "./conversation-audience.ts";
 import {socialShiftReply} from "./social-shift-gate.ts";
 import {phoneUnavailableUntil,worldContext} from "./shared-world-store.ts";
@@ -49,9 +50,9 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
       const schedule=await socialShiftReply(speaker,thread,message,[],now);
       let reply=schedule;
       if (schedule===null) {
-        const routes=await selections();
+        const [routes,affectContext]=await Promise.all([selections(),optionalContext("thread_affect",()=>threadAffect(thread,recipient,author),"")]);
         const provider=await generateTextWithUsage("direct",[
-          {role:"system",content:"Write one short reply as "+speaker+". Use only this conversation and its authorized recollections. Return JSON with reply (text or null)."},
+          {role:"system",content:"Write one short reply as "+speaker+". Use only this conversation and its authorized recollections. Return JSON with reply (text or null). "+affectContext},
           {role:"user",content:JSON.stringify({author,message,history:visible,memory:memory.slice(-5)})},
         ],220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true);
         reply=parseSocialReply(provider.content,message).reply;
@@ -89,6 +90,8 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
     const currentMessage=pending.length>1 ? pending.map(turn=>turn.message).join("\n") : message;
     const {day,hour}=portlandTime(now);
     const context=socialReplyContext(thread,speaker,history,currentMessage,day,remembered,outreach.slice(0,3),world,hour);
+    const affectContext=await optionalContext("thread_affect",()=>threadAffect(thread,speaker.toLowerCase() as MemoryCharacter,"alex"),"");
+    context[0].content+=" "+affectContext;
     const contextReady=performance.now();
     const schedule=await socialShiftReply(speaker,thread,currentMessage,history,now);
     const provider=schedule===null ? await generateTextWithUsage("direct",withCareerMilestone(withFictionalSpending(withReplyContinuity(context,continuity),spending),career),220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true) : {content:JSON.stringify({reply:schedule}),latencyMs:0,upstreamProviderMs:0,routerOverheadMs:0};
