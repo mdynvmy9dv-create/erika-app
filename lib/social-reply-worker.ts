@@ -1,3 +1,5 @@
+import {isThreadMember,type Participant} from "./conversation-audience.ts";
+import {socialShiftReply} from "./social-shift-gate.ts";
 import {phoneUnavailableUntil,worldContext} from "./shared-world-store.ts";
 import {groupAudience} from "./shared-world.ts";
 import {recentCharacterOutreach} from "./social-outreach.ts";
@@ -33,6 +35,32 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
   try {
     const {speaker,thread,message}=claimed;
     const expected=await conversationRevision(thread);
+    if (!isThreadMember(thread,"alex")) {
+      const author=(claimed as SocialTurn & {author?:Participant}).author;
+      const recipient=speaker.toLowerCase() as MemoryCharacter;
+      if (!author || author==="alex" || author===recipient ||
+          !isThreadMember(thread,author) || !isThreadMember(thread,recipient)) throw Error("Invalid peer audience");
+      const [history,memory]=await Promise.all([
+        recentSocialTurns(thread),
+        companionRpc<{recollection:string;learned_from:string|null}[]>("erika_read_peer_memory",
+          {requested_thread:thread,viewer:recipient}),
+      ]);
+      const visible=history.filter(turn=>turn.thread===thread && turn.status==="done").slice(-6);
+      const schedule=await socialShiftReply(speaker,thread,message,[],now);
+      let reply=schedule;
+      if (schedule===null) {
+        const routes=await selections();
+        const provider=await generateTextWithUsage("direct",[
+          {role:"system",content:"Write one short reply as "+speaker+". Use only this conversation and its authorized recollections. Return JSON with reply (text or null)."},
+          {role:"user",content:JSON.stringify({author,message,history:visible,memory:memory.slice(-5)})},
+        ],220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true);
+        reply=parseSocialReply(provider.content,message).reply;
+      }
+      const [saved]=await companionRpc<SocialTurn[]>("erika_finish_social_revision",{
+        turn_id:claimed.id,owned_lease:lease,expected,body:reply,recollections:[],
+      });
+      return !!saved;
+    }
     const [routes,history,remembered,outreach,world,unanswered,unavailableUntil,continuity,spending,career]=await Promise.all([
       selections(),
       recentSocialTurns(thread),
@@ -62,7 +90,8 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
     const {day,hour}=portlandTime(now);
     const context=socialReplyContext(thread,speaker,history,currentMessage,day,remembered,outreach.slice(0,3),world,hour);
     const contextReady=performance.now();
-    const provider=await generateTextWithUsage("direct",withCareerMilestone(withFictionalSpending(withReplyContinuity(context,continuity),spending),career),220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true);
+    const schedule=await socialShiftReply(speaker,thread,currentMessage,history,now);
+    const provider=schedule===null ? await generateTextWithUsage("direct",withCareerMilestone(withFictionalSpending(withReplyContinuity(context,continuity),spending),career),220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true) : {content:JSON.stringify({reply:schedule}),latencyMs:0,upstreamProviderMs:0,routerOverheadMs:0};
     const {reply,memory}=parseSocialReply(provider.content,message);
     const replyReady=performance.now();
     const completed:SocialTurn={...claimed,reply,status:reply===null ? "silent" : "done"};

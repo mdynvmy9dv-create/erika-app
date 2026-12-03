@@ -339,3 +339,32 @@ test("six simulated months commit private turns, settle pay once and isolate hou
     assert.equal((await db.query("select count(*)::int n from public.messages")).rows[0].n,0);
   } finally {await db.exec("rollback");}
 });
+
+test("Today hides private peer rooms and preserves Alex-visible and unlinked rooms",async t=>{
+  const db=await fixture(t,true);
+  for(const file of ["20261203090000_conversation_membership.sql","20261203090200_today_thread_visibility.sql"])
+    await db.exec(await migration(file));
+  await db.query(`insert into erika_room_sessions(id,environment_id,participants,activity,started_at,thread_id)
+    values($1,'fixture-room',array['mia'],'Room activity',clock_timestamp()-interval '1 minute','erika-mia')`,[ids[0]]);
+  const card=async()=>(await db.query("select erika_today_summary() data")).rows[0].data.find(row=>row.character==="mia");
+  assert.equal((await card()).activity,null);
+  assert.equal((await card()).place,null);
+  for(const thread of ["group",null]){
+    await db.query("update erika_room_sessions set thread_id=$1 where id=$2",[thread,ids[0]]);
+    assert.equal((await card()).activity,"Room activity");
+    assert.ok((await card()).place);
+  }
+});
+
+test("peer queue reuses lease and revision checks and rejects outsiders and concurrent pending turns",async t=>{
+  const db=await fixture(t,true);
+  for(const file of ["20261203090000_conversation_membership.sql","20261203090100_peer_disclosure.sql","20261203090400_peer_queue.sql"])
+    await db.exec(await migration(file));
+  const insert=(id,speaker)=>db.query(`insert into erika_social_turns(id,thread,author,speaker,message,reply_working_at)
+    values($1,'erika-mia','erika',$2,'Hello',clock_timestamp()) returning reply_working_at::text lease`,[id,speaker]);
+  await assert.rejects(insert(ids[0],"Bella"),/constraint/);
+  const {rows:[{lease}]}=await insert(ids[0],"Mia");
+  await assert.rejects(insert(ids[1],"Mia"),/Peer turn limit/);
+  const {rows}=await db.query("select * from erika_finish_social_revision($1,$2,1,'Hi','[]')",[ids[0],lease]);
+  assert.equal(rows[0].reply,"Hi");
+});

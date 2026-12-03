@@ -1,3 +1,4 @@
+import {isThreadMember} from "./conversation-audience.ts";
 import {companionDb} from "./companion-storage.ts";
 import type {SocialThread,SocialTurn} from "./social-threads.ts";
 
@@ -15,6 +16,7 @@ export function socialThreadBoundary(cursor:string) {
 }
 
 export async function pageSocialThread(thread:SocialThread,boundary?:string) {
+  if (!isThreadMember(thread,"alex")) return {turns:[],nextBefore:undefined};
   const rows=await companionDb<SocialTurn[]>(
     "erika_social_turns?thread=eq."+thread+"&select=*&order=created_at.desc,id.desc&limit="+
     (socialThreadPageSize+1)+(boundary ?? ""));
