@@ -27,14 +27,14 @@ async function workerFixture(t,mode) {
       target_revision:12,request_id:requestId,first_message_id:3,attempts:0,
       queued_at:new Date().toISOString(),due_at:new Date().toISOString(),
     }]);
-    if (mode==="live-fixture") {
+    if (mode==="live-fixture" || mode==="shift") {
       if (endpoint==="erika_world_current") return Response.json([]);
       if(endpoint==="erika_today_summary") return Response.json([]);
       if(endpoint==="erika_work_shifts") return Response.json([{state:"scheduled",starts_at:new Date(Date.now()-3600000).toISOString(),ends_at:new Date(Date.now()+3600000).toISOString()}]);
       if(endpoint==="messages" && url.searchParams.has("or")) return Response.json([{text:"I prefer music with breakfast."},{text:"I prefer quiet mornings."}]);
       if (endpoint==="messages") return Response.json([
         {role:"user",text:"Can you bring a snack?",metadata:{erika_source_id:"direct-user:older"}},
-        {role:"user",text:"Remember to bring an apple too.",metadata:{erika_source_id:"direct-user:"+requestId}},
+        {role:"user",text:mode==="shift"?"Are you working now?":"Remember to bring an apple too.",metadata:{erika_source_id:"direct-user:"+requestId}},
       ]);
       if (endpoint==="erika_state") return Response.json([{scene_at:new Date().toISOString(),location:"Fixture home",name_for_user:"Alex",top:"Shirt",bottom:"Jeans"}]);
       if (endpoint==="erika_recent_career_milestone") return Response.json(null);
@@ -110,4 +110,11 @@ test("uncommitted correction precedes stored statements; shift end is exclusive"
   assert.doesNotMatch(render(shift.ends_at),/I dislike music with breakfast/);
   assert.match(render("2026-12-11T16:07:00Z"),/8:07 AM.*on_shift/);
   assert.match(render("2026-12-11T15:00:00Z"),/Next recorded shift starts/);
+});
+
+test("direct schedule answer commits through the lease without reserving or calling a model",async t=>{
+  const {calls,result}=await workerFixture(t,"shift");
+  assert.match(result.message,/on shift now/);
+  assert.equal(calls.find(c=>c.endpoint==="erika_finish_direct_continuity").body.body,result.message);
+  assert.ok(!calls.some(c=>["completions","erika_reserve_text"].includes(c.endpoint)));
 });

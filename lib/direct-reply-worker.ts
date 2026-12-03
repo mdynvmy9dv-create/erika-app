@@ -1,3 +1,4 @@
+import {recordedShiftReply} from "./direct-shift-gate.ts";
 import {readDirectGrounding} from "./direct-grounding.ts";
 import process from "node:process";
 import {directQueueEnabled} from "./direct-queue-policy.ts";
@@ -122,7 +123,8 @@ export async function resolveDirectReply(requestId:string|null=null) {
     // Distinct bounded attempts retain any ambiguous reservations rather than releasing them.
     const budgetId="grok-direct:"+job.request_id+":"+lease;
     const contextReady=performance.now();
-    const provider = await generateTextWithUsage("direct", withCareerMilestone(withFictionalSpending(withReplyContinuity([
+    const scheduleReply=await recordedShiftReply(userText,transcript,new Date());
+    const provider = scheduleReply===null ? await generateTextWithUsage("direct", withCareerMilestone(withFictionalSpending(withReplyContinuity([
           {
             role: "system",
             content: `You are Erika, 24. You and Alex have been together six months and recently moved in together in Portland. You are affectionate and playful with him, more reserved than Bella and Mia, and have opinions of your own.
@@ -168,7 +170,7 @@ Return JSON only:
             role: "user",
             content: `RECENT CHAT:\n${conversationContext || "(none)"}\n\nUNANSWERED MESSAGES (oldest first):\n${unread.map(turn=>turn.text).join("\n")}`,
           },
-    ],continuity),spending),career),220,22000,route,budgetId,true);
+    ],continuity),spending),career),220,22000,route,budgetId,true) : {content:JSON.stringify({type:"text",message:scheduleReply}),latencyMs:0,upstreamProviderMs:0,routerOverheadMs:0};
     const raw=provider.content;
     const replyReady=performance.now();
     let parsed: any = null;
