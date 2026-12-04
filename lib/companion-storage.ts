@@ -1,7 +1,17 @@
+import {AsyncLocalStorage} from "node:async_hooks";
 import process from "node:process";
 import {supabaseAuthHeaders, supabaseServerKey} from "./supabase-server.ts";
 
+export type CompanionStorage = <T>(path:string, options:RequestInit)=>Promise<T>;
+const storageScope=new AsyncLocalStorage<CompanionStorage>();
+
+export function withCompanionStorage<T>(storage:CompanionStorage, run:()=>Promise<T>) {
+  return storageScope.run(storage,run);
+}
+
 export async function companionDb<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const scoped=storageScope.getStore();
+  if (scoped) return scoped<T>(path,options);
   const key = supabaseServerKey();
   const url = process.env.SUPABASE_URL;
   if (!key || !url) throw Error("Companion storage unavailable");

@@ -28,7 +28,7 @@ async function fixture(t,returnDb=false) {
   const delivery=await migration("202611290006_companion_delivery.sql");
   await db.exec(delivery.slice(delivery.indexOf("create function public.erika_append_message"),delivery.indexOf("revoke all on function public.erika_reserve_budget")));
   await db.exec(`alter table public.erika_social_turns add column initiated_by_character boolean,
-    add column reply_due_at timestamptz,add column reply_working_at timestamptz;
+    add column failure_code text, add column reply_due_at timestamptz,add column reply_working_at timestamptz;
     alter table public.erika_social_turns drop constraint erika_social_turns_status_check;
     alter table public.erika_social_turns add constraint erika_social_turns_status_check check(status in ('pending','done','failed','silent'));`);
   for (const file of ["20261201090000_conversation_revision_guards.sql","20261201100000_direct_reply_queue.sql",
@@ -396,4 +396,93 @@ test("committed replies track intentions for all three personas without crossing
       assert.deepEqual(await recall("group"),[]);
     }
   }
+});
+
+test("observer rolls back all eight real queue commits while keeping external usage accounting",async t=>{
+  for(const [name,value] of [["SUPABASE_URL","https://mvkpgxqpcwsrdiqywohk.supabase.co"],["SUPABASE_SECRET_KEY","sb_secret_fixture"]]){
+    const previous=process.env[name];
+    process.env[name]=value;
+    t.after(()=>{if(previous===undefined) delete process.env[name]; else process.env[name]=previous;});
+  }
+  const {observeInRollback}=await import("../scripts/staging/observer-transaction.mjs");
+  const {withObserverStorage}=await import("../scripts/staging/observer-storage.mjs");
+  const {resolveSocialReply}=await import("../lib/social-reply-worker.ts");
+  const {resolveDirectReply}=await import("../lib/direct-reply-worker.ts");
+  t.mock.method(globalThis,"fetch",async(input,options)=>{
+    const url=new URL(input);
+    assert.equal(url.hostname,"mvkpgxqpcwsrdiqywohk.supabase.co");
+    assert.equal(options?.method,undefined);
+    const table=url.pathname.split("/").at(-1);
+    assert.ok(["erika_model_routes","erika_state","erika_wardrobe","erika_profile"].includes(table),table);
+    return Response.json(table==="erika_state"?[{location:"home",name_for_user:"Alex",top:"Shirt",bottom:"Jeans"}]:[]);
+  });
+  const db=await fixture(t,true);
+  for(const file of ["20261203090000_conversation_membership.sql","20261203090100_peer_disclosure.sql","20261203090400_peer_queue.sql","20261203090500_thread_emotion.sql","20261203090600_affect_clock.sql"])
+    await db.exec(await migration(file));
+  await db.exec("alter table erika_visual_environments add column description text, add column revision integer; alter table erika_closet add column revision integer default 0, add column catalog jsonb default '[]'; create table erika_character_outreach(character_id text, day date); alter table erika_character_memories add column superseded_at timestamptz");
+  const ledger=new PGlite();
+  t.after(()=>ledger.close());
+  await ledger.exec("create table observer_usage(turn_index integer primary key,ticks bigint not null)");
+  const routes=[["main","Erika","alex"],["bella","Bella","alex"],["mia","Mia","alex"],["group","Erika","alex"],
+    ["peer","Mia","bella"],["erika-mia","Mia","erika"],["bella-mia","Bella","mia"],["erika-bella","Erika","bella"]];
+  const snapshot=async()=>(await db.query(`select
+    (select count(*) from messages) messages,
+    (select count(*) from erika_social_turns) turns,
+    (select count(*) from erika_thread_emotions) emotions,
+    (select count(*) from erika_thread_intentions) intentions,
+    (select count(*) from erika_peer_memories) memories,
+    (select count(*) from erika_peer_disclosures) disclosures,
+    (select jsonb_object_agg(thread,version) from erika_conversation_revisions) revisions`)).rows[0];
+  const baseline=await snapshot();
+  const report=await observeInRollback(db,routes.map((route,i)=>({route,i})),{
+    maxTicks:8,reserve:()=>1,infer:async()=>({reply:"I feel happy. I need to talk.",ticks:1}),
+    recordUsage:async({i},ticks)=>ledger.query("insert into observer_usage values ($1,$2)",[i,ticks]),
+    commit:async(conn,{route:[thread,speaker,author],i},reply)=>{
+      await conn.query("select set_config('erika.observer_clock',$1,true)",[new Date(Date.UTC(2026,11,7+i,19)).toISOString()]);
+      if(thread==="main"){
+        await conn.query("select erika_enqueue_direct('Hello',$1)",[ids[i]]);
+        const result=await withObserverStorage(conn,()=>resolveDirectReply(ids[i],new Date(Date.UTC(2026,11,7+i,19)),async(_task,prompt)=>{
+          assert.match(prompt[0].content,/You are Erika/);
+          return {content:JSON.stringify({type:"text",message:reply})};
+        }));
+        assert.deepEqual(result,{type:"text",message:reply});
+      }else{
+        const date=new Date(Date.UTC(2026,11,7+i,19));
+        const {rows:[turn]}=await conn.query(`insert into erika_social_turns(id,thread,author,speaker,message,reply_due_at)
+          values($1,$2,$3,$4,'Hello',$5) returning *`,[ids[i],thread,author,speaker,date.toISOString()]);
+        assert.equal(await withObserverStorage(conn,()=>resolveSocialReply(turn,date,async(_task,prompt)=>{
+          assert.match(prompt[0].content,new RegExp(speaker));
+          return {content:JSON.stringify({reply})};
+        })),true);
+        assert.equal((await conn.query("select reply from erika_social_turns where id=$1",[ids[i]])).rows[0].reply,reply);
+      }
+      const actor=speaker.toLowerCase();
+      const emotions=(await conn.query("select * from erika_read_thread_emotions($1,$2,$3)",[thread,actor,author])).rows;
+      const intentions=(await conn.query("select * from erika_read_thread_intentions($1,$2,$3)",[thread,actor,author])).rows;
+      const memories=(await conn.query("select id,confidential from erika_peer_memories where thread_id=$1 and turn_id=$2",[thread,ids[i]])).rows;
+      const disclosures=[];
+      for(const memory of memories){
+        const share=async()=>(await conn.query("select erika_disclose_peer_memory($1,$2,'group') id",[memory.id,actor])).rows[0].id;
+        disclosures.push({origin:memory.id,blocked:await share()});
+        await conn.query("update erika_peer_memories set confidential=false where id=$1",[memory.id]);
+        disclosures.at(-1).permitted=await share();
+      }
+      const state=await snapshot();
+      await conn.query("select set_config('erika.observer_clock',$1,true)",[new Date(Date.UTC(2026,11,7+i,21)).toISOString()]);
+      const decayed=(await conn.query("select * from erika_read_thread_emotions($1,$2,$3)",[thread,actor,author])).rows;
+      assert.deepEqual(decayed,[{emotion:"happiness",intensity:36}]);
+      return {thread,actor,author,reply,emotions,decayed,intentions,memories,disclosures,state};
+    },
+  });
+  assert.equal(report.turns.length,8);
+  assert.equal(report.turns.at(-1).state.intentions,8);
+  for(const turn of report.turns){
+    assert.deepEqual(turn.emotions,[{emotion:"happiness",intensity:40}]);
+    assert.deepEqual(turn.intentions,[{kind:"need",state:"active"}]);
+  }
+  assert.equal(report.turns.slice(4).every(turn=>turn.memories.length===1 && turn.memories[0].confidential),true);
+  assert.equal((await ledger.query("select sum(ticks)::int total from observer_usage")).rows[0].total,8);
+  await ledger.exec("drop table observer_usage");
+  assert.ok(report.turns.slice(4).every(turn=>turn.disclosures.every(item=>item.blocked===null && item.permitted)));
+  assert.deepEqual(await snapshot(),baseline);
 });

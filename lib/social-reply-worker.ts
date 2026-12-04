@@ -22,7 +22,7 @@ export async function recentSocialTurns(thread:SocialThread) {
   return rows.reverse();
 }
 
-export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
+export async function resolveSocialReply(row:SocialTurn, now=new Date(), generate=generateTextWithUsage) {
   const lease=now.toISOString();
   const leaseExpiry=encodeURIComponent(new Date(now.getTime()-120000).toISOString());
   const path=socialTurnTable+"?id=eq."+row.id+"&status=eq.pending";
@@ -51,7 +51,7 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
       let reply=schedule;
       if (schedule===null) {
         const [routes,affectContext]=await Promise.all([selections(),optionalContext("thread_affect",()=>threadAffect(thread,recipient,author),"")]);
-        const provider=await generateTextWithUsage("direct",[
+        const provider=await generate("direct",[
           {role:"system",content:"Write one short reply as "+speaker+". Use only this conversation and its authorized recollections. Return JSON with reply (text or null). "+affectContext},
           {role:"user",content:JSON.stringify({author,message,history:visible,memory:memory.slice(-5)})},
         ],220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true);
@@ -94,7 +94,7 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date()) {
     context[0].content+=" "+affectContext;
     const contextReady=performance.now();
     const schedule=await socialShiftReply(speaker,thread,currentMessage,history,now);
-    const provider=schedule===null ? await generateTextWithUsage("direct",withCareerMilestone(withFictionalSpending(withReplyContinuity(context,continuity),spending),career),220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true) : {content:JSON.stringify({reply:schedule}),latencyMs:0,upstreamProviderMs:0,routerOverheadMs:0};
+    const provider=schedule===null ? await generate("direct",withCareerMilestone(withFictionalSpending(withReplyContinuity(context,continuity),spending),career),220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true) : {content:JSON.stringify({reply:schedule}),latencyMs:0,upstreamProviderMs:0,routerOverheadMs:0};
     const {reply,memory}=parseSocialReply(provider.content,message);
     const replyReady=performance.now();
     const completed:SocialTurn={...claimed,reply,status:reply===null ? "silent" : "done"};

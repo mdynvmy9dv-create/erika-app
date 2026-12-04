@@ -42,7 +42,7 @@ import { generateTextWithUsage,selections,TextBudgetUnavailable } from "./model-
 const cleanJson=(text:string)=>text.replace(/^\s*```(?:json)?\s*|\s*```\s*$/gi,"").trim();
 
 type Job={target_revision:number;request_id:string;first_message_id:number;queued_at:string;due_at:string;attempts:number};
-export async function resolveDirectReply(requestId:string|null=null) {
+export async function resolveDirectReply(requestId:string|null=null, simulatedNow?:Date, generate=generateTextWithUsage) {
   if (!directQueueEnabled()) return {type:"deferred" as const};
   const lease=crypto.randomUUID();
   const [job]=await companionRpc<Job[]>("erika_claim_direct",{request_key:requestId,lease_key:lease});
@@ -55,7 +55,7 @@ export async function resolveDirectReply(requestId:string|null=null) {
     lease_key:lease,resume_at:at.toISOString(),terminal,failed_attempt:failedAttempt,
   });
   try {
-    const until=await phoneUnavailableUntil("erika",new Date());
+    const until=await phoneUnavailableUntil("erika",simulatedNow ?? new Date());
     if (until) {await release(new Date(until));return {type:"deferred" as const};}
     const unread=await companionDb<{text:string;metadata:{erika_source_id?:string}}[]>(
       "messages?conversation_id=eq.main&type=eq.text&role=eq.user&id=gte."+job.first_message_id+
@@ -67,7 +67,7 @@ export async function resolveDirectReply(requestId:string|null=null) {
     }
     const userText=latest.text;
     const isPlanOrRecall=/\b(?:plan|remember|promis\w*|yesterday|earlier|tomorrow|hike|calendar|cancel|reschedul\w*|wear|closet)\b/i.test(userText);
-    const now=new Date();
+    const now=simulatedNow ?? new Date();
     const [initialState, diaryRows, initialWardrobe, profile, life, imported, recollections, world, routes, transcript, continuity, spending, career, grounding] = await Promise.all([
       loadState(),
       isPlanOrRecall ? optionalContext("diary",()=>loadDiary(8),[]) : [],
@@ -110,7 +110,7 @@ export async function resolveDirectReply(requestId:string|null=null) {
       state=patched;
     }
 
-    const {outfit:wear,environment,activity,location,clothing}=await readErikaScene(new Date(),state);
+    const {outfit:wear,environment,activity,location,clothing}=await readErikaScene(simulatedNow ?? new Date(),state);
     const outfit = clothing || clothingLine(state);
 
     const conversationContext = formatMainTranscript(transcript.slice(-7),250).slice(-1500);
@@ -124,9 +124,9 @@ export async function resolveDirectReply(requestId:string|null=null) {
     // Distinct bounded attempts retain any ambiguous reservations rather than releasing them.
     const budgetId="grok-direct:"+job.request_id+":"+lease;
     const contextReady=performance.now();
-    const scheduleReply=await recordedShiftReply(userText,transcript,new Date());
+    const scheduleReply=await recordedShiftReply(userText,transcript,simulatedNow ?? new Date());
     const affectContext=scheduleReply===null ? await optionalContext("thread_affect",()=>threadAffect("main","erika","alex"),"") : "";
-    const provider = scheduleReply===null ? await generateTextWithUsage("direct", withCareerMilestone(withFictionalSpending(withReplyContinuity([
+    const provider = scheduleReply===null ? await generate("direct", withCareerMilestone(withFictionalSpending(withReplyContinuity([
           {
             role: "system",
             content: `You are Erika, 24. You and Alex have been together six months and recently moved in together in Portland. You are affectionate and playful with him, more reserved than Bella and Mia, and have opinions of your own.
