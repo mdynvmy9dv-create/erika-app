@@ -1,0 +1,30 @@
+import {withCompanionStorage,type CompanionStorage} from "../../lib/companion-storage.ts";
+import {resolveDirectReply} from "../../lib/direct-reply-worker.ts";
+import {resolveSocialReply} from "../../lib/social-reply-worker.ts";
+import type {SocialTurn} from "../../lib/social-threads.ts";
+import {observerInference} from "./observer-inference.ts";
+
+type Window = {at:Date; requestId:string; socialTurn?:never} | {at:Date; socialTurn:SocialTurn; requestId?:never};
+
+export function observerWorkerRunner(runId:string, story:CompanionStorage, ledger:CompanionStorage) {
+  if(story===ledger) throw Error("Observer story and ledger require separate connections");
+  const generate=observerInference(runId,ledger);
+  let failed=false;
+  return async(window:Window)=>{
+    if(failed) throw Error("Observer run halted");
+    try {
+      return await withCompanionStorage(story,async()=>{
+        if(window.socialTurn){
+          if(!await resolveSocialReply(window.socialTurn,window.at,generate)) throw Error("Observer social turn did not commit");
+          return;
+        }
+        const result=await resolveDirectReply(window.requestId,window.at,generate);
+        if(result.type!=="text" && result.type!=="silent") throw Error("Observer direct turn did not commit");
+        return result;
+      });
+    } catch(error) {
+      failed=true;
+      throw error;
+    }
+  };
+}
