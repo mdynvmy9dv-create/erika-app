@@ -23,7 +23,7 @@ export async function observeInRollback(db, windows, {maxTicks, reserve, infer, 
 }
 
 // Own the dedicated session for the duration of a single observer run.
-export async function withObserverTransaction(client, run) {
+export async function withObserverTransaction(client, run, onRollback) {
   try {
     await client.connect();
     await client.query("BEGIN");
@@ -34,6 +34,7 @@ export async function withObserverTransaction(client, run) {
       return await run(client);
     } finally {
       await client.query("ROLLBACK");
+      onRollback?.();
     }
   } finally {
     await client.end();

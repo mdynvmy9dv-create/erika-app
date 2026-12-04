@@ -91,7 +91,7 @@ async function queryTable(connection,path,options){
     return new Headers(options.headers).get("Prefer")==="return=representation"?result.rows:undefined;
   }
   const select=params.get("select") ?? "*";
-  const columns=select==="*"?"*":select.split(",").map(identifier).join(",");
+  const columns=table==="erika_conversation_revisions" && select==="version" ? "version::double precision as version" : select==="*"?"*":select.split(",").map(identifier).join(",");
   const order=params.get("order");
   const ordering=order?" order by "+order.split(",").map(item=>{
     const [key,direction]=item.split(".");

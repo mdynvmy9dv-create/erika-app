@@ -54,9 +54,9 @@ Deno.serve(async request => {
       if(Deno.env.get("NODE_ENV")==="production" || new URL(url).hostname!=="mvkpgxqpcwsrdiqywohk.supabase.co")
         return new Response(null,{status:403});
       const days=command.days ?? 5;
-      const maxSpendUsd=command.maxSpendUsd ?? 0.85;
+      const maxSpendUsd=command.maxSpendUsd ?? 0.84;
       const maxWallClockMs=command.maxWallClockMs ?? 110000;
-      if(days!==5 || maxSpendUsd!==0.85 || !Number.isInteger(maxWallClockMs) || maxWallClockMs<1 || maxWallClockMs>110000)
+      if(days!==5 || maxSpendUsd!==0.84 || !Number.isInteger(maxWallClockMs) || maxWallClockMs<1 || maxWallClockMs>110000)
         return new Response(null,{status:400});
       const connectionString=Deno.env.get("SUPABASE_DB_URL") ?? Deno.env.get("DATABASE_URL");
       if(!connectionString || !Deno.env.get("XAI_API_KEY")) return new Response(null,{status:503});
@@ -66,6 +66,8 @@ Deno.serve(async request => {
       let daysCompleted=0;
       let stopReason="completed";
       let billedTicks=0;
+      let rolledBack=false;
+      let failedAt={day:1,thread:"main",phase:"connect"};
       try {
           await withObserverTransaction(new pg.Client({connectionString,connectionTimeoutMillis:10000}),async client=>{
             const lock=await client.query("select pg_try_advisory_xact_lock(98317099) ok");
@@ -86,6 +88,7 @@ Deno.serve(async request => {
                   stopReason="wall_clock_cutoff";
                   return;
                 }
+                failedAt={day:day+1,thread,phase:"dispatch"};
                 const at=new Date(Date.UTC(2026,11,7+day,19));
                 await client.query("select set_config('erika.observer_clock',$1,true)",[at.toISOString()]);
                 const id=crypto.randomUUID();
@@ -106,6 +109,7 @@ Deno.serve(async request => {
                   stopReason="max_spend_reached";
                   return;
                 }
+                failedAt.phase="snapshot";
                 const args=[thread,speaker.toLowerCase(),author];
                 const emotions=(await client.query("select * from erika_read_thread_emotions($1,$2,$3)",args)).rows;
                 const intentions=(await client.query("select * from erika_read_thread_intentions($1,$2,$3)",args)).rows;
@@ -114,10 +118,12 @@ Deno.serve(async request => {
               }
               daysCompleted++;
             }
-          });
+          },()=>{rolledBack=true;});
           return Response.json({runId,daysCompleted,stopReason,spendUsd:billedTicks/1e10,rolledBack:true,turns:report});
-        } catch {
-          return Response.json({runId,daysCompleted,spendUsd:billedTicks/1e10,error:"Observer stopped before completion",turns:report},{status:500});
+        } catch(error) {
+          return Response.json({ok:false,runId,daysCompleted,stopReason:"runtime_error",failedAt,rolledBack,
+            spendUsd:billedTicks/1e10,error:error instanceof Error?error.message:String(error),
+            stack:error instanceof Error?error.stack:undefined,turns:report},{status:500});
         }
     }
     if(command?.check==="adversarial_month" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") return monthInference(command.input);

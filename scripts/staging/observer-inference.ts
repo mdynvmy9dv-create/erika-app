@@ -4,7 +4,7 @@ import {generateTextWithUsage} from "../../lib/model-router.ts";
 
 // The supplied ledger transport must use an independent, autocommit connection.
 export function observerInference(runId:string, ledger:CompanionStorage, generate=generateTextWithUsage) {
-  const cap=8_500_000_000;
+  const cap=8_400_000_000;
   let held=0;
   let sequence=0;
   const dispatch:typeof generateTextWithUsage=async(task,messages,maxTokens=220,timeoutMs,_allowed,_eventId,json=false)=>{
