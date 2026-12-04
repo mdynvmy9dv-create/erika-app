@@ -15,7 +15,7 @@ export function observerWorkerRunner(runId:string, story:CompanionStorage, ledge
     throw error;
   });
   let failed=false;
-  return async(window:Window)=>{
+  const dispatch=async(window:Window)=>{
     if(failed) throw Error("Observer run halted");
     try {
       return await withCompanionStorage(story,async()=>{
@@ -32,4 +32,5 @@ export function observerWorkerRunner(runId:string, story:CompanionStorage, ledge
       throw inferenceError ?? error;
     }
   };
+  return Object.assign(dispatch,{generate});
 }
