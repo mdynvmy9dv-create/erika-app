@@ -21,3 +21,21 @@ export async function observeInRollback(db, windows, {maxTicks, reserve, infer, 
     await db.exec("rollback");
   }
 }
+
+// Own the dedicated session for the duration of a single observer run.
+export async function withObserverTransaction(client, run) {
+  try {
+    await client.connect();
+    await client.query("BEGIN");
+    try {
+      await client.query("SET LOCAL idle_in_transaction_session_timeout = '15min'");
+      await client.query("SET LOCAL statement_timeout = '60s'");
+      await client.query("SET LOCAL lock_timeout = '10s'");
+      return await run(client);
+    } finally {
+      await client.query("ROLLBACK");
+    }
+  } finally {
+    await client.end();
+  }
+}

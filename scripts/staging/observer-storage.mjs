@@ -20,7 +20,11 @@ const rpcShapes=new Map([
 ]);
 
 export function withObserverStorage(connection, run) {
-  return withCompanionStorage(async(path,options)=>{
+  return withCompanionStorage(observerStorage(connection),run);
+}
+
+export function observerStorage(connection){
+  return async(path,options)=>{
     if (!path.startsWith("rpc/")) return queryTable(connection,path,options);
     const name=path.startsWith("rpc/") ? path.slice(4) : "";
     if(options.method!=="POST" || !rpcShapes.has(name)) throw Error("Unsupported observer storage operation: "+path.split("?")[0]);
@@ -31,7 +35,7 @@ export function withObserverStorage(connection, run) {
     const result=await connection.query(rows ? "select * from "+call : "select "+call+" as value",
       args.map(([,value])=>value!==null && typeof value==="object" ? JSON.stringify(value) : value));
     return rows ? result.rows : result.rows[0]?.value;
-  },run);
+  };
 }
 
 const tables=new Set(["messages","erika_social_turns","erika_conversation_revisions","erika_work_shifts","erika_world_current",

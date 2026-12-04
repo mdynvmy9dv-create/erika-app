@@ -8,7 +8,12 @@ type Window = {at:Date; requestId:string; socialTurn?:never} | {at:Date; socialT
 
 export function observerWorkerRunner(runId:string, story:CompanionStorage, ledger:CompanionStorage) {
   if(story===ledger) throw Error("Observer story and ledger require separate connections");
-  const generate=observerInference(runId,ledger);
+  const infer=observerInference(runId,ledger);
+  let inferenceError:unknown;
+  const generate:typeof infer=(...args)=>infer(...args).catch(error=>{
+    inferenceError=error;
+    throw error;
+  });
   let failed=false;
   return async(window:Window)=>{
     if(failed) throw Error("Observer run halted");
@@ -24,7 +29,7 @@ export function observerWorkerRunner(runId:string, story:CompanionStorage, ledge
       });
     } catch(error) {
       failed=true;
-      throw error;
+      throw inferenceError ?? error;
     }
   };
 }

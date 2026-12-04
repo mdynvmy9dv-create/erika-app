@@ -25,3 +25,21 @@ test("observer rolls back if inference reports excess usage after the external a
   }),/exceeded its reservation/);
   assert.deepEqual(events,["begin",2,"rollback"]);
 });
+
+test("dedicated observer session rolls back and closes on failure",async()=>{
+  const {withObserverTransaction}=await import("../scripts/staging/observer-transaction.mjs");
+  const events=[];
+  const client={
+    connect:async()=>events.push("connect"),
+    query:async sql=>events.push(sql),
+    end:async()=>events.push("end"),
+  };
+  await assert.rejects(withObserverTransaction(client,async connection=>{
+    assert.equal(connection,client);
+    throw Error("Observer budget exhausted");
+  }),/Observer budget exhausted/);
+  assert.deepEqual(events,["connect","BEGIN",
+    "SET LOCAL idle_in_transaction_session_timeout = '15min'",
+    "SET LOCAL statement_timeout = '60s'","SET LOCAL lock_timeout = '10s'",
+    "ROLLBACK","end"]);
+});

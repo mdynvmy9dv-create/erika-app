@@ -1,3 +1,11 @@
+import pg from "npm:pg@8.16.3";
+import {observerWorkerRunner} from "../../../scripts/staging/observer-workers.ts";
+import {observerStorage} from "../../../scripts/staging/observer-storage.mjs";
+import {withObserverTransaction} from "../../../scripts/staging/observer-transaction.mjs";
+
+const observerRoutes=[["main","Erika","alex"],["bella","Bella","alex"],["mia","Mia","alex"],["group","Erika","alex"],
+  ["peer","Mia","bella"],["erika-mia","Mia","erika"],["bella-mia","Bella","mia"],["erika-bella","Erika","bella"]];
+
 import {monthInference} from "./adversarial-month.ts";
 import {microBatch} from "./live-chat-micro.ts";
 import {sixMonthPersona} from "./six-month-persona.ts";
@@ -42,6 +50,76 @@ Deno.serve(async request => {
     });
     if (!auth.ok || await auth.json() !== true) return new Response(null, { status: 401 });
     const command = await request.json().catch(() => null);
+    if(command?.check==="observer:run"){
+      if(Deno.env.get("NODE_ENV")==="production" || new URL(url).hostname!=="mvkpgxqpcwsrdiqywohk.supabase.co")
+        return new Response(null,{status:403});
+      const days=command.days ?? 5;
+      const maxSpendUsd=command.maxSpendUsd ?? 0.85;
+      const maxWallClockMs=command.maxWallClockMs ?? 110000;
+      if(days!==5 || maxSpendUsd!==0.85 || !Number.isInteger(maxWallClockMs) || maxWallClockMs<1 || maxWallClockMs>110000)
+        return new Response(null,{status:400});
+      const connectionString=Deno.env.get("SUPABASE_DB_URL") ?? Deno.env.get("DATABASE_URL");
+      if(!connectionString || !Deno.env.get("XAI_API_KEY")) return new Response(null,{status:503});
+      const runId=crypto.randomUUID();
+      const report:unknown[]=[];
+      const started=performance.now();
+      let daysCompleted=0;
+      let stopReason="completed";
+      let billedTicks=0;
+      try {
+          await withObserverTransaction(new pg.Client({connectionString,connectionTimeoutMillis:10000}),async client=>{
+            const lock=await client.query("select pg_try_advisory_xact_lock(98317099) ok");
+            if(!lock.rows[0].ok) throw Error("Another observer is running");
+            const dispatch=observerWorkerRunner(runId,observerStorage(client),async(path,options)=>{
+              if(!["rpc/erika_reserve_text","rpc/erika_settle_text"].includes(path)) throw Error("Unexpected ledger operation");
+              const response=await fetch(url+"/rest/v1/"+path,{...options,headers:{
+                apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",
+              }});
+              if(!response.ok) throw Error("Observer ledger request failed");
+              const saved=await response.json();
+              if(saved===true && path==="rpc/erika_settle_text") billedTicks+=JSON.parse(String(options.body)).actual_ticks;
+              return saved;
+            });
+            for(let day=0;day<days;day++){
+              for(const [thread,speaker,author] of observerRoutes){
+                if(performance.now()-started>=Math.max(0,maxWallClockMs-30000)){
+                  stopReason="wall_clock_cutoff";
+                  return;
+                }
+                const at=new Date(Date.UTC(2026,11,7+day,19));
+                await client.query("select set_config('erika.observer_clock',$1,true)",[at.toISOString()]);
+                const id=crypto.randomUUID();
+                const message="How is your day going?";
+                try {
+                if(thread==="main"){
+                  await client.query("select erika_enqueue_direct($1,$2)",[message,id]);
+                  const result=await dispatch({requestId:id,at});
+                  report.push({day:day+1,thread,author,speaker,message,result});
+                }else{
+                  const {rows:[socialTurn]}=await client.query("insert into erika_social_turns(id,thread,speaker,author,message,reply_due_at) values($1,$2,$3,$4,$5,$6) returning *",[id,thread,speaker,author,message,at]);
+                  await dispatch({socialTurn,at});
+                  const {rows:[saved]}=await client.query("select reply,status from erika_social_turns where id=$1",[id]);
+                  report.push({day:day+1,thread,author,speaker,message,...saved});
+                }
+                } catch(error) {
+                  if(!(error instanceof Error) || error.message!=="Observer budget exhausted") throw error;
+                  stopReason="max_spend_reached";
+                  return;
+                }
+                const args=[thread,speaker.toLowerCase(),author];
+                const emotions=(await client.query("select * from erika_read_thread_emotions($1,$2,$3)",args)).rows;
+                const intentions=(await client.query("select * from erika_read_thread_intentions($1,$2,$3)",args)).rows;
+                const disclosures=(await client.query("select d.learned_from,d.receiving_thread_id from erika_peer_disclosures d join erika_peer_memories m on m.id=d.learned_from where m.turn_id=$1",[id])).rows;
+                Object.assign(report.at(-1) as object,{emotions,intentions,disclosures});
+              }
+              daysCompleted++;
+            }
+          });
+          return Response.json({runId,daysCompleted,stopReason,spendUsd:billedTicks/1e10,rolledBack:true,turns:report});
+        } catch {
+          return Response.json({runId,daysCompleted,spendUsd:billedTicks/1e10,error:"Observer stopped before completion",turns:report},{status:500});
+        }
+    }
     if(command?.check==="adversarial_month" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") return monthInference(command.input);
     if(command?.check==="live_chat_micro" && new URL(url).hostname==="mvkpgxqpcwsrdiqywohk.supabase.co") {
       return microBatch(command.start,command.history);
