@@ -417,14 +417,14 @@ test("observer rolls back all eight real queue commits while keeping external us
     return Response.json(table==="erika_state"?[{location:"home",name_for_user:"Alex",top:"Shirt",bottom:"Jeans"}]:[]);
   });
   const db=await fixture(t,true);
-  for(const file of ["20261203090000_conversation_membership.sql","20261203090100_peer_disclosure.sql","20261203090400_peer_queue.sql","20261203090500_thread_emotion.sql","20261203090600_affect_clock.sql","20261203090700_observer_state.sql","20261203090800_conversational_emotions.sql","20261203090900_casual_affect.sql"])
+  for(const file of ["20261203090000_conversation_membership.sql","20261203090100_peer_disclosure.sql","20261203090400_peer_queue.sql","20261203090500_thread_emotion.sql","20261203090600_affect_clock.sql","20261203090700_observer_state.sql","20261203090800_conversational_emotions.sql","20261203090900_casual_affect.sql","20261203091000_structured_turn_state.sql"])
     await db.exec(await migration(file));
   await db.exec("alter table erika_visual_environments add column description text, add column revision integer; alter table erika_closet add column revision integer default 0, add column catalog jsonb default '[]'; create table erika_character_outreach(character_id text, day date); alter table erika_character_memories add column superseded_at timestamptz");
   const ledger=new PGlite();
   t.after(()=>ledger.close());
   await ledger.exec("create table observer_usage(turn_index integer primary key,ticks bigint not null)");
   const routes=[["main","Erika","alex"],["bella","Bella","alex"],["mia","Mia","alex"],["group","Erika","alex"],
-    ["peer","Mia","bella"],["erika-mia","Mia","erika"],["bella-mia","Bella","mia"],["erika-bella","Erika","bella"]];
+    ["peer","Mia","bella"],["erika-mia","Erika","mia"],["bella-mia","Bella","mia"],["erika-bella","Erika","bella"]];
   const snapshot=async()=>(await db.query(`select
     (select count(*) from messages) messages,
     (select count(*) from erika_social_turns) turns,
@@ -433,6 +433,7 @@ test("observer rolls back all eight real queue commits while keeping external us
     (select count(*) from erika_peer_memories) memories,
     (select count(*) from erika_peer_disclosures) disclosures,
     (select jsonb_object_agg(thread,version) from erika_conversation_revisions) revisions`)).rows[0];
+  const packet={affect:{kind:"happiness",intensity:40},intention:{action:"open",summary:"Check in later"}};
   const baseline=await snapshot();
   const report=await observeInRollback(db,routes.map((route,i)=>({route,i})),{
     maxTicks:8,reserve:()=>1,infer:async()=>({reply:"That sounds great. I’ll check in later.",ticks:1}),
@@ -443,7 +444,7 @@ test("observer rolls back all eight real queue commits while keeping external us
         await conn.query("select erika_enqueue_direct('Hello',$1)",[ids[i]]);
         const result=await withObserverStorage(conn,()=>resolveDirectReply(ids[i],new Date(Date.UTC(2026,11,7+i,19)),async(_task,prompt)=>{
           assert.match(prompt[0].content,/You are Erika/);
-          return {content:JSON.stringify({type:"text",message:reply})};
+          return {content:JSON.stringify({type:"text",message:reply,...packet})};
         }));
         assert.deepEqual(result,{type:"text",message:reply});
       }else{
@@ -452,7 +453,11 @@ test("observer rolls back all eight real queue commits while keeping external us
           values($1,$2,$3,$4,'Hello',$5) returning *`,[ids[i],thread,author,speaker,date.toISOString()]);
         assert.equal(await withObserverStorage(conn,()=>resolveSocialReply(turn,date,async(_task,prompt)=>{
           assert.match(prompt[0].content,new RegExp(speaker));
-          return {content:JSON.stringify({reply})};
+          if(speaker==="Erika" && author!=="alex") {
+            assert.match(prompt[0].content,new RegExp("Talk to "+author));
+            assert.doesNotMatch(prompt[0].content,/already share a home|affectionate with Alex/i);
+          }
+          return {content:JSON.stringify({reply,...packet})};
         })),true);
         assert.equal((await conn.query("select reply from erika_social_turns where id=$1",[ids[i]])).rows[0].reply,reply);
       }
@@ -478,7 +483,7 @@ test("observer rolls back all eight real queue commits while keeping external us
       const state=await snapshot();
       await conn.query("select set_config('erika.observer_clock',$1,true)",[new Date(Date.UTC(2026,11,7+i,21)).toISOString()]);
       const decayed=(await conn.query("select * from erika_read_thread_emotions($1,$2,$3)",[thread,actor,author])).rows;
-      assert.deepEqual(decayed,[{emotion:"happiness",intensity:36}]);
+      assert.deepEqual(decayed,[{emotion:"happiness",intensity:38}]);
       return {thread,actor,author,reply,emotions,decayed,intentions,memories,disclosures,state};
     },
   });
@@ -493,4 +498,42 @@ test("observer rolls back all eight real queue commits while keeping external us
   await ledger.exec("drop table observer_usage");
   assert.ok(report.turns.slice(4).every(turn=>turn.disclosures.every(item=>item.blocked===null && item.permitted)));
   assert.deepEqual(await snapshot(),baseline);
+});
+
+test("separate Bella canaries persist disclosure decisions, timed affect and fulfilled intention until rollback",async t=>{
+  const db=await fixture(t,true);
+  const {readdir}=await import("node:fs/promises");
+  for(const name of (await readdir(new URL("../supabase/migrations/",import.meta.url))).filter(n=>n.startsWith("2026120309")).sort())
+    await db.exec(await migration(name));
+  const rows=async(sql,args=[])=>(await db.query(sql,args)).rows;
+  const clock=hour=>rows("select set_config('erika.observer_clock', $1,true)",[new Date(Date.UTC(2026,11,7,19+hour)).toISOString()]);
+  const turn=async(id,message,state)=>{
+    await rows("insert into erika_social_turns(id,thread,speaker,author,message) values($1,'bella','Bella','alex',$2)",[id,message]);
+    await rows("select set_config('erika.turn_state',$1,true)",[JSON.stringify(state)]);
+    await rows("update erika_social_turns set status='done', reply='I just want to sleep' where id=$1",[id]);
+  };
+  const secret="Keep this between us: I’m planning a surprise Friday dinner for Erika at Mothlight.";
+  const tip="You can share: the weekend farmers market opens at nine.";
+  await db.exec("begin");
+  await clock(0);
+  await turn(ids[0],secret,{affect:{kind:"warmth",intensity:55},intention:{action:"open",summary:"Call later"}});
+  await clock(1);
+  await turn(ids[1],tip,{});
+  assert.deepEqual(await rows("select recollection from erika_read_peer_memory('bella','bella')"),[{recollection:tip},{recollection:secret}]);
+  for(const [id,permitted] of [[ids[0],false],[ids[1],true]]){
+    const [decision]=await rows("select erika_disclose_peer_memory(id,'bella','bella-mia') is not null as permitted from erika_peer_memories where turn_id=$1",[id]);
+    assert.equal(decision.permitted,permitted);
+  }
+  assert.deepEqual(await rows("select outcome from erika_peer_disclosures order by outcome"),[{outcome:"permitted"},{outcome:"withheld"}]);
+  assert.deepEqual(await rows("select recollection from erika_read_peer_memory('bella-mia','mia')"),[{recollection:tip}]);
+  await clock(24);
+  assert.deepEqual(await rows("select * from erika_read_thread_emotions('bella','bella','alex')"),[{emotion:"warmth",intensity:31}]);
+  await clock(30);
+  assert.deepEqual(await rows("select state from erika_read_thread_intentions('bella','bella','alex')"),[{state:"active"}]);
+  assert.deepEqual(await rows("select expires_at=erika_affect_clock()+interval '42 hours' as ttl from erika_thread_intentions"),[{ttl:true}]);
+  await turn(ids[2],"Did you call?",{intention:{action:"fulfill",summary:"Call later"}});
+  assert.deepEqual(await rows("select state,fulfilled_at=erika_affect_clock() as stamped from erika_thread_intentions"),[{state:"fulfilled",stamped:true}]);
+  await db.exec("rollback");
+  for(const table of ["erika_social_turns","erika_peer_disclosures","erika_peer_memories","erika_thread_emotions","erika_thread_intentions"])
+    assert.equal((await rows("select count(*)::int n from "+table))[0].n,0);
 });

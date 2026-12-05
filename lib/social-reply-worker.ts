@@ -1,6 +1,6 @@
-import {chatCharacterStyle} from "./chat-style.ts";
+import {getCharacterStyle} from "./chat-style.ts";
 import {socialCharacters} from "./social-context.ts";
-import {threadAffect} from "./thread-affect.ts";
+import {threadAffect,parseTurnState} from "./thread-affect.ts";
 import {isThreadMember,type Participant} from "./conversation-audience.ts";
 import {socialShiftReply} from "./social-shift-gate.ts";
 import {phoneUnavailableUntil,worldContext} from "./shared-world-store.ts";
@@ -43,21 +43,25 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date(), generat
       const recipient=speaker.toLowerCase() as MemoryCharacter;
       if (!author || author==="alex" || author===recipient ||
           !isThreadMember(thread,author) || !isThreadMember(thread,recipient)) throw Error("Invalid peer audience");
-      const [history,memory]=await Promise.all([
+      const [history,memory,candidates]=await Promise.all([
         recentSocialTurns(thread),
         companionRpc<{recollection:string;learned_from:string|null}[]>("erika_read_peer_memory",
           {requested_thread:thread,viewer:recipient}),
+        companionRpc<{id:string;confidential:boolean}[]>("erika_peer_disclosure_candidates",{scope:thread,actor:recipient}),
       ]);
       const visible=history.filter(turn=>turn.thread===thread && turn.status==="done").slice(-6);
       const schedule=await socialShiftReply(speaker,thread,message,[],now);
       let reply=schedule;
+      let turnState:ReturnType<typeof parseTurnState>=null;
       if (schedule===null) {
         const [routes,affectContext]=await Promise.all([selections(),optionalContext("thread_affect",()=>threadAffect(thread,recipient,author),"")]);
         const provider=await generate("direct",[
-          {role:"system",content:"Write one short reply as "+speaker+", replying to "+author+". "+socialCharacters[speaker]+" "+chatCharacterStyle[speaker]+" Use only this conversation and its authorized recollections. Respond to the latest line in your own words. Return JSON with reply (text or null). "+affectContext},
-          {role:"user",content:JSON.stringify({author,message,history:visible,memory:memory.slice(-5)})},
+          {role:"system",content:"Write one short reply as "+speaker+", replying to "+author+". "+socialCharacters[speaker]+" "+getCharacterStyle(speaker,author)+" Use only this conversation and its authorized recollections. Respond to the latest line in your own words. Return JSON with reply (text or null), optional affect {kind,intensity (1-100)}, intention {action: open/fulfill/stall,summary}, and disclose_memory_ids (candidate IDs you choose to evaluate; never invent IDs or reveal candidate content). "+affectContext},
+          {role:"user",content:JSON.stringify({author,message,history:visible,memory:memory.slice(0,5),disclosureCandidates:candidates})},
         ],220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true);
-        reply=parseSocialReply(provider.content,message).reply;
+        const parsed=parseSocialReply(provider.content,message);
+        reply=parsed.reply;
+        turnState=parsed.turnState;
         const normalize=(line:string)=>line.trim().toLowerCase().replace(/[\p{P}\s]+/gu,"");
         if(reply && normalize(reply)===normalize(message)){
           reply=null;
@@ -65,8 +69,11 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date(), generat
         }else if(reply===null) onSilence?.("model_silent");
       }
       const [saved]=await companionRpc<SocialTurn[]>("erika_finish_social_revision",{
-        turn_id:claimed.id,owned_lease:lease,expected,body:reply,recollections:[],
+        turn_id:claimed.id,owned_lease:lease,expected,body:reply,recollections:[],turn_state:turnState,
       });
+      if(saved && turnState) for(const origin of turnState.disclose_memory_ids) {
+        await companionRpc("erika_disclose_peer_memory",{origin,source_character:recipient,destination:thread});
+      }
       return !!saved;
     }
     const [routes,history,remembered,outreach,world,unanswered,unavailableUntil,continuity,spending,career]=await Promise.all([
@@ -102,14 +109,14 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date(), generat
     const contextReady=performance.now();
     const schedule=await socialShiftReply(speaker,thread,currentMessage,history,now);
     const provider=schedule===null ? await generate("direct",withCareerMilestone(withFictionalSpending(withReplyContinuity(context,continuity),spending),career),220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true) : {content:JSON.stringify({reply:schedule}),latencyMs:0,upstreamProviderMs:0,routerOverheadMs:0};
-    const {reply,memory}=parseSocialReply(provider.content,message);
+    const {reply,memory,turnState}=parseSocialReply(provider.content,message);
     const replyReady=performance.now();
     const completed:SocialTurn={...claimed,reply,status:reply===null ? "silent" : "done"};
     const recollections=[...memoriesFromTurn(completed),...(memory ? memoriesFromExplicitFact(completed,memory) : [])];
     const affect=replyAffect(provider.content);
     const milestone=mentionedCareerMilestone(reply,career);
     const [saved]=await companionRpc<SocialTurn[]>(milestone ? "erika_finish_social_milestone" : "erika_finish_social_continuity",{
-      turn_id:claimed.id,owned_lease:lease,expected,body:reply,recollections,reaction:affect.reaction,coping_style:affect.coping,...(milestone ? {milestone} : {}),
+      turn_id:claimed.id,owned_lease:lease,expected,body:reply,recollections,turn_state:turnState,reaction:affect.reaction,coping_style:affect.coping,...(milestone ? {milestone} : {}),
     });
     console.info("social_reply_timing",JSON.stringify({
       thread, outcome:saved?.status ?? "stale",

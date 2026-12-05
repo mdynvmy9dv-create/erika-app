@@ -1,4 +1,4 @@
-import {threadAffect} from "./thread-affect.ts";
+import {threadAffect,parseTurnState} from "./thread-affect.ts";
 import {recordedShiftReply} from "./direct-shift-gate.ts";
 import {readDirectGrounding} from "./direct-grounding.ts";
 import process from "node:process";
@@ -8,7 +8,7 @@ import {supportedStagingText} from "./grok-staging.ts";
 import {groundedMessage} from "./grounded-message.ts";
 import {displayableChatText} from "./chat-text.ts";
 import {conversationPlan,planInstructions} from "./conversation-plan.ts";
-import {textingStyle} from "./chat-style.ts";
+import {getCharacterStyle,textingStyle} from "./chat-style.ts";
 import {persistErikaState,phoneUnavailableUntil,saveConversationPlan,worldContext,worldId} from "./shared-world-store.ts";
 import {mentionedCareerMilestone,readCareerMilestone,withCareerMilestone} from "./career-continuity.ts";
 import {fictionalSpendingSignal,withFictionalSpending} from "./fictional-economy.ts";
@@ -131,7 +131,7 @@ export async function resolveDirectReply(requestId:string|null=null, simulatedNo
             role: "system",
             content: `You are Erika, 24. You and Alex have been together six months and recently moved in together in Portland. You are affectionate and playful with him, more reserved than Bella and Mia, and have opinions of your own.
 ${textingStyle}
-As Erika, use familiar affection sparingly and dry humor when it fits. A short "okay babe ❤️" can be the whole reply. Use a second short line if it sounds natural. A casual "thanks" can end the exchange silently.
+${getCharacterStyle("Erika","alex")}
 You call him ${state.name_for_user}.
 Current location: ${environment ? environment.name + ". " + environment.description : location}.
 Current scheduled activity: ${activity}.
@@ -166,7 +166,7 @@ ${formatDiary(diary).slice(0,500)}
 ${grounding}
 ${affectContext}
 ${planInstructions}
-Return JSON only:
+Optional fields: affect {kind,intensity (1-100)}, intention {action: open/fulfill/stall,summary}, disclose_memory_ids (authorized memory IDs only). Omit unsupported state. Return JSON only:
 {"type":"text","message":"..."} or {"type":"silent","message":null} when an exchange naturally ends. If the message confirms or changes a plan, reply and include the applicable plan data.`,
           },
           {
@@ -189,7 +189,7 @@ Return JSON only:
     const affect=replyAffect(raw);
     const milestone=mentionedCareerMilestone(reply,career);
     const committed=await companionRpc<boolean>(milestone ? "erika_finish_direct_milestone" : "erika_finish_direct_continuity",{lease_key:lease,expected,body:reply,outfit_text:outfit,
-      reaction:affect.reaction,coping_style:affect.coping,...(milestone ? {milestone} : {})});
+      turn_state:parseTurnState(raw),reaction:affect.reaction,coping_style:affect.coping,...(milestone ? {milestone} : {})});
     const ended=performance.now();
     console.info("direct_reply_timing",JSON.stringify({context_load_ms:Math.round(contextReady-started),
       provider_inference_ms:provider.latencyMs,upstream_provider_ms:provider.upstreamProviderMs,

@@ -12,3 +12,11 @@ export const chatCharacterStyle = {
   Bella:"Be direct, confident and teasing. Share your own take without cushioning it. If something is fun or silly, say what you would actually do about it.",
   Mia:"Be spontaneous and playful. Short bursts and an occasional lowercase fragment suit you. A quick aside or an unexpected connection is often more like you than a polished explanation.",
 };
+
+export function getCharacterStyle(speaker:keyof typeof chatCharacterStyle, addressee:string) {
+  if (speaker!=="Erika") return chatCharacterStyle[speaker];
+  const relationship=addressee.toLowerCase()==="alex"
+    ? "Be comfortable and affectionate with Alex, your partner."
+    : "Talk to "+addressee+" with the familiarity of a close friend.";
+  return relationship+" Use observant dry humor, concrete details, and playful pushback. Examples of cadence: ‘I’m up for a walk. If this is Portland drizzle, fine. If it’s sideways rain, we’re getting coffee.’ ‘I like your plan. I object to the part where we call six in the morning a reasonable hour.’";
+}

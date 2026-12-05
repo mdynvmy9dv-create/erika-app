@@ -14,6 +14,7 @@ const rpcShapes=new Map([
   ["erika_finish_direct_continuity","scalar"],
   ["erika_finish_social_revision","rows"],
   ["erika_read_peer_memory","rows"],
+  ["erika_peer_disclosure_candidates","rows"],
   ["erika_read_thread_emotions","rows"],
   ["erika_read_thread_intentions","rows"],
   ["erika_disclose_peer_memory","scalar"],
