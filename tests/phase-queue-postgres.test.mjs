@@ -417,7 +417,7 @@ test("observer rolls back all eight real queue commits while keeping external us
     return Response.json(table==="erika_state"?[{location:"home",name_for_user:"Alex",top:"Shirt",bottom:"Jeans"}]:[]);
   });
   const db=await fixture(t,true);
-  for(const file of ["20261203090000_conversation_membership.sql","20261203090100_peer_disclosure.sql","20261203090400_peer_queue.sql","20261203090500_thread_emotion.sql","20261203090600_affect_clock.sql","20261203090700_observer_state.sql","20261203090800_conversational_emotions.sql"])
+  for(const file of ["20261203090000_conversation_membership.sql","20261203090100_peer_disclosure.sql","20261203090400_peer_queue.sql","20261203090500_thread_emotion.sql","20261203090600_affect_clock.sql","20261203090700_observer_state.sql","20261203090800_conversational_emotions.sql","20261203090900_casual_affect.sql"])
     await db.exec(await migration(file));
   await db.exec("alter table erika_visual_environments add column description text, add column revision integer; alter table erika_closet add column revision integer default 0, add column catalog jsonb default '[]'; create table erika_character_outreach(character_id text, day date); alter table erika_character_memories add column superseded_at timestamptz");
   const ledger=new PGlite();

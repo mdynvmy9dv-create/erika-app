@@ -43,3 +43,17 @@ test("dedicated observer session rolls back and closes on failure",async()=>{
     "SET LOCAL statement_timeout = '60s'","SET LOCAL lock_timeout = '10s'",
     "ROLLBACK","end"]);
 });
+
+test("observer retries timeouts with a fresh reservation and can continue after a skipped turn",async()=>{
+  const {observerInference}=await import("../scripts/staging/observer-inference.ts");
+  const attempts=[];
+  const infer=observerInference("fixture",async()=>true,async(_task,_messages,_max,timeout,_selection,id)=>{
+    attempts.push([id,timeout]);
+    if(attempts.length<=2) throw new DOMException("Timed out","TimeoutError");
+    return {usage:{costTicks:1}};
+  },performance.now()+60000);
+  await assert.rejects(infer("direct",[]),/Observer turn timed out/);
+  await infer("direct",[]);
+  assert.deepEqual(attempts.map(([id])=>id),["observer:fixture:1","observer:fixture:2","observer:fixture:3"]);
+  assert.ok(attempts.every(([,timeout])=>timeout>0 && timeout<=45000));
+});

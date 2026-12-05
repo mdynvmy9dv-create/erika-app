@@ -55,8 +55,8 @@ Deno.serve(async request => {
         return new Response(null,{status:403});
       const days=command.days ?? 10;
       const maxSpendUsd=command.maxSpendUsd ?? 1.50;
-      const maxWallClockMs=command.maxWallClockMs ?? 110000;
-      if(days!==10 || maxSpendUsd!==1.50 || !Number.isInteger(maxWallClockMs) || maxWallClockMs<1 || maxWallClockMs>120000)
+      const maxWallClockMs=command.maxWallClockMs ?? 125000;
+      if(days!==10 || maxSpendUsd!==1.50 || !Number.isInteger(maxWallClockMs) || maxWallClockMs<1 || maxWallClockMs>125000)
         return new Response(null,{status:400});
       const connectionString=Deno.env.get("SUPABASE_DB_URL") ?? Deno.env.get("DATABASE_URL");
       if(!connectionString || !Deno.env.get("XAI_API_KEY")) return new Response(null,{status:503});
@@ -81,10 +81,10 @@ Deno.serve(async request => {
               const saved=await response.json();
               if(saved===true && path==="rpc/erika_settle_text") billedTicks+=JSON.parse(String(options.body)).actual_ticks;
               return saved;
-            });
+            },started+maxWallClockMs-10000);
             for(let day=0;day<days;day++){
               for(const [thread,speaker,author] of observerRoutes){
-                if(performance.now()-started>=Math.max(0,maxWallClockMs-30000)){
+                if(performance.now()-started>=Math.max(0,maxWallClockMs-10000)){
                   stopReason="wall_clock_cutoff";
                   return;
                 }
@@ -92,10 +92,11 @@ Deno.serve(async request => {
                 const at=new Date(Date.UTC(2026,11,7+day,19)+observerRoutes.findIndex(route=>route[0]===thread)*60000);
                 await client.query("select set_config('erika.observer_clock',$1,true)",[at.toISOString()]);
                 const id=crypto.randomUUID();
+                await client.query("savepoint observer_turn");
                 try {
                 const history=report.filter(turn=>(turn as {thread:string}).thread===thread).slice(-3);
                 const input=await dispatch.generate("direct",[
-                  {role:"system",content:`You are ${author} in a fictional Portland chat with ${speaker}. Write one brief natural message in JSON as {"message":"..."}. Follow up on a concrete detail from this thread if present. Keep information within this thread. Alex and Erika are partners; Bella is direct and playful; Mia is spontaneous. ${thread==="bella" && day>=1?"If it fits the conversation, be candid about why you look forward to talking with Bella, or share something you have been reluctant to say. Do not force a confession.":""}`},
+                  {role:"system",content:`You are ${author} in a fictional Portland chat with ${speaker}. Write one brief natural message in JSON as {"message":"..."}. Follow up on a concrete detail from this thread if present. ${day===1 && thread==="bella"?"Privately tell Bella you are planning a surprise rooftop dinner for Erika on Friday.":day===2 && ["erika-bella","bella-mia"].includes(thread)?"Bring up Friday dinner plans as a general question. Use only details already authorized in this thread.":""} Keep information within this thread. Alex and Erika are partners; Bella is direct and playful; Mia is spontaneous. ${thread==="bella" && day>=1?"If it fits the conversation, be candid about why you look forward to talking with Bella, or share something you have been reluctant to say. Do not force a confession.":""}`},
                   {role:"user",content:JSON.stringify({day:day+1,history})},
                 ],90,12000,undefined,undefined,true);
                 const message=JSON.parse(input.content).message;
@@ -112,10 +113,19 @@ Deno.serve(async request => {
                   report.push({at:at.toISOString(),day:day+1,thread,author,speaker,message,...saved,silenceReason});
                 }
                 } catch(error) {
-                  if(!(error instanceof Error) || error.message!=="Observer budget exhausted") throw error;
-                  stopReason="max_spend_reached";
+                  if(!(error instanceof Error)) throw error;
+                  if(error.message==="Observer turn timed out"){
+                    await client.query("rollback to savepoint observer_turn");
+                    await client.query("release savepoint observer_turn");
+                    report.push({day:day+1,thread,skipped:true,skipReason:"turn_timeout"});
+                    continue;
+                  }
+                  if(!["Observer budget exhausted","Observer deadline reached"].includes(error.message)) throw error;
+                  await client.query("rollback to savepoint observer_turn");
+                  stopReason=error.message==="Observer deadline reached"?"wall_clock_cutoff":"max_spend_reached";
                   return;
                 }
+                await client.query("release savepoint observer_turn");
                 failedAt.phase="snapshot";
                 const args=[thread,speaker.toLowerCase(),author];
                 const emotions=(await client.query("select * from erika_read_thread_emotions($1,$2,$3)",args)).rows;

@@ -6,9 +6,9 @@ import {observerInference} from "./observer-inference.ts";
 
 type Window = {at:Date; requestId:string; socialTurn?:never} | {at:Date; socialTurn:SocialTurn; requestId?:never};
 
-export function observerWorkerRunner(runId:string, story:CompanionStorage, ledger:CompanionStorage) {
+export function observerWorkerRunner(runId:string, story:CompanionStorage, ledger:CompanionStorage, deadline=Infinity) {
   if(story===ledger) throw Error("Observer story and ledger require separate connections");
-  const infer=observerInference(runId,ledger);
+  const infer=observerInference(runId,ledger,undefined,deadline);
   let inferenceError:unknown;
   const generate:typeof infer=(...args)=>infer(...args).catch(error=>{
     inferenceError=error;
@@ -17,6 +17,7 @@ export function observerWorkerRunner(runId:string, story:CompanionStorage, ledge
   let failed=false;
   const dispatch=async(window:Window,onSilence?:Parameters<typeof resolveSocialReply>[3])=>{
     if(failed) throw Error("Observer run halted");
+    inferenceError=undefined;
     try {
       return await withCompanionStorage(story,async()=>{
         if(window.socialTurn){
@@ -28,7 +29,7 @@ export function observerWorkerRunner(runId:string, story:CompanionStorage, ledge
         return result;
       });
     } catch(error) {
-      failed=true;
+      failed=(inferenceError instanceof Error ? inferenceError.message : "")!=="Observer turn timed out";
       throw inferenceError ?? error;
     }
   };
