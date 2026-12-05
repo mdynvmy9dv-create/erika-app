@@ -417,7 +417,7 @@ test("observer rolls back all eight real queue commits while keeping external us
     return Response.json(table==="erika_state"?[{location:"home",name_for_user:"Alex",top:"Shirt",bottom:"Jeans"}]:[]);
   });
   const db=await fixture(t,true);
-  for(const file of ["20261203090000_conversation_membership.sql","20261203090100_peer_disclosure.sql","20261203090400_peer_queue.sql","20261203090500_thread_emotion.sql","20261203090600_affect_clock.sql"])
+  for(const file of ["20261203090000_conversation_membership.sql","20261203090100_peer_disclosure.sql","20261203090400_peer_queue.sql","20261203090500_thread_emotion.sql","20261203090600_affect_clock.sql","20261203090700_observer_state.sql"])
     await db.exec(await migration(file));
   await db.exec("alter table erika_visual_environments add column description text, add column revision integer; alter table erika_closet add column revision integer default 0, add column catalog jsonb default '[]'; create table erika_character_outreach(character_id text, day date); alter table erika_character_memories add column superseded_at timestamptz");
   const ledger=new PGlite();
@@ -455,6 +455,14 @@ test("observer rolls back all eight real queue commits while keeping external us
           return {content:JSON.stringify({reply})};
         })),true);
         assert.equal((await conn.query("select reply from erika_social_turns where id=$1",[ids[i]])).rows[0].reply,reply);
+      }
+      const stamp=new Date(Date.UTC(2026,11,7+i,19)).toISOString();
+      const revision=(await conn.query("select updated_at from erika_conversation_revisions where thread=$1",[thread==="main"?"erika":thread])).rows[0];
+      assert.equal(new Date(revision.updated_at).toISOString(),stamp);
+      if(thread==="main"){
+        const rows=(await conn.query("select created_at from messages where conversation_id='main'")).rows;
+        assert.equal(rows.length,2);
+        assert.ok(rows.every(row=>new Date(row.created_at).toISOString()===stamp));
       }
       const actor=speaker.toLowerCase();
       const emotions=(await conn.query("select * from erika_read_thread_emotions($1,$2,$3)",[thread,actor,author])).rows;

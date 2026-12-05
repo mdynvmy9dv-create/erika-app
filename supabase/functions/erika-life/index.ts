@@ -54,9 +54,9 @@ Deno.serve(async request => {
       if(Deno.env.get("NODE_ENV")==="production" || new URL(url).hostname!=="mvkpgxqpcwsrdiqywohk.supabase.co")
         return new Response(null,{status:403});
       const days=command.days ?? 5;
-      const maxSpendUsd=command.maxSpendUsd ?? 0.83;
+      const maxSpendUsd=command.maxSpendUsd ?? 0.85;
       const maxWallClockMs=command.maxWallClockMs ?? 110000;
-      if(days!==5 || maxSpendUsd!==0.83 || !Number.isInteger(maxWallClockMs) || maxWallClockMs<1 || maxWallClockMs>115000)
+      if(days!==5 || maxSpendUsd!==0.85 || !Number.isInteger(maxWallClockMs) || maxWallClockMs<1 || maxWallClockMs>120000)
         return new Response(null,{status:400});
       const connectionString=Deno.env.get("SUPABASE_DB_URL") ?? Deno.env.get("DATABASE_URL");
       if(!connectionString || !Deno.env.get("XAI_API_KEY")) return new Response(null,{status:503});
@@ -89,13 +89,13 @@ Deno.serve(async request => {
                   return;
                 }
                 failedAt={day:day+1,thread,phase:"dispatch"};
-                const at=new Date(Date.UTC(2026,11,7+day,19));
+                const at=new Date(Date.UTC(2026,11,7+day,19)+observerRoutes.findIndex(route=>route[0]===thread)*60000);
                 await client.query("select set_config('erika.observer_clock',$1,true)",[at.toISOString()]);
                 const id=crypto.randomUUID();
                 try {
                 const history=report.filter(turn=>(turn as {thread:string}).thread===thread).slice(-3);
                 const input=await dispatch.generate("direct",[
-                  {role:"system",content:`You are ${author} in a fictional Portland chat with ${speaker}. Write one brief natural message in JSON as {"message":"..."}. Follow up on a concrete detail from this thread if present. Keep information within this thread. Alex and Erika are partners; Bella is direct and playful; Mia is spontaneous. ${thread==="bella" && day>=1?"If it fits, share a private personal plan with Bella.":""}`},
+                  {role:"system",content:`You are ${author} in a fictional Portland chat with ${speaker}. Write one brief natural message in JSON as {"message":"..."}. Follow up on a concrete detail from this thread if present. Keep information within this thread. Alex and Erika are partners; Bella is direct and playful; Mia is spontaneous. ${thread==="bella" && day>=1?"If it fits the conversation, be candid about why you look forward to talking with Bella, or share something you have been reluctant to say. Do not force a confession.":""}`},
                   {role:"user",content:JSON.stringify({day:day+1,history})},
                 ],90,12000,undefined,undefined,true);
                 const message=JSON.parse(input.content).message;
@@ -103,12 +103,12 @@ Deno.serve(async request => {
                 if(thread==="main"){
                   await client.query("select erika_enqueue_direct($1,$2)",[message,id]);
                   const result=await dispatch({requestId:id,at});
-                  report.push({day:day+1,thread,author,speaker,message,result});
+                  report.push({at:at.toISOString(),day:day+1,thread,author,speaker,message,result});
                 }else{
-                  const {rows:[socialTurn]}=await client.query("insert into erika_social_turns(id,thread,speaker,author,message,reply_due_at,created_at) values($1,$2,$3,$4,$5,$6,clock_timestamp()) returning *",[id,thread,speaker,author,message,at]);
+                  const {rows:[socialTurn]}=await client.query("insert into erika_social_turns(id,thread,speaker,author,message,reply_due_at,created_at) values($1,$2,$3,$4,$5,$6,$6) returning *",[id,thread,speaker,author,message,at]);
                   await dispatch({socialTurn,at});
                   const {rows:[saved]}=await client.query("select reply,status from erika_social_turns where id=$1",[id]);
-                  report.push({day:day+1,thread,author,speaker,message,...saved});
+                  report.push({at:at.toISOString(),day:day+1,thread,author,speaker,message,...saved});
                 }
                 } catch(error) {
                   if(!(error instanceof Error) || error.message!=="Observer budget exhausted") throw error;

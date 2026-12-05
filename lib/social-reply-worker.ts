@@ -1,3 +1,5 @@
+import {chatCharacterStyle} from "./chat-style.ts";
+import {socialCharacters} from "./social-context.ts";
 import {threadAffect} from "./thread-affect.ts";
 import {isThreadMember,type Participant} from "./conversation-audience.ts";
 import {socialShiftReply} from "./social-shift-gate.ts";
@@ -52,10 +54,12 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date(), generat
       if (schedule===null) {
         const [routes,affectContext]=await Promise.all([selections(),optionalContext("thread_affect",()=>threadAffect(thread,recipient,author),"")]);
         const provider=await generate("direct",[
-          {role:"system",content:"Write one short reply as "+speaker+". Use only this conversation and its authorized recollections. Return JSON with reply (text or null). "+affectContext},
+          {role:"system",content:"Write one short reply as "+speaker+", replying to "+author+". "+socialCharacters[speaker]+" "+chatCharacterStyle[speaker]+" Use only this conversation and its authorized recollections. Respond to the latest line in your own words. Return JSON with reply (text or null). "+affectContext},
           {role:"user",content:JSON.stringify({author,message,history:visible,memory:memory.slice(-5)})},
         ],220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true);
         reply=parseSocialReply(provider.content,message).reply;
+        const normalize=(line:string)=>line.trim().toLowerCase().replace(/[\p{P}\s]+/gu,"");
+        if(reply && normalize(reply)===normalize(message)) reply=null;
       }
       const [saved]=await companionRpc<SocialTurn[]>("erika_finish_social_revision",{
         turn_id:claimed.id,owned_lease:lease,expected,body:reply,recollections:[],
