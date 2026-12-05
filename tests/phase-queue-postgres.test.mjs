@@ -417,7 +417,7 @@ test("observer rolls back all eight real queue commits while keeping external us
     return Response.json(table==="erika_state"?[{location:"home",name_for_user:"Alex",top:"Shirt",bottom:"Jeans"}]:[]);
   });
   const db=await fixture(t,true);
-  for(const file of ["20261203090000_conversation_membership.sql","20261203090100_peer_disclosure.sql","20261203090400_peer_queue.sql","20261203090500_thread_emotion.sql","20261203090600_affect_clock.sql","20261203090700_observer_state.sql"])
+  for(const file of ["20261203090000_conversation_membership.sql","20261203090100_peer_disclosure.sql","20261203090400_peer_queue.sql","20261203090500_thread_emotion.sql","20261203090600_affect_clock.sql","20261203090700_observer_state.sql","20261203090800_conversational_emotions.sql"])
     await db.exec(await migration(file));
   await db.exec("alter table erika_visual_environments add column description text, add column revision integer; alter table erika_closet add column revision integer default 0, add column catalog jsonb default '[]'; create table erika_character_outreach(character_id text, day date); alter table erika_character_memories add column superseded_at timestamptz");
   const ledger=new PGlite();
@@ -435,7 +435,7 @@ test("observer rolls back all eight real queue commits while keeping external us
     (select jsonb_object_agg(thread,version) from erika_conversation_revisions) revisions`)).rows[0];
   const baseline=await snapshot();
   const report=await observeInRollback(db,routes.map((route,i)=>({route,i})),{
-    maxTicks:8,reserve:()=>1,infer:async()=>({reply:"I feel happy. I need to talk.",ticks:1}),
+    maxTicks:8,reserve:()=>1,infer:async()=>({reply:"That sounds great. I’ll check in later.",ticks:1}),
     recordUsage:async({i},ticks)=>ledger.query("insert into observer_usage values ($1,$2)",[i,ticks]),
     commit:async(conn,{route:[thread,speaker,author],i},reply)=>{
       await conn.query("select set_config('erika.observer_clock',$1,true)",[new Date(Date.UTC(2026,11,7+i,19)).toISOString()]);
@@ -486,7 +486,7 @@ test("observer rolls back all eight real queue commits while keeping external us
   assert.equal(report.turns.at(-1).state.intentions,8);
   for(const turn of report.turns){
     assert.deepEqual(turn.emotions,[{emotion:"happiness",intensity:40}]);
-    assert.deepEqual(turn.intentions,[{kind:"need",state:"active"}]);
+    assert.deepEqual(turn.intentions,[{kind:"want",state:"active"}]);
   }
   assert.equal(report.turns.slice(4).every(turn=>turn.memories.length===1 && turn.memories[0].confidential),true);
   assert.equal((await ledger.query("select sum(ticks)::int total from observer_usage")).rows[0].total,8);

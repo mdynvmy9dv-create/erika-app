@@ -24,7 +24,7 @@ export async function recentSocialTurns(thread:SocialThread) {
   return rows.reverse();
 }
 
-export async function resolveSocialReply(row:SocialTurn, now=new Date(), generate=generateTextWithUsage) {
+export async function resolveSocialReply(row:SocialTurn, now=new Date(), generate=generateTextWithUsage, onSilence?:(reason:"echo_suppressed"|"model_silent")=>void) {
   const lease=now.toISOString();
   const leaseExpiry=encodeURIComponent(new Date(now.getTime()-120000).toISOString());
   const path=socialTurnTable+"?id=eq."+row.id+"&status=eq.pending";
@@ -59,7 +59,10 @@ export async function resolveSocialReply(row:SocialTurn, now=new Date(), generat
         ],220,22000,routes.direct,"social-thread:"+row.id+":"+expected,true);
         reply=parseSocialReply(provider.content,message).reply;
         const normalize=(line:string)=>line.trim().toLowerCase().replace(/[\p{P}\s]+/gu,"");
-        if(reply && normalize(reply)===normalize(message)) reply=null;
+        if(reply && normalize(reply)===normalize(message)){
+          reply=null;
+          onSilence?.("echo_suppressed");
+        }else if(reply===null) onSilence?.("model_silent");
       }
       const [saved]=await companionRpc<SocialTurn[]>("erika_finish_social_revision",{
         turn_id:claimed.id,owned_lease:lease,expected,body:reply,recollections:[],

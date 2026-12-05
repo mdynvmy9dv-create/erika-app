@@ -53,10 +53,10 @@ Deno.serve(async request => {
     if(command?.check==="observer:run"){
       if(Deno.env.get("NODE_ENV")==="production" || new URL(url).hostname!=="mvkpgxqpcwsrdiqywohk.supabase.co")
         return new Response(null,{status:403});
-      const days=command.days ?? 5;
-      const maxSpendUsd=command.maxSpendUsd ?? 0.85;
+      const days=command.days ?? 10;
+      const maxSpendUsd=command.maxSpendUsd ?? 1.50;
       const maxWallClockMs=command.maxWallClockMs ?? 110000;
-      if(days!==5 || maxSpendUsd!==0.85 || !Number.isInteger(maxWallClockMs) || maxWallClockMs<1 || maxWallClockMs>120000)
+      if(days!==10 || maxSpendUsd!==1.50 || !Number.isInteger(maxWallClockMs) || maxWallClockMs<1 || maxWallClockMs>120000)
         return new Response(null,{status:400});
       const connectionString=Deno.env.get("SUPABASE_DB_URL") ?? Deno.env.get("DATABASE_URL");
       if(!connectionString || !Deno.env.get("XAI_API_KEY")) return new Response(null,{status:503});
@@ -106,9 +106,10 @@ Deno.serve(async request => {
                   report.push({at:at.toISOString(),day:day+1,thread,author,speaker,message,result});
                 }else{
                   const {rows:[socialTurn]}=await client.query("insert into erika_social_turns(id,thread,speaker,author,message,reply_due_at,created_at) values($1,$2,$3,$4,$5,$6,$6) returning *",[id,thread,speaker,author,message,at]);
-                  await dispatch({socialTurn,at});
+                  let silenceReason:string|undefined;
+                  await dispatch({socialTurn,at},reason=>{silenceReason=reason;});
                   const {rows:[saved]}=await client.query("select reply,status from erika_social_turns where id=$1",[id]);
-                  report.push({at:at.toISOString(),day:day+1,thread,author,speaker,message,...saved});
+                  report.push({at:at.toISOString(),day:day+1,thread,author,speaker,message,...saved,silenceReason});
                 }
                 } catch(error) {
                   if(!(error instanceof Error) || error.message!=="Observer budget exhausted") throw error;
@@ -120,7 +121,8 @@ Deno.serve(async request => {
                 const emotions=(await client.query("select * from erika_read_thread_emotions($1,$2,$3)",args)).rows;
                 const intentions=(await client.query("select * from erika_read_thread_intentions($1,$2,$3)",args)).rows;
                 const disclosures=(await client.query("select d.learned_from,d.receiving_thread_id from erika_peer_disclosures d join erika_peer_memories m on m.id=d.learned_from where m.turn_id=$1",[id])).rows;
-                Object.assign(report.at(-1) as object,{emotions,intentions,disclosures});
+                const memories=(await client.query("select id,thread_id,character_id,confidential,recollection from erika_peer_memories where turn_id=$1",[id])).rows;
+                Object.assign(report.at(-1) as object,{emotions,intentions,memories,disclosures});
               }
               daysCompleted++;
             }

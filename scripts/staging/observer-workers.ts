@@ -15,12 +15,12 @@ export function observerWorkerRunner(runId:string, story:CompanionStorage, ledge
     throw error;
   });
   let failed=false;
-  const dispatch=async(window:Window)=>{
+  const dispatch=async(window:Window,onSilence?:Parameters<typeof resolveSocialReply>[3])=>{
     if(failed) throw Error("Observer run halted");
     try {
       return await withCompanionStorage(story,async()=>{
         if(window.socialTurn){
-          if(!await resolveSocialReply(window.socialTurn,window.at,generate)) throw Error("Observer social turn did not commit");
+          if(!await resolveSocialReply(window.socialTurn,window.at,generate,onSilence)) throw Error("Observer social turn did not commit");
           return;
         }
         const result=await resolveDirectReply(window.requestId,window.at,generate);
